@@ -476,6 +476,42 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
             )}
           </div>
 
+          {/* Rival Agencies Meter */}
+          {state.rivalAgencies.length > 0 && (
+            <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-4 space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-rose-300">
+                ⚔️ Agências Rivais & Tensão nos Bastidores
+              </h3>
+              <p className="text-[10px] text-slate-400">
+                Aliciar atletas de rivais nos elencos sobe a rivalidade — acima de 45%, eles contra-atacam!
+              </p>
+              <div className="space-y-1.5">
+                {state.rivalAgencies.map((r) => (
+                  <div key={r.id} className="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2">
+                    <div className="flex justify-between text-xs mb-1">
+                      <span className="font-bold text-slate-200">{r.name}</span>
+                      <span
+                        className={`font-black tabular-nums ${
+                          r.rivalry >= 45 ? 'text-rose-400' : r.rivalry >= 25 ? 'text-amber-300' : 'text-slate-400'
+                        }`}
+                      >
+                        Riv. {r.rivalry}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full ${
+                          r.rivalry >= 45 ? 'bg-rose-500' : r.rivalry >= 25 ? 'bg-amber-400' : 'bg-slate-600'
+                        }`}
+                        style={{ width: `${r.rivalry}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Milestones + Reset */}
           {agent.milestones.length > 0 && (
             <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-4">

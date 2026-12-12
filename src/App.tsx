@@ -57,7 +57,6 @@ import {
   trainHorseAction,
 } from './engine/lifestyle';
 import {
-  acceptGiantPresidencyAction,
   betOnHorseRaceAction,
   hostClubEventAction,
   hostPlayerPartyAction,
@@ -66,6 +65,11 @@ import {
   resignExecutivePresidencyAction,
   sponsorClubAction,
 } from './engine/v3Systems';
+import {
+  answerCeoInterviewAction,
+  closePresidencyCampaign,
+  startPresidencyCampaignAction,
+} from './engine/v5Systems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -76,6 +80,8 @@ import { EmpireTab } from './components/EmpireTab';
 import { NegotiationModal } from './components/NegotiationModal';
 import { EventModal } from './components/EventModal';
 import { SeasonSummaryModal } from './components/SeasonSummaryModal';
+import { ClubSquadModal } from './components/ClubSquadModal';
+import { PresidencyCampaignModal } from './components/PresidencyCampaignModal';
 
 type TabId = 'home' | 'clients' | 'market' | 'club' | 'agency';
 
@@ -84,6 +90,7 @@ export function App() {
   const [state, setState] = useState<GameState | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [marketSubTabHint, setMarketSubTabHint] = useState<'offers' | 'scout' | 'brasil' | 'europa'>('offers');
+  const [inspectSquadClubId, setInspectSquadClubId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -374,6 +381,7 @@ export function App() {
               onScoutPlayer={handleScoutPlayer}
               onSignProspect={handleSignProspect}
               onRefreshScout={handleRefreshScout}
+              onInspectClubSquad={(cid) => setInspectSquadClubId(cid)}
             />
           )}
 
@@ -389,10 +397,11 @@ export function App() {
               onClubBuyPlayer={handleClubBuyPlayer}
               onClubSellPlayer={handleClubSellPlayer}
               onSignOwnClubPlayerAsClient={handleSignProspect}
-              onAcceptGiantInvite={(invId) => runFeedbackAction((p) => acceptGiantPresidencyAction(p, invId))}
+              onAcceptGiantInvite={(invId) => runFeedbackAction((p) => startPresidencyCampaignAction(p, invId))}
               onResignExecutive={() => runFeedbackAction((p) => resignExecutivePresidencyAction(p))}
               onHostClubEvent={(evType) => runFeedbackAction((p) => hostClubEventAction(p, evType))}
               onSponsorClub={(cid) => runFeedbackAction((p) => sponsorClubAction(p, cid))}
+              onInspectClubSquad={(cid) => setInspectSquadClubId(cid)}
             />
           )}
 
@@ -489,13 +498,34 @@ export function App() {
           />
         )}
 
-        {state.seasonSummary && !state.activeEvent && !state.activeNegotiation && (
+        {state.seasonSummary && !state.activeEvent && !state.activeNegotiation && !state.activeCampaign && (
           <SeasonSummaryModal
             state={state}
             onStartNextSeason={() => {
               setState((prev) => (prev ? startNextSeason(prev) : prev));
               showToast('Nova temporada iniciada! Copa do Brasil e Ligas prontas!');
             }}
+          />
+        )}
+
+        {state.activeCampaign && (
+          <PresidencyCampaignModal
+            state={state}
+            onAnswerInterview={(optId) =>
+              setState((prev) => (prev ? answerCeoInterviewAction(prev, optId) : prev))
+            }
+            onClose={() =>
+              setState((prev) => (prev ? closePresidencyCampaign(prev) : prev))
+            }
+          />
+        )}
+
+        {inspectSquadClubId && !state.activeNegotiation && !state.activeCampaign && (
+          <ClubSquadModal
+            state={state}
+            clubId={inspectSquadClubId}
+            onClose={() => setInspectSquadClubId(null)}
+            onAttemptSignPlayer={handleSignProspect}
           />
         )}
       </div>

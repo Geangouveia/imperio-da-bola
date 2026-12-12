@@ -50,6 +50,11 @@ import {
   evaluateExecutivePresidencyWeekly,
   settleFootballBets,
 } from './v3Systems';
+import {
+  applyEndOfSeasonGlobalAwards,
+  generateRichWeeklyPressNews,
+  runNationalTeamCallup,
+} from './v5Systems';
 
 function simulateMatch(
   home: Club,
@@ -416,12 +421,22 @@ export function advanceWeek(state: GameState): GameState {
     return state;
   }
 
-  // End of season ceremony trigger
+  // End of season ceremony trigger + Global Awards (World Best Player, Revelação, Luva de Ouro -> huge value surges!)
   if (state.week >= WEEKS_PER_SEASON) {
-    const summary = computeSeasonSummary(state);
+    const awards = applyEndOfSeasonGlobalAwards(state);
+    const updatedForSummary = { ...state, players: awards.players };
+    const summary = computeSeasonSummary(updatedForSummary);
     return {
-      ...state,
-      seasonSummary: summary,
+      ...updatedForSummary,
+      seasonSummary: {
+        ...summary,
+        worldBestPlayer: awards.worldBestPlayer,
+        bestYoungPlayer: awards.bestYoungPlayer,
+        bestGoalkeeper: awards.bestGoalkeeper,
+        premierChampion: awards.premierChampion,
+        laLigaChampion: awards.laLigaChampion,
+        serieAItaliaChampion: awards.serieAItaliaChampion,
+      },
     };
   }
 
@@ -811,6 +826,18 @@ export function advanceWeek(state: GameState): GameState {
 
   // Simulate Copa do Brasil knockout round on scheduled weeks (7, 12, 21, 27)
   nextState = simulateCopaRound(nextState, nextWeek);
+
+  // V5: Run Official Seleção Brasileira Data FIFA Call-Up on Weeks 10 & 23!
+  nextState = runNationalTeamCallup(nextState, nextWeek);
+
+  // V5: Generate rich realistic weekly sports press news (clubs, upsets, crises, Europe, scorers, rivalries!)
+  const extraPress = generateRichWeeklyPressNews(nextState, recentMatches);
+  if (extraPress.length > 0) {
+    nextState = {
+      ...nextState,
+      news: [...extraPress, ...nextState.news].slice(0, 50),
+    };
+  }
 
   // Generate fresh domestic + European transfer/renewal offers (only if agency active!)
   if (!nextState.agent.agencyResigned) {

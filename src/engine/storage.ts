@@ -14,6 +14,7 @@ import {
   createRealPlayersList,
   generateRoundRobinSchedule,
 } from './worldGen';
+import { assignRivalAgenciesToPlayers, createRivalAgencies } from './v5Systems';
 
 const SAVE_KEY = 'imperio_da_bola_save_v1';
 
@@ -119,8 +120,14 @@ export function migrateGameState(raw: unknown): GameState | null {
   const serieCIds = clubs.filter((c) => c.division === 3).map((c) => c.id);
   const serieDIds = clubs.filter((c) => c.division === 4).map((c) => c.id);
 
+  const rivalAgencies =
+    Array.isArray(obj.rivalAgencies) && obj.rivalAgencies.length > 0
+      ? obj.rivalAgencies
+      : createRivalAgencies();
+  players = assignRivalAgenciesToPlayers(players, rivalAgencies);
+
   const migrated: GameState = {
-    version: 4,
+    version: 5,
     started: obj.started ?? true,
     season: obj.season ?? 2026,
     week: obj.week ?? 1,
@@ -160,10 +167,7 @@ export function migrateGameState(raw: unknown): GameState | null {
       obj.scoutsRemaining ?? OFFICE_CONFIG[obj.agent.officeLevel || 1].scoutsPerWeek,
     ownedClubId: obj.ownedClubId ?? null,
     executivePresidency: obj.executivePresidency ?? null,
-    presidentInvites:
-      Array.isArray(obj.presidentInvites) && obj.presidentInvites.length > 0
-        ? obj.presidentInvites
-        : createPresidentInvites(),
+    presidentInvites: createPresidentInvites(),
     clubEventUsedThisWeek: obj.clubEventUsedThisWeek ?? false,
     seasonSummary: obj.seasonSummary ?? null,
     coachMarket: obj.coachMarket ?? [],
@@ -193,6 +197,12 @@ export function migrateGameState(raw: unknown): GameState | null {
     clubStaffBonuses:
       obj.clubStaffBonuses && typeof obj.clubStaffBonuses === 'object'
         ? obj.clubStaffBonuses
+        : {},
+    rivalAgencies,
+    activeCampaign: obj.activeCampaign ?? null,
+    failedElections:
+      obj.failedElections && typeof obj.failedElections === 'object'
+        ? obj.failedElections
         : {},
   };
 

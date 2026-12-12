@@ -32,6 +32,7 @@ interface MarketTabProps {
   onScoutPlayer: (playerId: string) => void;
   onSignProspect: (playerId: string) => void;
   onRefreshScout: () => void;
+  onInspectClubSquad: (clubId: string) => void;
 }
 
 export const MarketTab: React.FC<MarketTabProps> = ({
@@ -42,6 +43,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
   onScoutPlayer,
   onSignProspect,
   onRefreshScout,
+  onInspectClubSquad,
 }) => {
   const [subTab, setSubTab] = useState<'offers' | 'scout' | 'brasil' | 'europa'>(initialSubTab);
   const [brasilView, setBrasilView] = useState<Division | 'copa'>(1);
@@ -381,6 +383,12 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                     <div className="text-[11px] text-amber-300 font-semibold mt-1 tabular-nums">
                       Valor: {formatMoney(p.marketValue)} • {p.personality}
                     </div>
+                    {p.rivalAgencyId && (
+                      <div className="text-[10px] font-bold text-rose-300 mt-0.5">
+                        ⚔️ Rival:{' '}
+                        {state.rivalAgencies.find((r) => r.id === p.rivalAgencyId)?.name ?? 'Outra Agência'}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-col gap-1.5 shrink-0">
@@ -519,6 +527,9 @@ export const MarketTab: React.FC<MarketTabProps> = ({
             </div>
           ) : (
             <>
+              <div className="text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-3 py-2">
+                👆 Toque em qualquer clube na tabela para abrir o <strong>Elenco Completo</strong> e contratar ou aliciar atletas de outras agências!
+              </div>
               <div className="bg-[#101927] border border-slate-800/90 rounded-2xl overflow-hidden">
                 <table className="w-full text-left border-collapse">
                   <thead>
@@ -558,7 +569,10 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                       return (
                         <tr
                           key={c.id}
-                          className={isMine ? 'bg-amber-500/10' : 'hover:bg-slate-900/40'}
+                          onClick={() => onInspectClubSquad(c.id)}
+                          className={`cursor-pointer transition ${
+                            isMine ? 'bg-amber-500/10 hover:bg-amber-500/20' : 'hover:bg-slate-800/60'
+                          }`}
                         >
                           <td className={`py-2 pl-3 font-black tabular-nums ${zoneColor}`}>{pos}</td>
                           <td className="py-2">
@@ -672,6 +686,9 @@ export const MarketTab: React.FC<MarketTabProps> = ({
           </div>
 
           {/* European League Table */}
+          <div className="text-[11px] text-indigo-300 bg-indigo-500/10 border border-indigo-500/25 rounded-xl px-3 py-2">
+            👆 Toque em qualquer clube europeu abaixo para ver os craques e agências do elenco!
+          </div>
           <div className="bg-[#101927] border border-slate-800/90 rounded-2xl overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -685,7 +702,11 @@ export const MarketTab: React.FC<MarketTabProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-xs">
                 {euroStandings.map((ec, idx) => (
-                  <tr key={ec.id} className="hover:bg-slate-900/40">
+                  <tr
+                    key={ec.id}
+                    onClick={() => onInspectClubSquad(ec.id)}
+                    className="hover:bg-slate-800/60 cursor-pointer transition"
+                  >
                     <td className={`py-2 pl-3 font-black tabular-nums ${idx === 0 ? 'text-amber-300' : 'text-slate-400'}`}>
                       {idx + 1}
                     </td>

@@ -15,6 +15,7 @@ import {
   uid,
 } from './format';
 import { calculateMonthlyWage, pick } from './worldGen';
+import { applyRivalPoachConsequences } from './v5Systems';
 
 export function getNegotiationBlockKey(
   mode: NegotiationMode,
@@ -107,16 +108,36 @@ export function startNegotiation(
 
   if (mode === 'sign_client') {
     const isYoung = player.age <= 19;
+    const rivalAgency = player.rivalAgencyId
+      ? state.rivalAgencies.find((r) => r.id === player.rivalAgencyId) ?? null
+      : null;
+
     counterpartName = isYoung ? `Família de ${player.name}` : player.name;
-    counterpartRole = isYoung ? 'Pai e Representante Legal' : `Atleta (${player.personality})`;
+    counterpartRole = rivalAgency
+      ? `⚠️ Agenciado pela rival ${rivalAgency.name}`
+      : isYoung
+        ? 'Pai e Representante Legal'
+        : `Atleta Livre de Agência (${player.personality})`;
+
+    // Poaching from a rival agency costs buyout premium (+45%+) and starts with lower patience!
+    const poachMult = rivalAgency ? 1.48 + (rivalAgency.rivalry / 220) : 1.0;
+    if (rivalAgency) startPatience = Math.max(58, startPatience - 10);
 
     const expectedBonus = Math.max(
       15_000,
-      Math.round((player.marketValue * 0.045 * (1.15 - repBonus * 0.35)) / 5_000) * 5_000
+      Math.round(
+        (player.marketValue * 0.045 * poachMult * (1.15 - repBonus * 0.35)) / 5_000
+      ) * 5_000
     );
     const maxComm = clamp(
-      Math.round(10 + negSkill * 0.6 + repBonus * 4 - (player.personality === 'Estrela' ? 3 : 0)),
-      8,
+      Math.round(
+        10 +
+          negSkill * 0.6 +
+          repBonus * 4 -
+          (player.personality === 'Estrela' ? 3 : 0) -
+          (rivalAgency ? 2 : 0)
+      ),
+      7,
       18
     );
 
@@ -135,9 +156,11 @@ export function startNegotiation(
       commissionPct: maxComm,
       signOnBonus: expectedBonus,
     };
-    openingMsg = isYoung
-      ? `Prazer, ${state.agent.name}. O ${player.name} tem muito futuro e já recebemos sondagens. Queremos luvas de assinatura justas e uma comissão honesta para entregar a carreira dele à ${state.agent.agencyName}.`
-      : `Fala, ${state.agent.name}! Ouvi falar do seu trabalho. Se você me apresentar um projeto sério e não pesar a mão na comissão, a gente fecha parceria hoje mesmo.`;
+    openingMsg = rivalAgency
+      ? `Olha, ${state.agent.name}, eu já sou representado pela ${rivalAgency.name} (${rivalAgency.bossName})! Para eu romper com eles e comprar essa briga nos bastidores, vou precisar de luvas bem fortes e uma comissão justa.`
+      : isYoung
+        ? `Prazer, ${state.agent.name}. O ${player.name} tem muito futuro e já recebemos sondagens. Queremos luvas de assinatura justas e uma comissão honesta para entregar a carreira dele à ${state.agent.agencyName}.`
+        : `Fala, ${state.agent.name}! Ouvi falar do seu trabalho. Se você me apresentar um projeto sério e não pesar a mão na comissão, a gente fecha parceria hoje mesmo.`;
   } else if (mode === 'transfer') {
     const clubName = targetClub?.name ?? 'Clube Interessado';
     counterpartName = isTargetEurope ? 'Diretor Esportivo Europeu' : pick(DIRECTOR_NAMES);
@@ -678,6 +701,8 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
   let clubs = [...state.clubs];
   let players = [...state.players];
   let loans = [...state.loans];
+  let rivalAgencies = [...state.rivalAgencies];
+  let extraNews = [...state.news];
   let offers = neg.offerId
     ? state.offers.filter((o) => o.id !== neg.offerId)
     : [...state.offers];
@@ -688,19 +713,34 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
     cashDelta = -terms.signOnBonus;
     repDelta = 2;
     xpGain = 35;
+
+    let poachMsg = '';
+    if (player.rivalAgencyId) {
+      const poach = applyRivalPoachConsequences(state, player, player.rivalAgencyId);
+      rivalAgencies = poach.rivalAgencies;
+      repDelta -= poach.repPenalty;
+      if (poach.newsItem) {
+        extraNews = [poach.newsItem, ...extraNews];
+      }
+      poachMsg = ' ⚔️ Você tirou o atleta de uma agência rival (rivalidade subiu +28%)!';
+    }
+
     players = players.map((p) =>
       p.id === player.id
         ? {
             ...p,
             isClient: true,
+            rivalAgencyId: null,
             commissionPct: terms.commissionPct,
             loyalty: clamp(p.loyalty + 15, 65, 95),
             scoutLevel: 2,
           }
         : p
     );
-    resultSummary = `${player.name} agora faz parte da ${state.agent.agencyName} (${terms.commissionPct}% comissão).`;
-    newsHeadline = `${state.agent.agencyName} assina com ${player.name}`;
+    resultSummary = `${player.name} agora faz parte da ${state.agent.agencyName} (${terms.commissionPct}% comissão).${poachMsg}`;
+    newsHeadline = player.rivalAgencyId
+      ? ''
+      : `${state.agent.agencyName} assina com ${player.name}`;
     newsBody = `O empresário ${state.agent.name} fechou contrato de agenciamento com ${player.name} (${player.ovr} OVR), pagando ${formatMoney(terms.signOnBonus)} em luvas.`;
     if (terms.signOnBonus > 0) {
       financeLogs = [
@@ -1013,6 +1053,7 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
     players,
     offers,
     loans,
+    rivalAgencies,
     activeEvent: lowWageEvent,
     financeLogs: financeLogs.slice(0, 60),
     news: newsHeadline
@@ -1026,9 +1067,9 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
             headline: newsHeadline,
             body: newsBody,
           },
-          ...state.news,
+          ...extraNews,
         ].slice(0, 45)
-      : state.news,
+      : extraNews.slice(0, 45),
     activeNegotiation: {
       ...neg,
       terms,

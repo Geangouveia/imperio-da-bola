@@ -259,6 +259,16 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                             ⭐ REAL
                           </span>
                         )}
+                        {(player.nationalTeamCaps ?? 0) > 0 && (
+                          <span className="text-[10px] font-extrabold text-emerald-200 bg-emerald-600/30 border border-emerald-400/35 px-2 py-0.5 rounded-lg">
+                            🇧🇷 {player.nationalTeamCaps}J • {player.nationalTeamGoals ?? 0}G
+                          </span>
+                        )}
+                        {player.awards && player.awards.length > 0 && (
+                          <span className="text-[10px] font-black text-amber-200 bg-amber-500/25 border border-amber-400/40 px-2 py-0.5 rounded-lg">
+                            {player.awards[0]}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>

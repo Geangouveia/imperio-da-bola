@@ -3,6 +3,7 @@ import { clamp, findAnyClub, formatMoney, hasEncryptedPhone, uid } from './forma
 import { createYouthProspect, pick, randInt } from './worldGen';
 import { addXp } from './negotiation';
 import { generateDatingPool } from './lifestyle';
+import { maybeBuildRivalRetaliationEvent } from './v5Systems';
 
 export function buildRetirementEvent(state: GameState, vet: Player): ActiveEvent {
   const club = findAnyClub(state, vet.clubId);
@@ -107,6 +108,10 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
       ],
     };
   }
+
+  // Priority 2: Rival Agency Retaliation when hostility is high (>= 45)!
+  const rivalAttack = maybeBuildRivalRetaliationEvent(state);
+  if (rivalAttack) return rivalAttack;
 
   if (clients.length > 0) {
     const client = pick(clients);
@@ -913,6 +918,7 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
   let newStaff: AgencyStaffMember[] = [...(state.agent.staff ?? [])];
   let clubStaffBonuses = { ...(state.clubStaffBonuses ?? {}) };
   let coachMarket = [...state.coachMarket];
+  let rivalAgencies = [...state.rivalAgencies];
   let financeLogs = [...state.financeLogs];
   let news = [...state.news];
   let outcomeTitle = 'Decisão Tomada';
@@ -2075,6 +2081,40 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       }
       break;
     }
+
+    case 'rival_war_retaliation': {
+      if (player) {
+        if (choiceId === 'counter_bonus') {
+          cashDelta -= 45_000;
+          updatePlayer(player.id, (p) => ({ ...p, loyalty: clamp(p.loyalty + 18, 0, 100) }));
+          outcomeTitle = 'Ataque Neutralizado!';
+          outcomeText = `Você cobriu a investida rival e blindou ${player.name} na ${state.agent.agencyName}!`;
+          tags.push({ label: '-R$ 45 mil', positive: false }, { label: '+18 Lealdade', positive: true });
+        } else if (choiceId === 'truce_talk') {
+          rivalAgencies = rivalAgencies.map((r) => ({
+            ...r,
+            rivalry: clamp(r.rivalry - 25, 0, 100),
+          }));
+          outcomeTitle = 'Trégua nos Bastidores';
+          outcomeText = `As agências concordaram em baixar a guarda e respeitar as carteiras por enquanto.`;
+          tags.push({ label: '-25 Rivalidade', positive: true });
+        } else {
+          if (Math.random() < 0.52 + state.agent.skills.influence * 0.03) {
+            repDelta += 5;
+            outcomeTitle = 'Você Ganhou a Guerra na Mídia!';
+            outcomeText = `Sua resposta dura colocou o rival na defensiva e rendeu respeito no mercado!`;
+            tags.push({ label: '+5 Reputação', positive: true });
+          } else {
+            updatePlayer(player.id, (p) => ({ ...p, loyalty: clamp(p.loyalty - 16, 10, 100) }));
+            repDelta -= 2;
+            outcomeTitle = 'Desgaste nos Bastidores';
+            outcomeText = `A troca de farpas incomodou ${player.name} e clubes parceiros.`;
+            tags.push({ label: '-16 Lealdade', positive: false }, { label: '-2 Reputação', positive: false });
+          }
+        }
+      }
+      break;
+    }
   }
 
   if (cashDelta !== 0) {
@@ -2110,6 +2150,7 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
     datingPool,
     coachMarket,
     clubStaffBonuses,
+    rivalAgencies,
     scoutsRemaining: state.scoutsRemaining + extraScouts,
     financeLogs: financeLogs.slice(0, 60),
     news: news.slice(0, 45),

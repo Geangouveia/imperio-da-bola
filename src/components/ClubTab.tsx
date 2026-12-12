@@ -51,6 +51,7 @@ interface ClubTabProps {
   onResignExecutive: () => void;
   onHostClubEvent: (eventType: 'promo_tickets' | 'mega_show' | 'fan_fest' | 'stadium_tour') => void;
   onSponsorClub: (clubId: string) => void;
+  onInspectClubSquad: (clubId: string) => void;
 }
 
 const STADIUM_CAPACITIES: Record<number, string> = {
@@ -76,6 +77,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   onResignExecutive,
   onHostClubEvent,
   onSponsorClub,
+  onInspectClubSquad,
 }) => {
   const ownedClub = state.ownedClubId
     ? state.clubs.find((c) => c.id === state.ownedClubId) ?? null
@@ -391,13 +393,18 @@ export const ClubTab: React.FC<ClubTabProps> = ({
             <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3 flex items-start gap-2 text-[11px] text-rose-200">
               <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               <span>
-                <strong>Regra de Ouro:</strong> Para aceitar a presidência de um gigante, você precisa <strong>RENUNCIAR à sua agência</strong> (perde sua carteira de atletas). Se o clube for mal, você é <strong>DEMITIDO</strong> e recomeça sua empresa do zero!
+                <strong>Processo Seletivo Rigoroso:</strong> Para presidir um gigante, além de alta Reputação e currículo de negócios, você precisa pagar a campanha, passar por uma <strong>Entrevista com os CEOs</strong> e vencer a <strong>Eleição do Conselho</strong>! Se eleito, renuncia à agência; se for mal, é demitido e recomeça do zero!
               </span>
             </div>
 
             {state.presidentInvites.map((inv) => {
               const target = findAnyClub(state, inv.clubId);
-              const unlocked = state.agent.reputation >= inv.minReputation;
+              const repOk = state.agent.reputation >= inv.minReputation;
+              const dealsOk = state.agent.dealsClosed >= inv.minDealsClosed;
+              const cashOk = state.agent.cash >= inv.campaignCost;
+              const blockedSeason = state.failedElections?.[inv.clubId];
+              const notBlocked = !blockedSeason || state.season >= blockedSeason;
+              const unlocked = repOk && dealsOk && cashOk && notBlocked;
               const isConfirming = confirmInviteId === inv.id;
 
               return (
@@ -409,23 +416,29 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                     <ClubBadge club={target} size="md" />
                     <div className="flex-1 min-w-0">
                       <div className="text-[10px] font-black uppercase text-sky-300">
-                        {inv.isEurope ? '🌍 Gigante Europeu' : '🇧🇷 Gigante Brasileiro'} • Convite CEO
+                        {inv.isEurope ? '🌍 Gigante Europeu' : '🇧🇷 Gigante Brasileiro'} • Eleição Presidencial
                       </div>
                       <div className="text-sm font-black text-white">{inv.clubName}</div>
                       <div className="text-[11px] text-slate-400">{inv.targetDescription}</div>
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs bg-slate-900/80 rounded-xl p-2.5 border border-slate-800">
+                  <div className="grid grid-cols-3 gap-1.5 text-xs bg-slate-900/80 rounded-xl p-2.5 border border-slate-800 text-center">
                     <div>
-                      <div className="text-[10px] text-slate-400">Seu Salário</div>
-                      <div className="font-black text-emerald-400 tabular-nums">
-                        {formatMoney(inv.weeklySalary)}/sem
+                      <div className="text-[9px] text-slate-400 uppercase">Reputação</div>
+                      <div className={`font-black tabular-nums ${repOk ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {state.agent.reputation}/{inv.minReputation}
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-slate-400">Reputação Mín.</div>
-                      <div className={`font-black tabular-nums ${unlocked ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {inv.minReputation} (sua: {state.agent.reputation})
+                      <div className="text-[9px] text-slate-400 uppercase">Negócios</div>
+                      <div className={`font-black tabular-nums ${dealsOk ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {state.agent.dealsClosed}/{inv.minDealsClosed}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[9px] text-slate-400 uppercase">Campanha</div>
+                      <div className={`font-black tabular-nums ${cashOk ? 'text-amber-300' : 'text-rose-400'}`}>
+                        {formatMoney(inv.campaignCost)}
                       </div>
                     </div>
                   </div>
@@ -437,15 +450,15 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                           onAcceptGiantInvite(inv.id);
                           setConfirmInviteId(null);
                         }}
-                        className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer"
+                        className="flex-1 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer"
                       >
-                        Confirmar: Renunciar Agência & Assumir!
+                        Iniciar Entrevista c/ CEOs ({formatMoney(inv.campaignCost)})
                       </button>
                       <button
                         onClick={() => setConfirmInviteId(null)}
                         className="px-3 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
                       >
-                        Não
+                        Cancelar
                       </button>
                     </div>
                   ) : (
@@ -454,9 +467,11 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                       onClick={() => setConfirmInviteId(inv.id)}
                       className="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-400 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 font-black text-xs cursor-pointer disabled:cursor-not-allowed"
                     >
-                      {unlocked
-                        ? `👑 Aceitar Presidência do ${inv.clubName}`
-                        : `Bloqueado — Alcance Reputação ${inv.minReputation}`}
+                      {!notBlocked
+                        ? `Derrota recente — Tentar em ${blockedSeason}`
+                        : unlocked
+                          ? `🗳️ Candidatar-se + Entrevista CEO (${inv.clubName})`
+                          : `Requisitos pendentes (Rep ${inv.minReputation} • ${inv.minDealsClosed} negócios)`}
                     </button>
                   )}
                 </div>
@@ -499,8 +514,16 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="text-sm font-extrabold text-white truncate mt-0.5">
-                        {club.name}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-sm font-extrabold text-white truncate mt-0.5">
+                          {club.name}
+                        </div>
+                        <button
+                          onClick={() => onInspectClubSquad(club.id)}
+                          className="text-[10px] font-bold text-sky-400 hover:text-sky-300 shrink-0 cursor-pointer"
+                        >
+                          Ver Elenco →
+                        </button>
                       </div>
                       <div className="text-[11px] text-slate-400">
                         {club.city} • OVR <strong className="text-slate-200">{squadOvr}</strong> • Estádio Nv.{club.stadiumLevel}

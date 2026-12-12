@@ -123,6 +123,10 @@ export interface Player {
   isRealPlayer?: boolean;
   retirementDelayed?: boolean;
   retired?: boolean;
+  rivalAgencyId?: string | null;
+  nationalTeamCaps?: number;
+  nationalTeamGoals?: number;
+  awards?: string[];
   monthlySponsor: number;
   scoutLevel: 0 | 1 | 2;
   seasonStats: SeasonStats;
@@ -275,6 +279,13 @@ export interface SeasonAwardSummary {
   topScorerA: { playerId: string; name: string; clubName: string; goals: number };
   topScorerB: { playerId: string; name: string; clubName: string; goals: number };
   mvpA: { playerId: string; name: string; clubName: string; avgRating: number };
+  // V5 Global & Individual Awards!
+  worldBestPlayer?: { playerId: string; name: string; clubName: string; ovr: number; isClient: boolean };
+  bestYoungPlayer?: { playerId: string; name: string; clubName: string; age: number; isClient: boolean };
+  bestGoalkeeper?: { playerId: string; name: string; clubName: string; ovr: number; isClient: boolean };
+  premierChampion?: string;
+  laLigaChampion?: string;
+  serieAItaliaChampion?: string;
   clientHighlights: {
     name: string;
     ovrDelta: number;
@@ -438,7 +449,34 @@ export interface PresidentInvite {
   weeklySalary: number;
   transferBudget: number;
   minReputation: number;
+  minDealsClosed: number;
+  campaignCost: number;
   targetDescription: string;
+}
+
+export interface RivalAgency {
+  id: string;
+  name: string;
+  bossName: string;
+  prestige: number;
+  rivalry: number; // 0..100 (discomfort/hostility with player's agency!)
+  poachedByPlayer: number;
+}
+
+export interface PresidencyCampaignState {
+  inviteId: string;
+  clubId: string;
+  clubName: string;
+  isEurope: boolean;
+  stage: 'interview' | 'election_result';
+  questionIndex: number; // 0, 1, 2
+  ceoScore: number; // 0..100
+  opponentName: string;
+  feedbackLog: string[];
+  // Election outcome
+  playerVotePct?: number;
+  opponentVotePct?: number;
+  won?: boolean;
 }
 
 export interface ExecutivePresidency {
@@ -532,10 +570,13 @@ export interface GameState {
   activeBets: FootballBet[];
   horseBetDoneThisWeek: boolean;
   partyHostedThisWeek: boolean;
-  // V4 Systems:
-  blockedNegotiations: Record<string, number>; // key -> blockedUntilAbsoluteWeek (season*100 + week)
+  // V4/V5 Systems:
+  blockedNegotiations: Record<string, number>; // key -> blockedUntilAbsoluteWeek
   clubSponsorships: ClubSponsorship[];
-  clubStaffBonuses: Record<string, number>; // clubId -> permanent training/coaching boost from retired legends!
+  clubStaffBonuses: Record<string, number>;
+  rivalAgencies: RivalAgency[];
+  activeCampaign: PresidencyCampaignState | null;
+  failedElections: Record<string, number>; // clubId -> blockedUntilSeason
 }
 
 export const WEEKS_PER_SEASON = 32;

@@ -96,26 +96,73 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
             </div>
           )}
 
+          {/* World Best Player & Global Awards */}
+          {sum.worldBestPlayer && (
+            <div className="rounded-2xl bg-gradient-to-br from-amber-500/20 via-yellow-500/10 to-slate-900 border border-amber-400/50 p-3.5 text-center space-y-1">
+              <div className="text-[10px] font-black uppercase tracking-widest text-amber-300">
+                🌍 Melhor Jogador do Mundo (Bola de Ouro FIFA)
+              </div>
+              <div className="text-lg font-black text-white">
+                {sum.worldBestPlayer.name} {sum.worldBestPlayer.isClient ? '★ (SEU ATLETA!)' : ''}
+              </div>
+              <div className="text-xs text-amber-200">
+                {sum.worldBestPlayer.clubName} • OVR {sum.worldBestPlayer.ovr} • Valor de mercado +45%!
+              </div>
+            </div>
+          )}
+
           {/* Individual Awards */}
           <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3 space-y-1.5 text-xs">
             <div className="flex justify-between">
-              <span className="text-slate-400">Bola de Ouro (Série A):</span>
+              <span className="text-slate-400">🏆 Craque do Brasileirão:</span>
               <span className="font-bold text-amber-300">
                 {sum.mvpA.name} (★{sum.mvpA.avgRating})
               </span>
             </div>
+            {sum.bestYoungPlayer && (
+              <div className="flex justify-between">
+                <span className="text-slate-400">🌟 Revelação Sub-21 (+30%):</span>
+                <span className="font-bold text-emerald-300">
+                  {sum.bestYoungPlayer.name} ({sum.bestYoungPlayer.age}a)
+                </span>
+              </div>
+            )}
+            {sum.bestGoalkeeper && (
+              <div className="flex justify-between">
+                <span className="text-slate-400">🧤 Luva de Ouro (+22%):</span>
+                <span className="font-bold text-sky-300">
+                  {sum.bestGoalkeeper.name}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between">
-              <span className="text-slate-400">Artilheiro Série A:</span>
+              <span className="text-slate-400">⚽ Artilheiro Série A:</span>
               <span className="font-bold text-white">
                 {sum.topScorerA.name} ({sum.topScorerA.goals}G)
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">Artilheiro Série B:</span>
+              <span className="text-slate-400">⚽ Artilheiro Série B:</span>
               <span className="font-bold text-white">
                 {sum.topScorerB.name} ({sum.topScorerB.goals}G)
               </span>
             </div>
+            {sum.premierChampion && (
+              <div className="pt-1.5 mt-1.5 border-t border-slate-800 space-y-1 text-[11px]">
+                <div className="flex justify-between">
+                  <span className="text-slate-400">🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League:</span>
+                  <span className="font-bold text-indigo-300">{sum.premierChampion}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">🇪🇸 La Liga:</span>
+                  <span className="font-bold text-indigo-300">{sum.laLigaChampion}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">🇮🇹 Campeonato Italiano:</span>
+                  <span className="font-bold text-indigo-300">{sum.serieAItaliaChampion}</span>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Promotion / Relegation */}

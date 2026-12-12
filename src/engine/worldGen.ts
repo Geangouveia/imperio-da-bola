@@ -20,6 +20,7 @@ import {
   generateDatingPool,
   generateHorseMarket,
 } from './lifestyle';
+import { assignRivalAgenciesToPlayers, createRivalAgencies } from './v5Systems';
 
 const FIRST_NAMES = [
   'Lucas', 'Gabriel', 'Matheus', 'Pedro', 'João', 'Rafael', 'Bruno', 'Felipe',
@@ -272,50 +273,60 @@ export function createPresidentInvites(): PresidentInvite[] {
       clubId: 'eur_mci',
       clubName: 'Manchester City',
       isEurope: true,
-      weeklySalary: 145_000,
+      weeklySalary: 155_000,
       transferBudget: 210_000_000,
-      minReputation: 45,
-      targetDescription: 'Top 2 da Premier League (Renuncie à agência • Risco de demissão!)',
+      minReputation: 80,
+      minDealsClosed: 10,
+      campaignCost: 550_000,
+      targetDescription: 'Entrevista c/ CEOs + Eleição • Exige Rep 80 e 10+ negócios',
     },
     {
       id: 'inv_rma',
       clubId: 'eur_rma',
       clubName: 'Real Madrid',
       isEurope: true,
-      weeklySalary: 165_000,
+      weeklySalary: 175_000,
       transferBudget: 230_000_000,
-      minReputation: 55,
-      targetDescription: 'Título da La Liga (Renuncie à agência • Pressão máxima!)',
+      minReputation: 85,
+      minDealsClosed: 12,
+      campaignCost: 650_000,
+      targetDescription: 'Entrevista c/ CEOs + Eleição • Exige Rep 85 e 12+ negócios',
     },
     {
       id: 'inv_psg',
       clubId: 'eur_psg',
       clubName: 'Paris Saint-Germain',
       isEurope: true,
-      weeklySalary: 140_000,
+      weeklySalary: 145_000,
       transferBudget: 215_000_000,
-      minReputation: 48,
-      targetDescription: 'Dominar a Elite Europeia (Renuncie à agência)',
+      minReputation: 76,
+      minDealsClosed: 8,
+      campaignCost: 480_000,
+      targetDescription: 'Entrevista c/ CEOs + Eleição • Exige Rep 76 e 8+ negócios',
     },
     {
       id: 'inv_fla',
       clubId: 'clb_fla',
       clubName: 'Flamengo',
       isEurope: false,
-      weeklySalary: 85_000,
+      weeklySalary: 90_000,
       transferBudget: 28_000_000,
-      minReputation: 38,
-      targetDescription: 'Brigar pelo Título da Série A (Renuncie à agência)',
+      minReputation: 66,
+      minDealsClosed: 6,
+      campaignCost: 280_000,
+      targetDescription: 'Entrevista c/ Conselho + Eleição • Exige Rep 66 e 6+ negócios',
     },
     {
       id: 'inv_pal',
       clubId: 'clb_pal',
       clubName: 'Palmeiras',
       isEurope: false,
-      weeklySalary: 85_000,
+      weeklySalary: 90_000,
       transferBudget: 28_000_000,
-      minReputation: 38,
-      targetDescription: 'Brigar pelo Título da Série A (Renuncie à agência)',
+      minReputation: 66,
+      minDealsClosed: 6,
+      campaignCost: 280_000,
+      targetDescription: 'Entrevista c/ Conselho + Eleição • Exige Rep 66 e 6+ negócios',
     },
   ];
 }
@@ -644,13 +655,16 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
 
   players.push(client1, client2);
 
+  const rivalAgencies = createRivalAgencies();
+  const playersWithAgencies = assignRivalAgenciesToPlayers(players, rivalAgencies);
+
   const serieAIds = clubs.filter((c) => c.division === 1).map((c) => c.id);
   const serieBIds = clubs.filter((c) => c.division === 2).map((c) => c.id);
   const serieCIds = clubs.filter((c) => c.division === 3).map((c) => c.id);
   const serieDIds = clubs.filter((c) => c.division === 4).map((c) => c.id);
 
   const initialState: GameState = {
-    version: 4,
+    version: 5,
     started: true,
     season: 2026,
     week: 1,
@@ -688,7 +702,7 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
     clubs,
     europeClubs,
     copaDoBrasil: createCopaDoBrasil(2026, clubs),
-    players,
+    players: playersWithAgencies,
     offers: [],
     activeEvent: null,
     activeNegotiation: null,
@@ -749,6 +763,9 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
     blockedNegotiations: {},
     clubSponsorships: [],
     clubStaffBonuses: {},
+    rivalAgencies,
+    activeCampaign: null,
+    failedElections: {},
   };
 
   initialState.sponsorOffers = generateAgencySponsorOffers(initialState);
