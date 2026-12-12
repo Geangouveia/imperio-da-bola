@@ -11,44 +11,58 @@ import { clamp, getClubSquadOvr, uid } from './format';
 import { pick, randInt } from './worldGen';
 
 export const EUROPE_LEAGUE_NAMES: Record<EuropeLeagueId, { name: string; flag: string }> = {
-  ENG: { name: 'Premier League (ING)', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
-  ESP: { name: 'La Liga (ESP)', flag: '🇪🇸' },
-  ITA: { name: 'Serie A (ITA)', flag: '🇮🇹' },
-  EUR: { name: 'Elite Europeia (ALE/FRA/POR)', flag: '🇪🇺' },
+  ENG: { name: 'Premier League', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
+  ESP: { name: 'La Liga', flag: '🇪🇸' },
+  ITA: { name: 'Campeonato Italiano', flag: '🇮🇹' },
+  EUR: { name: 'Outros Gigantes (ALE/FRA/POR)', flag: '🇪🇺' },
 };
 
 const EUROPE_SEEDS: Omit<EuropeClub, 'table'>[] = [
-  // Inglaterra (Premier League)
+  // Inglaterra — Premier League (10 clubes reais)
   { id: 'eur_mci', name: 'Manchester City', shortName: 'MCI', country: 'Inglaterra', league: 'ENG', primaryColor: '#38bdf8', secondaryColor: '#f8fafc', prestige: 96, budget: 210_000_000 },
-  { id: 'eur_liv', name: 'Liverpool', shortName: 'LIV', country: 'Inglaterra', league: 'ENG', primaryColor: '#dc2626', secondaryColor: '#f8fafc', prestige: 95, budget: 165_000_000 },
-  { id: 'eur_ars', name: 'Arsenal', shortName: 'ARS', country: 'Inglaterra', league: 'ENG', primaryColor: '#ef4444', secondaryColor: '#ffffff', prestige: 93, budget: 155_000_000 },
+  { id: 'eur_liv', name: 'Liverpool', shortName: 'LIV', country: 'Inglaterra', league: 'ENG', primaryColor: '#dc2626', secondaryColor: '#f8fafc', prestige: 95, budget: 170_000_000 },
+  { id: 'eur_ars', name: 'Arsenal', shortName: 'ARS', country: 'Inglaterra', league: 'ENG', primaryColor: '#ef4444', secondaryColor: '#ffffff', prestige: 93, budget: 160_000_000 },
   { id: 'eur_che', name: 'Chelsea', shortName: 'CHE', country: 'Inglaterra', league: 'ENG', primaryColor: '#1d4ed8', secondaryColor: '#ffffff', prestige: 90, budget: 185_000_000 },
-  { id: 'eur_mun', name: 'Manchester United', shortName: 'MUN', country: 'Inglaterra', league: 'ENG', primaryColor: '#b91c1c', secondaryColor: '#111827', prestige: 89, budget: 160_000_000 },
+  { id: 'eur_mun', name: 'Manchester United', shortName: 'MUN', country: 'Inglaterra', league: 'ENG', primaryColor: '#b91c1c', secondaryColor: '#111827', prestige: 89, budget: 165_000_000 },
   { id: 'eur_tot', name: 'Tottenham', shortName: 'TOT', country: 'Inglaterra', league: 'ENG', primaryColor: '#f8fafc', secondaryColor: '#1e293b', prestige: 86, budget: 135_000_000 },
+  { id: 'eur_new', name: 'Newcastle', shortName: 'NEW', country: 'Inglaterra', league: 'ENG', primaryColor: '#18181b', secondaryColor: '#f8fafc', prestige: 85, budget: 145_000_000 },
+  { id: 'eur_avl', name: 'Aston Villa', shortName: 'AVL', country: 'Inglaterra', league: 'ENG', primaryColor: '#7f1d1d', secondaryColor: '#38bdf8', prestige: 84, budget: 110_000_000 },
+  { id: 'eur_whu', name: 'West Ham', shortName: 'WHU', country: 'Inglaterra', league: 'ENG', primaryColor: '#881337', secondaryColor: '#38bdf8', prestige: 81, budget: 92_000_000 },
+  { id: 'eur_bha', name: 'Brighton', shortName: 'BHA', country: 'Inglaterra', league: 'ENG', primaryColor: '#0284c7', secondaryColor: '#ffffff', prestige: 80, budget: 85_000_000 },
 
-  // Espanha (La Liga)
+  // Espanha — La Liga (10 clubes reais)
   { id: 'eur_rma', name: 'Real Madrid', shortName: 'RMA', country: 'Espanha', league: 'ESP', primaryColor: '#f8fafc', secondaryColor: '#eab308', prestige: 98, budget: 230_000_000 },
-  { id: 'eur_bar', name: 'Barcelona', shortName: 'BAR', country: 'Espanha', league: 'ESP', primaryColor: '#1e3a8a', secondaryColor: '#b91c1c', prestige: 95, budget: 170_000_000 },
-  { id: 'eur_atm', name: 'Atlético de Madrid', shortName: 'ATM', country: 'Espanha', league: 'ESP', primaryColor: '#dc2626', secondaryColor: '#1d4ed8', prestige: 90, budget: 125_000_000 },
-  { id: 'eur_sev', name: 'Sevilla', shortName: 'SEV', country: 'Espanha', league: 'ESP', primaryColor: '#ffffff', secondaryColor: '#dc2626', prestige: 84, budget: 75_000_000 },
-  { id: 'eur_bet', name: 'Real Betis', shortName: 'BET', country: 'Espanha', league: 'ESP', primaryColor: '#15803d', secondaryColor: '#ffffff', prestige: 82, budget: 68_000_000 },
-  { id: 'eur_vil', name: 'Villarreal', shortName: 'VIL', country: 'Espanha', league: 'ESP', primaryColor: '#facc15', secondaryColor: '#1e3a8a', prestige: 83, budget: 72_000_000 },
+  { id: 'eur_bar', name: 'Barcelona', shortName: 'BAR', country: 'Espanha', league: 'ESP', primaryColor: '#1e3a8a', secondaryColor: '#b91c1c', prestige: 95, budget: 175_000_000 },
+  { id: 'eur_atm', name: 'Atlético de Madrid', shortName: 'ATM', country: 'Espanha', league: 'ESP', primaryColor: '#dc2626', secondaryColor: '#1d4ed8', prestige: 90, budget: 130_000_000 },
+  { id: 'eur_ath', name: 'Athletic Bilbao', shortName: 'ATH', country: 'Espanha', league: 'ESP', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 85, budget: 82_000_000 },
+  { id: 'eur_rso', name: 'Real Sociedad', shortName: 'RSO', country: 'Espanha', league: 'ESP', primaryColor: '#2563eb', secondaryColor: '#ffffff', prestige: 84, budget: 78_000_000 },
+  { id: 'eur_vil', name: 'Villarreal', shortName: 'VIL', country: 'Espanha', league: 'ESP', primaryColor: '#facc15', secondaryColor: '#1e3a8a', prestige: 84, budget: 76_000_000 },
+  { id: 'eur_sev', name: 'Sevilla', shortName: 'SEV', country: 'Espanha', league: 'ESP', primaryColor: '#ffffff', secondaryColor: '#dc2626', prestige: 83, budget: 74_000_000 },
+  { id: 'eur_bet', name: 'Real Betis', shortName: 'BET', country: 'Espanha', league: 'ESP', primaryColor: '#15803d', secondaryColor: '#ffffff', prestige: 82, budget: 70_000_000 },
+  { id: 'eur_val', name: 'Valencia', shortName: 'VAL', country: 'Espanha', league: 'ESP', primaryColor: '#f8fafc', secondaryColor: '#111827', prestige: 81, budget: 64_000_000 },
+  { id: 'eur_gir', name: 'Girona', shortName: 'GIR', country: 'Espanha', league: 'ESP', primaryColor: '#ef4444', secondaryColor: '#ffffff', prestige: 80, budget: 62_000_000 },
 
-  // Itália (Serie A)
-  { id: 'eur_int', name: 'Inter de Milão', shortName: 'INT', country: 'Itália', league: 'ITA', primaryColor: '#1d4ed8', secondaryColor: '#0f172a', prestige: 93, budget: 130_000_000 },
-  { id: 'eur_mil', name: 'AC Milan', shortName: 'MIL', country: 'Itália', league: 'ITA', primaryColor: '#dc2626', secondaryColor: '#111827', prestige: 91, budget: 118_000_000 },
-  { id: 'eur_juv', name: 'Juventus', shortName: 'JUV', country: 'Itália', league: 'ITA', primaryColor: '#111827', secondaryColor: '#f8fafc', prestige: 90, budget: 120_000_000 },
-  { id: 'eur_nap', name: 'Napoli', shortName: 'NAP', country: 'Itália', league: 'ITA', primaryColor: '#0284c7', secondaryColor: '#ffffff', prestige: 87, budget: 98_000_000 },
-  { id: 'eur_rom', name: 'AS Roma', shortName: 'ROM', country: 'Itália', league: 'ITA', primaryColor: '#991b1b', secondaryColor: '#f59e0b', prestige: 85, budget: 82_000_000 },
-  { id: 'eur_ata', name: 'Atalanta', shortName: 'ATA', country: 'Itália', league: 'ITA', primaryColor: '#2563eb', secondaryColor: '#0f172a', prestige: 85, budget: 80_000_000 },
+  // Itália — Campeonato Italiano / Serie A (10 clubes reais)
+  { id: 'eur_int', name: 'Inter de Milão', shortName: 'INT', country: 'Itália', league: 'ITA', primaryColor: '#1d4ed8', secondaryColor: '#0f172a', prestige: 93, budget: 135_000_000 },
+  { id: 'eur_mil', name: 'AC Milan', shortName: 'MIL', country: 'Itália', league: 'ITA', primaryColor: '#dc2626', secondaryColor: '#111827', prestige: 91, budget: 120_000_000 },
+  { id: 'eur_juv', name: 'Juventus', shortName: 'JUV', country: 'Itália', league: 'ITA', primaryColor: '#111827', secondaryColor: '#f8fafc', prestige: 90, budget: 125_000_000 },
+  { id: 'eur_nap', name: 'Napoli', shortName: 'NAP', country: 'Itália', league: 'ITA', primaryColor: '#0284c7', secondaryColor: '#ffffff', prestige: 88, budget: 102_000_000 },
+  { id: 'eur_ata', name: 'Atalanta', shortName: 'ATA', country: 'Itália', league: 'ITA', primaryColor: '#2563eb', secondaryColor: '#0f172a', prestige: 87, budget: 86_000_000 },
+  { id: 'eur_rom', name: 'AS Roma', shortName: 'ROM', country: 'Itália', league: 'ITA', primaryColor: '#991b1b', secondaryColor: '#f59e0b', prestige: 85, budget: 84_000_000 },
+  { id: 'eur_laz', name: 'Lazio', shortName: 'LAZ', country: 'Itália', league: 'ITA', primaryColor: '#38bdf8', secondaryColor: '#ffffff', prestige: 84, budget: 76_000_000 },
+  { id: 'eur_fio', name: 'Fiorentina', shortName: 'FIO', country: 'Itália', league: 'ITA', primaryColor: '#7c3aed', secondaryColor: '#ffffff', prestige: 82, budget: 68_000_000 },
+  { id: 'eur_bol', name: 'Bologna', shortName: 'BOL', country: 'Itália', league: 'ITA', primaryColor: '#991b1b', secondaryColor: '#1e3a8a', prestige: 81, budget: 62_000_000 },
+  { id: 'eur_tor', name: 'Torino', shortName: 'TOR', country: 'Itália', league: 'ITA', primaryColor: '#7f1d1d', secondaryColor: '#ffffff', prestige: 79, budget: 55_000_000 },
 
-  // Resto da Europa (Alemanha, França, Portugal)
+  // Outros Gigantes Europeus (Alemanha, França, Portugal, Holanda — 8 clubes reais)
   { id: 'eur_bay', name: 'Bayern de Munique', shortName: 'BAY', country: 'Alemanha', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#f8fafc', prestige: 96, budget: 185_000_000 },
   { id: 'eur_psg', name: 'Paris Saint-Germain', shortName: 'PSG', country: 'França', league: 'EUR', primaryColor: '#1e3a8a', secondaryColor: '#dc2626', prestige: 94, budget: 215_000_000 },
+  { id: 'eur_lev', name: 'Bayer Leverkusen', shortName: 'LEV', country: 'Alemanha', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#111827', prestige: 90, budget: 120_000_000 },
   { id: 'eur_dor', name: 'Borussia Dortmund', shortName: 'BVB', country: 'Alemanha', league: 'EUR', primaryColor: '#eab308', secondaryColor: '#111827', prestige: 89, budget: 115_000_000 },
   { id: 'eur_ben', name: 'Benfica', shortName: 'BEN', country: 'Portugal', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 86, budget: 90_000_000 },
   { id: 'eur_por', name: 'FC Porto', shortName: 'POR', country: 'Portugal', league: 'EUR', primaryColor: '#1d4ed8', secondaryColor: '#ffffff', prestige: 85, budget: 84_000_000 },
-  { id: 'eur_spo', name: 'Sporting CP', shortName: 'SCP', country: 'Portugal', league: 'EUR', primaryColor: '#15803d', secondaryColor: '#ffffff', prestige: 84, budget: 78_000_000 },
+  { id: 'eur_spo', name: 'Sporting CP', shortName: 'SCP', country: 'Portugal', league: 'EUR', primaryColor: '#15803d', secondaryColor: '#ffffff', prestige: 85, budget: 82_000_000 },
+  { id: 'eur_aja', name: 'Ajax', shortName: 'AJA', country: 'Holanda', league: 'EUR', primaryColor: '#ffffff', secondaryColor: '#dc2626', prestige: 83, budget: 72_000_000 },
 ];
 
 export function createEuropeClubs(): EuropeClub[] {
@@ -293,10 +307,14 @@ export function simulateCopaRound(state: GameState, week: number): GameState {
 }
 
 export function maybeGenerateEuropeOffers(state: GameState): Offer[] {
+  // STRICT TRANSFER WINDOWS: European clubs only bid during open transfer windows (or for free agents)!
+  const isWindowOpen =
+    state.week <= 4 || (state.week >= 16 && state.week <= 18) || state.week >= 30;
   const clients = state.players.filter(
     (p) =>
       p.isClient &&
       p.injuredWeeks === 0 &&
+      (isWindowOpen || !p.clubId) &&
       (p.ovr >= 73 || (p.age <= 20 && p.pot >= 85 && p.ovr >= 69))
   );
   if (clients.length === 0) return [];

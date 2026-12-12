@@ -11,14 +11,18 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { GameState, OFFICE_CONFIG, Player } from '../engine/types';
+import { GameState, OFFICE_CONFIG, Player, WEEKS_PER_SEASON } from '../engine/types';
 import {
   findAnyClub,
+  formatContractRemaining,
   formatMoney,
   getAvgRating,
   getOvrBadgeStyle,
   getPositionStyle,
+  getTransferWindowStatus,
+  isNegotiationBlocked,
 } from '../engine/format';
+import { getNegotiationBlockKey } from '../engine/negotiation';
 import { ClubBadge } from './ClubBadge';
 
 interface ClientsTabProps {
@@ -147,7 +151,20 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
             const isOpen = expandedId === player.id;
             const pendingOffers = state.offers.filter((o) => o.playerId === player.id).length;
             const avg = getAvgRating(player);
-            const contractSeasonsLeft = (player.contractWeeksLeft / 32).toFixed(1).replace('.', ',');
+            const contractLabel = formatContractRemaining(player.contractWeeksLeft);
+            const winStatus = getTransferWindowStatus(state.week);
+            const renewBlocked = isNegotiationBlocked(
+              state,
+              getNegotiationBlockKey('renewal', player.id, player.clubId)
+            );
+            const canRenewNow =
+              Boolean(club) &&
+              player.contractWeeksLeft <= WEEKS_PER_SEASON &&
+              !renewBlocked;
+            const canOfferNow =
+              !player.offeredThisWeek &&
+              player.injuredWeeks === 0 &&
+              (!club || winStatus.open);
 
             return (
               <div
@@ -279,7 +296,7 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                           {club ? `${formatMoney(player.monthlyWage)}/mês` : 'Sem clube'}
                         </div>
                         <div className="text-[10px] text-slate-400">
-                          {club ? `${contractSeasonsLeft} temp. restantes` : 'Ofereça ao mercado!'}
+                          {club ? `Resta: ${contractLabel}` : 'Ofereça ao mercado!'}
                         </div>
                       </div>
                       <div className="bg-slate-900 rounded-xl p-2.5 border border-slate-800">
@@ -336,21 +353,34 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                     {/* Market Actions */}
                     <div className="grid grid-cols-2 gap-2">
                       <button
-                        disabled={player.offeredThisWeek || player.injuredWeeks > 0}
+                        disabled={!canOfferNow}
                         onClick={() => onOfferToMarket(player.id)}
-                        className="py-2.5 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 border border-emerald-500/35 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
+                        className="py-2.5 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
                       >
-                        <Send className="w-3.5 h-3.5" />
-                        {player.offeredThisWeek ? 'Oferecido' : 'Oferecer a Clubes'}
+                        <Send className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          {player.offeredThisWeek
+                            ? 'Oferecido'
+                            : club && !winStatus.open
+                              ? 'Janela Fechada'
+                              : 'Oferecer a Clubes'}
+                        </span>
                       </button>
 
                       {club ? (
                         <button
+                          disabled={!canRenewNow}
                           onClick={() => onStartRenewal(player.id)}
-                          className="py-2.5 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                          className="py-2.5 px-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 border border-sky-500/35 text-sky-300 text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
                         >
-                          <FileSignature className="w-3.5 h-3.5" />
-                          Renovar Contrato
+                          <FileSignature className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">
+                            {renewBlocked
+                              ? 'Negoc. Cancelada'
+                              : player.contractWeeksLeft > WEEKS_PER_SEASON
+                                ? 'Só no último ano'
+                                : 'Renovar Contrato'}
+                          </span>
                         </button>
                       ) : (
                         <div className="py-2.5 px-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-[11px] font-semibold flex items-center justify-center gap-1">

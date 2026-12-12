@@ -254,6 +254,15 @@ const REAL_PLAYERS: RealPlayerSeed[] = [
   { name: 'Raphinha', age: 28, position: 'ATA', ovr: 87, pot: 88, clubId: 'eur_bar', isEurope: true, personality: 'Profissional' },
   { name: 'Lamine Yamal', age: 18, position: 'ATA', ovr: 85, pot: 95, clubId: 'eur_bar', isEurope: true, personality: 'Estrela' },
   { name: 'Alisson Becker', age: 32, position: 'GOL', ovr: 89, pot: 89, clubId: 'eur_liv', isEurope: true, personality: 'Profissional' },
+  { name: 'Mohamed Salah', age: 33, position: 'ATA', ovr: 89, pot: 89, clubId: 'eur_liv', isEurope: true, personality: 'Profissional' },
+  { name: 'Bukayo Saka', age: 24, position: 'ATA', ovr: 88, pot: 91, clubId: 'eur_ars', isEurope: true, personality: 'Profissional' },
+  { name: 'Cole Palmer', age: 23, position: 'MEI', ovr: 87, pot: 91, clubId: 'eur_che', isEurope: true, personality: 'Estrela' },
+  { name: 'Bruno Guimarães', age: 27, position: 'MEI', ovr: 86, pot: 88, clubId: 'eur_new', isEurope: true, personality: 'Leal' },
+  { name: 'Jude Bellingham', age: 22, position: 'MEI', ovr: 90, pot: 94, clubId: 'eur_rma', isEurope: true, personality: 'Estrela' },
+  { name: 'Nico Williams', age: 23, position: 'ATA', ovr: 86, pot: 91, clubId: 'eur_ath', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Lautaro Martínez', age: 28, position: 'ATA', ovr: 89, pot: 90, clubId: 'eur_int', isEurope: true, personality: 'Leal' },
+  { name: 'Rafael Leão', age: 26, position: 'ATA', ovr: 86, pot: 89, clubId: 'eur_mil', isEurope: true, personality: 'Estrela' },
+  { name: 'Bremer', age: 28, position: 'ZAG', ovr: 86, pot: 87, clubId: 'eur_juv', isEurope: true, personality: 'Profissional' },
 ];
 
 export function createPresidentInvites(): PresidentInvite[] {
@@ -641,7 +650,7 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
   const serieDIds = clubs.filter((c) => c.division === 4).map((c) => c.id);
 
   const initialState: GameState = {
-    version: 3,
+    version: 4,
     started: true,
     season: 2026,
     week: 1,
@@ -653,6 +662,7 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
       officeLevel: 1,
       agencyResigned: false,
       corruptionRisk: 0,
+      staff: [],
       skills: {
         negotiation: 2,
         scouting: 2,
@@ -736,6 +746,9 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
     activeBets: [],
     horseBetDoneThisWeek: false,
     partyHostedThisWeek: false,
+    blockedNegotiations: {},
+    clubSponsorships: [],
+    clubStaffBonuses: {},
   };
 
   initialState.sponsorOffers = generateAgencySponsorOffers(initialState);

@@ -243,9 +243,9 @@ export const NegotiationModal: React.FC<NegotiationModalProps> = ({
           ) : neg.status === 'rejected' ? (
             <div className="text-center space-y-3 py-2">
               <XCircle className="w-12 h-12 text-rose-400 mx-auto" />
-              <div className="text-lg font-black text-white">Negociação Encerrada</div>
+              <div className="text-lg font-black text-white">Negociação Cancelada!</div>
               <p className="text-xs text-slate-400">
-                A paciência acabou e a reunião terminou sem acordo. Tente novamente em outra oportunidade!
+                A paciência acabou e o negócio foi <strong>cancelado em definitivo</strong> — esta oferta foi removida e não poderá ser refeita.
               </p>
               <button
                 onClick={onClose}

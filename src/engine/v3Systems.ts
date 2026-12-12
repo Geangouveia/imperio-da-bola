@@ -853,3 +853,100 @@ export function hostPlayerPartyAction(
   };
 }
 
+// =========================================================================
+// 6. PATROCÍNIO DA EMPRESA A CLUBES (V4)
+// =========================================================================
+
+export function getClubSponsorshipCost(division: Division): { cost: number; repGain: number } {
+  if (division === 1) return { cost: 1_150_000, repGain: 9 };
+  if (division === 2) return { cost: 480_000, repGain: 6 };
+  if (division === 3) return { cost: 220_000, repGain: 4 };
+  return { cost: 90_000, repGain: 3 };
+}
+
+export function sponsorClubAction(
+  state: GameState,
+  clubId: string
+): { state: GameState; feedback: string } {
+  if (state.agent.agencyResigned) {
+    return { state, feedback: 'Sua agência está pausada enquanto você preside um clube gigante.' };
+  }
+  const club = state.clubs.find((c) => c.id === clubId);
+  if (!club) return { state, feedback: 'Clube não encontrado.' };
+  if (state.clubSponsorships.some((s) => s.clubId === clubId)) {
+    return { state, feedback: `A ${state.agent.agencyName} já patrocina o ${club.name}!` };
+  }
+  if (state.clubSponsorships.length >= 3) {
+    return { state, feedback: 'Limite de 3 clubes patrocinados simultaneamente atingido.' };
+  }
+
+  const { cost, repGain } = getClubSponsorshipCost(club.division);
+  if (state.agent.cash < cost) {
+    return { state, feedback: `Caixa insuficiente (${formatMoney(cost)} necessários para patrocinar o ${club.name}).` };
+  }
+
+  return {
+    state: addXp(
+      {
+        ...state,
+        agent: {
+          ...state.agent,
+          cash: state.agent.cash - cost,
+          reputation: clamp(state.agent.reputation + repGain, 0, 100),
+          milestones: [
+            {
+              season: state.season,
+              week: state.week,
+              text: `A ${state.agent.agencyName} tornou-se patrocinadora oficial do ${club.name}!`,
+            },
+            ...state.agent.milestones,
+          ].slice(0, 25),
+        },
+        clubs: state.clubs.map((c) =>
+          c.id === club.id
+            ? { ...c, cash: c.cash + cost, fanSatisfaction: clamp(c.fanSatisfaction + 5, 0, 100) }
+            : c
+        ),
+        clubSponsorships: [
+          {
+            id: uid('csp'),
+            clubId: club.id,
+            clubName: club.name,
+            division: club.division,
+            costPaid: cost,
+            seasonsRemaining: 1,
+            repPerSeason: repGain,
+          },
+          ...state.clubSponsorships,
+        ],
+        news: [
+          {
+            id: uid('news'),
+            season: state.season,
+            week: state.week,
+            category: 'clube' as const,
+            highlight: true,
+            headline: `💼 ${state.agent.agencyName} estampa sua marca na camisa do ${club.name}!`,
+            body: `O patrocínio de ${formatMoney(cost)} reforça o caixa do ${club.name} e dá grande exposição e prestígio à agência de ${state.agent.name}.`,
+          },
+          ...state.news,
+        ].slice(0, 45),
+        financeLogs: [
+          {
+            id: uid('fin'),
+            season: state.season,
+            week: state.week,
+            label: `Patrocínio ao clube: ${club.name}`,
+            amount: -cost,
+            scope: 'agency' as const,
+          },
+          ...state.financeLogs,
+        ].slice(0, 60),
+      },
+      45
+    ),
+    feedback: `💼 Marca estampada no ${club.name}! +${repGain} Reputação e +14 Paciência ao negociar com o clube!`,
+  };
+}
+
+

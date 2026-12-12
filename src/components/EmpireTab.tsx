@@ -249,6 +249,45 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
             </div>
           </div>
 
+          {/* Equipe da Agência (Ex-Jogadores Ajudantes) & Clubes Patrocinados */}
+          {((agent.staff && agent.staff.length > 0) || state.clubSponsorships.length > 0) && (
+            <div className="bg-[#101927] border border-emerald-500/30 rounded-2xl p-4 space-y-3">
+              {agent.staff && agent.staff.length > 0 && (
+                <div className="space-y-1.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                    🤝 Ajudantes Ex-Jogadores na Empresa ({agent.staff.length})
+                  </h3>
+                  {agent.staff.map((st) => (
+                    <div key={st.id} className="flex items-center justify-between bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                      <div>
+                        <div className="font-extrabold text-white">{st.name}</div>
+                        <div className="text-[10px] text-emerald-300">{st.role} • {st.bonusText}</div>
+                      </div>
+                      <span className="text-[10px] text-slate-400 tabular-nums">{formatMoney(st.weeklySalary)}/s</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {state.clubSponsorships.length > 0 && (
+                <div className="space-y-1.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                    💼 Clubes Patrocinados pela {agent.agencyName} ({state.clubSponsorships.length}/3)
+                  </h3>
+                  {state.clubSponsorships.map((sp) => (
+                    <div key={sp.id} className="flex items-center justify-between bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                      <div>
+                        <div className="font-extrabold text-white">{sp.clubName}</div>
+                        <div className="text-[10px] text-amber-300">+14 Paciência em negociações • {sp.seasonsRemaining} temp.</div>
+                      </div>
+                      <span className="text-[10px] font-bold text-emerald-400">+{sp.repPerSeason} Rep</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Parcerias & Patrocínios da Agência */}
           <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-4 space-y-2.5">
             <div className="flex items-center justify-between">

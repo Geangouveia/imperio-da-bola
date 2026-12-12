@@ -1,8 +1,63 @@
-import { ActiveEvent, GameState, OFFICE_CONFIG, Offer } from './types';
+import { ActiveEvent, AgencyStaffMember, GameState, OFFICE_CONFIG, Offer, Player } from './types';
 import { clamp, findAnyClub, formatMoney, hasEncryptedPhone, uid } from './format';
 import { createYouthProspect, pick, randInt } from './worldGen';
 import { addXp } from './negotiation';
 import { generateDatingPool } from './lifestyle';
+
+export function buildRetirementEvent(state: GameState, vet: Player): ActiveEvent {
+  const club = findAnyClub(state, vet.clubId);
+  const isPresidingClub = Boolean(
+    vet.clubId && (state.ownedClubId === vet.clubId || state.executivePresidency?.clubId === vet.clubId)
+  );
+  const canHireToAgency = !state.agent.agencyResigned;
+
+  const choices: ActiveEvent['choices'] = [
+    {
+      id: 'convince_play',
+      label: 'Convencer a jogar mais 1 temporada ("Você ainda decide!")',
+      hint: 'Chance baseada em Negociação e Lealdade — adia a aposentadoria em 1 ano!',
+      tone: 'bold',
+    },
+    {
+      id: 'promise_coach_staff',
+      label: isPresidingClub
+        ? `Prometer cargo na Comissão Técnica do ${club?.name ?? 'Clube'}`
+        : `Intermediar cargo na Comissão Técnica + curso de técnico`,
+      hint: 'Ele aposenta em paz, vira auxiliar/técnico e fortalece permanentemente o clube!',
+      tone: 'safe',
+    },
+  ];
+
+  if (canHireToAgency) {
+    choices.push({
+      id: 'hire_agency_staff',
+      label: `Convidar para ser Ajudante / Olheiro na ${state.agent.agencyName}`,
+      hint: 'Ele se aposenta e entra na sua equipe fixa (+1 Olheiro ou +Negociação toda semana!)',
+      cost: 45_000,
+      tone: 'money',
+    });
+  }
+
+  choices.push({
+    id: 'farewell_match',
+    label: 'Respeitar a decisão e organizar Jogo de Despedida',
+    hint: 'Homenagem emocionante: +5 Reputação e encerramento com honra!',
+    tone: 'safe',
+  });
+
+  return {
+    id: uid('evt'),
+    templateId: 'player_retirement_decision',
+    category: 'atleta',
+    title: `👟 Aposentadoria: ${vet.name} (${vet.age} anos)`,
+    speaker: vet.name,
+    speakerRole: `${vet.position} • ${club?.name ?? 'Veterano'}`,
+    playerId: vet.id,
+    clubId: vet.clubId ?? undefined,
+    description: `"${state.agent.name}, quero falar olhando no seu olho. Já tenho ${vet.age} anos, o joelho pesa depois dos jogos e pensei em anunciar minha aposentadoria no fim da temporada. O que você acha que devo fazer?"`,
+    choices,
+  };
+}
 
 export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
   if (state.activeEvent) return state.activeEvent;
@@ -637,6 +692,75 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
     ],
   }));
 
+  // 9B2. ENTREVISTA AO VIVO COM O EMPRESÁRIO SOBRE RUMORES! (V4)
+  const rumorClient = clients.length > 0 ? pick(clients) : null;
+  const rumorGiant = pick([...state.clubs.filter((c) => c.division === 1), ...state.europeClubs.slice(0, 6)]);
+  pool.push(() => ({
+    id: uid('evt'),
+    templateId: 'agent_live_interview',
+    category: 'imprensa',
+    title: '📺 Entrevista ao Vivo: Rumores no Ar!',
+    speaker: 'Apresentador • Mesa Esportiva TV',
+    speakerRole: 'Programa Ao Vivo em Rede Nacional',
+    playerId: rumorClient?.id,
+    clubId: rumorGiant.id,
+    description: rumorClient
+      ? `"${state.agent.name}, obrigado por nos receber ao vivo! Corre um rumor fortíssimo nos bastidores de que o ${rumorGiant.name} vai abrir os cofres por ${rumorClient.name} na próxima janela. O que há de verdade nisso?"`
+      : `"${state.agent.name}, você virou um dos nomes mais comentados nos bastidores! Há rumores de que sua empresa prepara uma bomba no mercado envolvendo o ${rumorGiant.name}. Confirma?"`,
+    choices: [
+      {
+        id: 'confirm_hype',
+        label: '"Onde há fumaça, há fogo — estamos ouvindo projetos gigantes!"',
+        hint: 'Inflaciona rumores (+12% Valor do atleta + mídia), leve risco de irritar o clube atual',
+        tone: 'bold',
+      },
+      {
+        id: 'deny_classy',
+        label: '"Tudo especulação! Respeitamos os contratos vigentes."',
+        hint: '+4 Reputação e ótimo relacionamento com diretorias de clubes',
+        tone: 'safe',
+      },
+      {
+        id: 'provoke_rivals',
+        label: '"Quem quiser craque nosso vai ter que pagar o preço da Europa!"',
+        hint: 'Alto risco: pode dar +6 Reputação e +XP ou gerar críticas pesadas',
+        tone: 'aggressive',
+      },
+    ],
+  }));
+
+  // 9B3. RUMOR DE BASTIDORES — PORTAL DE TRANSFERÊNCIAS (V4)
+  pool.push(() => ({
+    id: uid('evt'),
+    templateId: 'rumor_mill_exclusive',
+    category: 'imprensa',
+    title: '📰 Portal de Rumores Quer um Furo Seu!',
+    speaker: 'Editor • Central do Mercado',
+    speakerRole: 'Página com 4M de seguidores',
+    playerId: rumorClient?.id,
+    description: `O portal mais lido de transferências do Brasil quer publicar uma matéria especial sobre os bastidores da ${state.agent.agencyName} e rumores quentes da próxima janela. Qual será sua linha?`,
+    choices: [
+      {
+        id: 'feed_rumor',
+        label: 'Soltar rumor de investidores europeus de olho na sua agência',
+        hint: 'Pode render +5 Reputação e valorizar seus clientes em +6%!',
+        tone: 'bold',
+      },
+      {
+        id: 'paid_column',
+        label: 'Cobrar cachê por entrevista exclusiva',
+        hint: '+R$ 40 mil no caixa e +2 Reputação',
+        tone: 'money',
+      },
+      {
+        id: 'stay_low',
+        label: 'Recusar entrevista e trabalhar nos bastidores',
+        hint: '+1 ação extra de olheiro esta semana',
+        tone: 'safe',
+      },
+    ],
+  }));
+
   // 9C. LEILÃO SECRETO DE CAVALO (QUANDO POSSUI HARAS)
   if (state.haras.owned && state.horses.length < state.haras.maxHorses) {
     pool.push(() => ({
@@ -785,6 +909,10 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
   let datingPool = state.datingPool;
   let divorcesDelta = 0;
   let corruptionDelta = 0;
+  let clientsLostDelta = 0;
+  let newStaff: AgencyStaffMember[] = [...(state.agent.staff ?? [])];
+  let clubStaffBonuses = { ...(state.clubStaffBonuses ?? {}) };
+  let coachMarket = [...state.coachMarket];
   let financeLogs = [...state.financeLogs];
   let news = [...state.news];
   let outcomeTitle = 'Decisão Tomada';
@@ -1704,6 +1832,249 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       tags.push({ label: 'Agência Reaberta (Nv.1)', positive: true });
       break;
     }
+
+    case 'low_wage_complaint': {
+      if (player) {
+        const compBonus = evt.amount ?? 30_000;
+        if (choiceId === 'cut_commission') {
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            commissionPct: Math.max(5, p.commissionPct - 3),
+            loyalty: clamp(p.loyalty + 6, 0, 100),
+            morale: clamp(p.morale + 5, 0, 100),
+          }));
+          outcomeTitle = 'Crise Contornada';
+          outcomeText = `Você abriu mão de 3% da sua comissão futura. ${player.name} reconheceu o gesto e decidiu continuar na ${state.agent.agencyName}.`;
+          tags.push({ label: '-3% Comissão', positive: false }, { label: 'Contrato mantido!', positive: true });
+        } else if (choiceId === 'pay_out_pocket') {
+          cashDelta -= compBonus;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            loyalty: clamp(p.loyalty + 15, 0, 100),
+            morale: clamp(p.morale + 12, 0, 100),
+          }));
+          outcomeTitle = 'Bônus Compensatório Pago!';
+          outcomeText = `${player.name} ficou impressionado por você tirar ${formatMoney(compBonus)} do próprio bolso e reforçou a parceria!`;
+          tags.push({ label: `-${formatMoney(compBonus)}`, positive: false }, { label: '+15 Lealdade', positive: true });
+        } else {
+          // High risk of terminating contract with the agency!
+          const resignChance =
+            player.personality === 'Estrela' || player.personality === 'Ambicioso'
+              ? 0.82
+              : 0.62;
+          if (Math.random() < resignChance) {
+            clientsLostDelta += 1;
+            repDelta -= 3;
+            updatePlayer(player.id, (p) => ({ ...p, isClient: false, loyalty: 20 }));
+            offers = offers.filter((o) => o.playerId !== player.id);
+            outcomeTitle = '💥 RESCISÃO COM SUA AGÊNCIA!';
+            outcomeText = `Faltou jogo de cintura! ${player.name} disse que você só pensa na própria comissão e RESCINDIU contrato com a ${state.agent.agencyName}!`;
+            tags.push({ label: 'Perdeu o Cliente!', positive: false }, { label: '-3 Reputação', positive: false });
+            news = [
+              {
+                id: uid('news'),
+                season: state.season,
+                week: state.week,
+                category: 'bastidores' as const,
+                highlight: true,
+                headline: `💥 ${player.name} rompe com ${state.agent.name} após salário abaixo do esperado!`,
+                body: `Insatisfeito com os valores fechados em seu último contrato, o atleta anunciou saída da ${state.agent.agencyName}.`,
+              },
+              ...news,
+            ];
+          } else {
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              loyalty: clamp(p.loyalty - 25, 10, 100),
+              morale: clamp(p.morale - 15, 10, 100),
+            }));
+            outcomeTitle = 'Ficou, Mas Muito Insatisfeito';
+            outcomeText = `${player.name} engoliu a seco desta vez, mas a relação ficou por um fio (-25 Lealdade).`;
+            tags.push({ label: '-25 Lealdade', positive: false }, { label: '-15 Moral', positive: false });
+          }
+        }
+      }
+      break;
+    }
+
+    case 'agent_live_interview': {
+      if (choiceId === 'confirm_hype') {
+        repDelta += 3;
+        if (player) {
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            marketValue: Math.round(p.marketValue * 1.12),
+            morale: clamp(p.morale + 7, 0, 100),
+          }));
+        }
+        outcomeTitle = 'Incendiou o Mercado da Bola!';
+        outcomeText = `Sua entrevista ao vivo virou capa de todos os portais esportivos! Os rumores valorizaram seus ativos na hora!`;
+        tags.push(
+          { label: '+3 Reputação', positive: true },
+          ...(player ? [{ label: `+12% Passe (${player.name.split(' ')[0]})`, positive: true }] : [])
+        );
+        news = [
+          {
+            id: uid('news'),
+            season: state.season,
+            week: state.week,
+            category: 'bastidores' as const,
+            highlight: true,
+            headline: `📺 "${state.agent.name} agita mercado ao vivo e confirma sondagens!"`,
+            body: `Declaração do empresário repercutiu em todo o país e aqueceu rumores para a próxima janela.`,
+          },
+          ...news,
+        ];
+      } else if (choiceId === 'deny_classy') {
+        repDelta += 4;
+        xpGain += 20;
+        outcomeTitle = 'Postura de Executivo';
+        outcomeText = `Dirigentes elogiaram sua elegância e ética diante das câmeras!`;
+        tags.push({ label: '+4 Reputação', positive: true }, { label: '+45 XP', positive: true });
+      } else {
+        if (Math.random() < 0.58 + state.agent.skills.influence * 0.03) {
+          repDelta += 6;
+          xpGain += 30;
+          outcomeTitle = 'Frase Viralizou no País!';
+          outcomeText = `Sua confiança intimidou rivais e elevou o patamar da ${state.agent.agencyName}!`;
+          tags.push({ label: '+6 Reputação', positive: true }, { label: '+55 XP', positive: true });
+        } else {
+          repDelta -= 3;
+          outcomeTitle = 'Repercussão Negativa';
+          outcomeText = `Comentaristas acharam a declaração arrogante demais e criticaram sua postura.`;
+          tags.push({ label: '-3 Reputação', positive: false });
+        }
+      }
+      break;
+    }
+
+    case 'rumor_mill_exclusive': {
+      if (choiceId === 'feed_rumor') {
+        repDelta += 4;
+        players = players.map((p) =>
+          p.isClient ? { ...p, marketValue: Math.round(p.marketValue * 1.06) } : p
+        );
+        outcomeTitle = 'Rumores Bombando!';
+        outcomeText = `A matéria especial valorizou toda a carteira da ${state.agent.agencyName} em +6%!`;
+        tags.push({ label: '+4 Reputação', positive: true }, { label: '+6% Valor (Carteira)', positive: true });
+      } else if (choiceId === 'paid_column') {
+        cashDelta += 40_000;
+        repDelta += 2;
+        outcomeTitle = 'Exclusiva Bem Paga!';
+        outcomeText = `Você faturou R$ 40 mil de cachê e promoveu sua marca para milhões de torcedores.`;
+        tags.push({ label: '+R$ 40 mil', positive: true }, { label: '+2 Reputação', positive: true });
+      } else {
+        extraScouts = 1;
+        outcomeTitle = 'Foco no Trabalho';
+        outcomeText = `Você manteve sigilo total e liberou +1 ação de olheiro para sua equipe.`;
+        tags.push({ label: '+1 Ação Olheiro', positive: true });
+      }
+      break;
+    }
+
+    case 'player_retirement_decision': {
+      if (player) {
+        if (choiceId === 'convince_play') {
+          const ok = Math.random() < 0.55 + state.agent.skills.negotiation * 0.04 + (player.loyalty / 300);
+          if (ok) {
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              retirementDelayed: true,
+              morale: clamp(p.morale + 14, 0, 100),
+              loyalty: clamp(p.loyalty + 12, 0, 100),
+            }));
+            outcomeTitle = '🔥 "Mais Uma Temporada, Chefe!"';
+            outcomeText = `Suas palavras reacenderam a chama competitiva de ${player.name}! Ele decidiu adiar a aposentadoria e jogar mais 1 ano!`;
+            tags.push({ label: '+1 Temporada Ativo!', positive: true }, { label: '+14 Moral', positive: true });
+          } else {
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              retired: true,
+              isClient: false,
+              clubId: null,
+            }));
+            outcomeTitle = 'Decisão Irrevogável';
+            outcomeText = `${player.name} agradeceu o carinho, mas disse que o corpo chegou ao limite e anunciou sua aposentadoria oficial.`;
+            tags.push({ label: 'Aposentou-se', positive: false });
+          }
+        } else if (choiceId === 'promise_coach_staff') {
+          const targetClubId = player.clubId ?? state.ownedClubId ?? state.executivePresidency?.clubId;
+          if (targetClubId) {
+            clubStaffBonuses[targetClubId] = (clubStaffBonuses[targetClubId] ?? 0) + 2;
+          }
+          // Also becomes an available coach on the coach market!
+          coachMarket = [
+            {
+              id: uid('coach'),
+              name: player.name,
+              rating: clamp(player.ovr - 4, 68, 86),
+              style: 'Formador' as const,
+              monthlyWage: Math.max(25_000, Math.round(player.monthlyWage * 0.45)),
+              morale: 92,
+            },
+            ...coachMarket,
+          ].slice(0, 6);
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            retired: true,
+            isClient: false,
+            clubId: null,
+          }));
+          repDelta += 5;
+          outcomeTitle = '📋 Novo Membro da Comissão Técnica!';
+          outcomeText = `${player.name} pendurou as chuteiras emocionado para iniciar carreira na comissão técnica (+2 força de comissão para o clube e disponível como técnico no mercado)!`;
+          tags.push(
+            { label: '+2 Bônus Comissão', positive: true },
+            { label: 'Novo Técnico!', positive: true },
+            { label: '+5 Reputação', positive: true }
+          );
+        } else if (choiceId === 'hire_agency_staff') {
+          cashDelta -= 45_000;
+          const role =
+            Math.random() < 0.5 ? ('Olheiro Ex-Atleta' as const) : ('Ajudante de Negociação' as const);
+          newStaff = [
+            {
+              id: uid('stf'),
+              name: player.name,
+              role,
+              bonusText:
+                role === 'Olheiro Ex-Atleta'
+                  ? '+1 ação de olheiro toda semana'
+                  : '+1 Negociação e +4 paciência na mesa',
+              weeklySalary: 7_500,
+              hiredSeason: state.season,
+            },
+            ...newStaff,
+          ];
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            retired: true,
+            isClient: false,
+            clubId: null,
+          }));
+          repDelta += 6;
+          outcomeTitle = `🤝 ${player.name} Agora Trabalha na Sua Empresa!`;
+          outcomeText = `O ex-jogador encerrou a carreira nos gramados e assumiu como ${role} na ${state.agent.agencyName}!`;
+          tags.push(
+            { label: '-R$ 45 mil', positive: false },
+            { label: `Staff: ${role}`, positive: true },
+            { label: '+6 Reputação', positive: true }
+          );
+        } else {
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            retired: true,
+            isClient: false,
+            clubId: null,
+          }));
+          repDelta += 5;
+          outcomeTitle = '🏟️ Jogo de Despedida Histórico!';
+          outcomeText = `Estádio lotado e aplausos de pé para ${player.name}! Uma despedida digna de ídolo.`;
+          tags.push({ label: '+5 Reputação', positive: true }, { label: 'Lenda Aposentada', positive: true });
+        }
+      }
+      break;
+    }
   }
 
   if (cashDelta !== 0) {
@@ -1727,7 +2098,9 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       cash: state.agent.cash + cashDelta,
       reputation: clamp(state.agent.reputation + repDelta, 0, 100),
       divorces: state.agent.divorces + divorcesDelta,
+      clientsLost: state.agent.clientsLost + clientsLostDelta,
       corruptionRisk: clamp((state.agent.corruptionRisk ?? 0) + corruptionDelta, 0, 100),
+      staff: newStaff,
     },
     clubs,
     players,
@@ -1735,6 +2108,8 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
     horses,
     partner,
     datingPool,
+    coachMarket,
+    clubStaffBonuses,
     scoutsRemaining: state.scoutsRemaining + extraScouts,
     financeLogs: financeLogs.slice(0, 60),
     news: news.slice(0, 45),

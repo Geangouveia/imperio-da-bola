@@ -64,6 +64,7 @@ import {
   orderPlayerSabotageAction,
   placeFootballBetAction,
   resignExecutivePresidencyAction,
+  sponsorClubAction,
 } from './engine/v3Systems';
 
 import { StartScreen } from './components/StartScreen';
@@ -391,6 +392,7 @@ export function App() {
               onAcceptGiantInvite={(invId) => runFeedbackAction((p) => acceptGiantPresidencyAction(p, invId))}
               onResignExecutive={() => runFeedbackAction((p) => resignExecutivePresidencyAction(p))}
               onHostClubEvent={(evType) => runFeedbackAction((p) => hostClubEventAction(p, evType))}
+              onSponsorClub={(cid) => runFeedbackAction((p) => sponsorClubAction(p, cid))}
             />
           )}
 

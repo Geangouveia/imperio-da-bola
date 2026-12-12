@@ -26,6 +26,49 @@ export function hasEncryptedPhone(state: GameState): boolean {
   return state.assets.some((a) => a.catalogId === 'phone_vertu');
 }
 
+export function getAbsoluteWeek(season: number, week: number): number {
+  return season * WEEKS_PER_SEASON + week;
+}
+
+export function isNegotiationBlocked(state: GameState, key: string): boolean {
+  const until = state.blockedNegotiations?.[key];
+  if (!until) return false;
+  return getAbsoluteWeek(state.season, state.week) < until;
+}
+
+export function formatContractRemaining(weeksLeft: number): string {
+  if (weeksLeft <= 0) return 'Sem contrato';
+  const years = Math.floor(weeksLeft / WEEKS_PER_SEASON);
+  const remWeeks = weeksLeft % WEEKS_PER_SEASON;
+  const months = Math.max(0, Math.round((remWeeks / WEEKS_PER_SEASON) * 12));
+  if (years === 0) {
+    return months <= 1 ? 'Último mês!' : `${months} meses`;
+  }
+  return months > 0 ? `${years}a ${months}m` : `${years} ano${years > 1 ? 's' : ''}`;
+}
+
+export function getTransferWindowStatus(week: number): {
+  open: boolean;
+  label: string;
+  detail: string;
+} {
+  if (week <= 4) {
+    return { open: true, label: 'Janela de Verão ABERTA', detail: `Fecha após Sem. 4` };
+  }
+  if (week >= 16 && week <= 18) {
+    return { open: true, label: 'Janela de Inverno ABERTA', detail: `Fecha após Sem. 18` };
+  }
+  if (week >= 30) {
+    return { open: true, label: 'Janela Pós-Temp. ABERTA', detail: `Até Sem. 32` };
+  }
+  const nextOpen = week < 16 ? 16 : 30;
+  return {
+    open: false,
+    label: 'Janela FECHADA',
+    detail: `Próxima janela na Sem. ${nextOpen}`,
+  };
+}
+
 export function formatMoney(value: number, compact = true): string {
   const neg = value < 0;
   const abs = Math.abs(Math.round(value));

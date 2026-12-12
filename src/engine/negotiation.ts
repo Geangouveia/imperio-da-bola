@@ -6,8 +6,26 @@ import {
   OFFICE_CONFIG,
   WEEKS_PER_SEASON,
 } from './types';
-import { clamp, findAnyClub, formatMoney, uid } from './format';
+import {
+  clamp,
+  findAnyClub,
+  formatMoney,
+  getAbsoluteWeek,
+  isNegotiationBlocked,
+  uid,
+} from './format';
 import { calculateMonthlyWage, pick } from './worldGen';
+
+export function getNegotiationBlockKey(
+  mode: NegotiationMode,
+  playerId: string,
+  clubId: string | null
+): string {
+  if (mode === 'sign_client') return `sign_${playerId}`;
+  if (mode === 'renewal') return `renew_${playerId}`;
+  if (mode === 'transfer') return `transfer_${playerId}_${clubId ?? 'any'}`;
+  return `${mode}_${playerId}_${clubId ?? 'any'}`;
+}
 
 const DIRECTOR_NAMES = [
   'Marcos Brazão',
@@ -57,20 +75,35 @@ export function startNegotiation(
   if (!player) return state;
 
   const targetClub = findAnyClub(state, clubId ?? player.clubId);
+  const blockKey = getNegotiationBlockKey(mode, playerId, targetClub?.id ?? clubId);
+  if (isNegotiationBlocked(state, blockKey)) {
+    return state;
+  }
+  // Clubs only negotiate contract renewal in the final year (<= 32 weeks) unless club sent an explicit offer
+  if (mode === 'renewal' && !offerId && player.contractWeeksLeft > WEEKS_PER_SEASON) {
+    return state;
+  }
+
   const isTargetEurope = Boolean(
     targetClub && state.europeClubs.some((ec) => ec.id === targetClub.id)
   );
   const offer = offerId ? state.offers.find((o) => o.id === offerId) : undefined;
 
-  const negSkill = state.agent.skills.negotiation;
+  const staffNegBonus = (state.agent.staff ?? []).filter(
+    (s) => s.role === 'Ajudante de Negociação'
+  ).length;
+  const negSkill = Math.min(12, state.agent.skills.negotiation + staffNegBonus);
   const repBonus = state.agent.reputation / 100;
+  const sponsorsTargetClub = Boolean(
+    targetClub && state.clubSponsorships.some((sp) => sp.clubId === targetClub.id)
+  );
 
   let counterpartName = player.name;
   let counterpartRole = `${player.position} • ${player.age} anos`;
   let openingMsg = '';
   let terms: NegotiationTerms;
   let aiTarget: NegotiationSession['aiTarget'];
-  let startPatience = 76 + negSkill * 2;
+  let startPatience = 76 + negSkill * 2 + (sponsorsTargetClub ? 14 : 0);
 
   if (mode === 'sign_client') {
     const isYoung = player.age <= 19;
@@ -137,7 +170,9 @@ export function startNegotiation(
       commissionPct: maxComm,
       signOnBonus: Math.max(20_000, maxBonus),
     };
-    openingMsg = `Bem-vindo, ${state.agent.name}. O ${clubName} quer muito contar com o ${player.name}. Colocamos nossa proposta inicial na mesa — até onde podemos chegar sem estourar o orçamento?`;
+    openingMsg = `Bem-vindo, ${state.agent.name}. O ${clubName} quer muito contar com o ${player.name}. Colocamos nossa proposta inicial na mesa — até onde podemos chegar sem estourar o orçamento?${
+      sponsorsTargetClub ? ' (Como sua empresa nos patrocina, temos excelente disposição!)' : ''
+    }`;
   } else if (mode === 'renewal') {
     const clubName = targetClub?.name ?? 'Clube Atual';
     counterpartName = pick(DIRECTOR_NAMES);
@@ -349,6 +384,23 @@ export function applyNegotiationTactic(
   }
 
   const rejected = patience <= 0;
+  if (rejected) {
+    return cancelRejectedNegotiation(state, {
+      ...neg,
+      tacticUsed: true,
+      patience: 0,
+      aiTarget,
+      messages: [
+        ...messages,
+        {
+          sender: 'system',
+          text: 'A outra parte perdeu a paciência e CANCELOU a negociação em definitivo.',
+        },
+      ],
+      status: 'rejected',
+    });
+  }
+
   return {
     ...state,
     activeNegotiation: {
@@ -356,17 +408,52 @@ export function applyNegotiationTactic(
       tacticUsed: true,
       patience,
       aiTarget,
-      messages: rejected
-        ? [
-            ...messages,
-            {
-              sender: 'system',
-              text: 'A outra parte perdeu a paciência e encerrou a reunião.',
-            },
-          ]
-        : messages,
-      status: rejected ? 'rejected' : 'active',
+      messages,
+      status: 'active',
     },
+  };
+}
+
+function cancelRejectedNegotiation(
+  state: GameState,
+  rejectedSession: NegotiationSession
+): GameState {
+  const blockKey = getNegotiationBlockKey(
+    rejectedSession.mode,
+    rejectedSession.playerId,
+    rejectedSession.clubId
+  );
+  // Cancel permanently for the window / long cooldown (24 weeks)
+  const blockUntil = getAbsoluteWeek(state.season, state.week) + 24;
+
+  // Remove the rejected offer (and any offer from same club for this player) permanently!
+  const remainingOffers = state.offers.filter((o) => {
+    if (rejectedSession.offerId && o.id === rejectedSession.offerId) return false;
+    if (
+      o.playerId === rejectedSession.playerId &&
+      rejectedSession.clubId &&
+      o.toClubId === rejectedSession.clubId
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  // If sign_client failed, remove prospect from current scout list so they cannot be retried!
+  const remainingScoutPool =
+    rejectedSession.mode === 'sign_client'
+      ? state.scoutPoolIds.filter((id) => id !== rejectedSession.playerId)
+      : state.scoutPoolIds;
+
+  return {
+    ...state,
+    offers: remainingOffers,
+    scoutPoolIds: remainingScoutPool,
+    blockedNegotiations: {
+      ...(state.blockedNegotiations ?? {}),
+      [blockKey]: blockUntil,
+    },
+    activeNegotiation: rejectedSession,
   };
 }
 
@@ -507,27 +594,24 @@ export function submitNegotiationTerms(
   const newPatience = clamp(neg.patience - patienceLoss, 0, 100);
 
   if (newPatience <= 0) {
-    return {
-      ...state,
-      activeNegotiation: {
-        ...neg,
-        terms,
-        round: neg.round + 1,
-        patience: 0,
-        status: 'rejected',
-        messages: [
-          ...messages,
-          {
-            sender: 'counterpart',
-            text: 'Chega, estamos distantes demais. Encerramos as conversas por aqui!',
-          },
-          {
-            sender: 'system',
-            text: 'Negociação encerrada sem acordo.',
-          },
-        ],
-      },
-    };
+    return cancelRejectedNegotiation(state, {
+      ...neg,
+      terms,
+      round: neg.round + 1,
+      patience: 0,
+      status: 'rejected',
+      messages: [
+        ...messages,
+        {
+          sender: 'counterpart',
+          text: 'Chega! Negociação CANCELADA em definitivo — não voltamos mais à mesa!',
+        },
+        {
+          sender: 'system',
+          text: 'Negociação cancelada definitivamente. Não será possível tentar novamente.',
+        },
+      ],
+    });
   }
 
   // Generate helpful, natural hint feedback
@@ -859,6 +943,62 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
     }
   }
 
+  // Check if client feels the negotiated salary is TOO LOW (Transfer or Renewal)!
+  let lowWageEvent = state.activeEvent;
+  if ((neg.mode === 'transfer' || neg.mode === 'renewal') && player.isClient) {
+    const targetDiv =
+      targetClub && 'division' in targetClub ? targetClub.division : 1;
+    const personalityMult =
+      player.personality === 'Estrela'
+        ? 1.15
+        : player.personality === 'Ambicioso'
+          ? 1.08
+          : 0.96;
+    const expectedWage = Math.max(
+      Math.round(player.monthlyWage * (neg.mode === 'renewal' ? 1.12 : 1.06)),
+      Math.round(calculateMonthlyWage(player.ovr, targetDiv) * personalityMult)
+    );
+
+    if (terms.monthlyWage < expectedWage * 0.9) {
+      const compBonus = Math.max(
+        20_000,
+        Math.round((Math.max(cashDelta, 60_000) * 0.35) / 5_000) * 5_000
+      );
+      lowWageEvent = {
+        id: uid('evt'),
+        templateId: 'low_wage_complaint',
+        category: 'atleta',
+        title: '😠 Atleta Revoltado com o Salário!',
+        speaker: player.name,
+        speakerRole: `Seu Agenciado (${player.personality})`,
+        playerId: player.id,
+        amount: compBonus,
+        description: `"${state.agent.name}, que sacanagem é essa?! Você aceitou apenas ${formatMoney(terms.monthlyWage)}/mês pra mim, bem abaixo do que eu mereço (${formatMoney(expectedWage)}/mês) — enquanto pegou sua comissão de ${terms.commissionPct}%! Se não resolver isso agora, eu RESCINDO com a sua agência!"`,
+        choices: [
+          {
+            id: 'cut_commission',
+            label: 'Reduzir sua comissão futura em -3% para compensar',
+            hint: 'Acalma o atleta e salva o vínculo de agenciamento!',
+            tone: 'safe',
+          },
+          {
+            id: 'pay_out_pocket',
+            label: `Pagar bônus do seu bolso (${formatMoney(compBonus)})`,
+            hint: 'Sai do seu caixa, mas restaura +15 Lealdade e moral!',
+            cost: compBonus,
+            tone: 'money',
+          },
+          {
+            id: 'stand_firm',
+            label: 'Bater o pé: "Foi o melhor acordo que deu!"',
+            hint: 'ALTÍSSIMO RISCO: o atleta pode RESCINDIR contrato com sua agência!',
+            tone: 'aggressive',
+          },
+        ],
+      };
+    }
+  }
+
   let nextState: GameState = {
     ...state,
     agent: {
@@ -873,6 +1013,7 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
     players,
     offers,
     loans,
+    activeEvent: lowWageEvent,
     financeLogs: financeLogs.slice(0, 60),
     news: newsHeadline
       ? [

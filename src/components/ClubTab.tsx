@@ -25,8 +25,11 @@ import {
   getDivisionLetter,
   getOvrBadgeStyle,
   getPositionStyle,
+  isNegotiationBlocked,
   sortLeagueTable,
 } from '../engine/format';
+import { getClubSponsorshipCost } from '../engine/v3Systems';
+import { getNegotiationBlockKey } from '../engine/negotiation';
 import {
   getClubWeeklyNetEstimate,
   getFacilityUpgradeCost,
@@ -47,6 +50,7 @@ interface ClubTabProps {
   onAcceptGiantInvite: (inviteId: string) => void;
   onResignExecutive: () => void;
   onHostClubEvent: (eventType: 'promo_tickets' | 'mega_show' | 'fan_fest' | 'stadium_tour') => void;
+  onSponsorClub: (clubId: string) => void;
 }
 
 const STADIUM_CAPACITIES: Record<number, string> = {
@@ -71,6 +75,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   onAcceptGiantInvite,
   onResignExecutive,
   onHostClubEvent,
+  onSponsorClub,
 }) => {
   const ownedClub = state.ownedClubId
     ? state.clubs.find((c) => c.id === state.ownedClubId) ?? null
@@ -466,6 +471,8 @@ export const ClubTab: React.FC<ClubTabProps> = ({
               const buyAllCost = Math.round((club.valuation * (remainingPct / 100)) / 10_000) * 10_000;
               const squadOvr = getClubSquadOvr(club.id, state.players);
               const isOwned = club.id === state.ownedClubId;
+              const isSponsored = state.clubSponsorships.some((s) => s.clubId === club.id);
+              const sponsorInfo = getClubSponsorshipCost(club.division);
 
               return (
                 <div
@@ -486,6 +493,11 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                             {club.sharesOwned}% SEU
                           </span>
                         )}
+                        {isSponsored && (
+                          <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300">
+                            💼 PATROCINADO
+                          </span>
+                        )}
                       </div>
                       <div className="text-sm font-extrabold text-white truncate mt-0.5">
                         {club.name}
@@ -503,23 +515,34 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                   </div>
 
                   {!isOwned ? (
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        disabled={state.agent.cash < tenPct || remainingPct <= 0}
-                        onClick={() => onBuyShares(club.id, 10)}
-                        className="py-2 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 text-[11px] font-bold transition cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        +10% ({formatMoney(tenPct)})
-                      </button>
-                      <button
-                        disabled={state.agent.cash < buyAllCost || Boolean(state.ownedClubId)}
-                        onClick={() => onBuyShares(club.id, remainingPct)}
-                        className="py-2 px-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black transition cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        {state.ownedClubId
-                          ? 'Já preside clube'
-                          : `Comprar 100% (${formatMoney(buyAllCost)})`}
-                      </button>
+                    <div className="space-y-1.5">
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          disabled={state.agent.cash < tenPct || remainingPct <= 0}
+                          onClick={() => onBuyShares(club.id, 10)}
+                          className="py-2 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 text-[11px] font-bold transition cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          +10% ({formatMoney(tenPct)})
+                        </button>
+                        <button
+                          disabled={state.agent.cash < buyAllCost || Boolean(state.ownedClubId)}
+                          onClick={() => onBuyShares(club.id, remainingPct)}
+                          className="py-2 px-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black transition cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          {state.ownedClubId
+                            ? 'Já preside clube'
+                            : `Comprar 100% (${formatMoney(buyAllCost)})`}
+                        </button>
+                      </div>
+                      {!isSponsored && !state.agent.agencyResigned && (
+                        <button
+                          disabled={state.agent.cash < sponsorInfo.cost || state.clubSponsorships.length >= 3}
+                          onClick={() => onSponsorClub(club.id)}
+                          className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-35 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold transition cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          💼 Patrocinar Clube ({formatMoney(sponsorInfo.cost)} • +{sponsorInfo.repGain} Rep & +14 Paciência)
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <button
@@ -889,11 +912,20 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                     </div>
                   </div>
                   <button
+                    disabled={isNegotiationBlocked(
+                      state,
+                      getNegotiationBlockKey('club_buy_player', p.id, managedDomesticClub.id)
+                    )}
                     onClick={() => onClubBuyPlayer(p.id)}
-                    className="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
+                    className="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer disabled:cursor-not-allowed"
                   >
                     <Handshake className="w-3.5 h-3.5" />
-                    Negociar
+                    {isNegotiationBlocked(
+                      state,
+                      getNegotiationBlockKey('club_buy_player', p.id, managedDomesticClub.id)
+                    )
+                      ? 'Cancelada'
+                      : 'Negociar'}
                   </button>
                 </div>
               );

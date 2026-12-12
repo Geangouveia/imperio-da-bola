@@ -121,6 +121,8 @@ export interface Player {
   alcoholStatus?: AlcoholStatus;
   sabotageNextMatch?: boolean;
   isRealPlayer?: boolean;
+  retirementDelayed?: boolean;
+  retired?: boolean;
   monthlySponsor: number;
   scoutLevel: 0 | 1 | 2;
   seasonStats: SeasonStats;
@@ -449,6 +451,25 @@ export interface ExecutivePresidency {
   showHostedThisWeek: boolean;
 }
 
+export interface ClubSponsorship {
+  id: string;
+  clubId: string;
+  clubName: string;
+  division: Division;
+  costPaid: number;
+  seasonsRemaining: number;
+  repPerSeason: number;
+}
+
+export interface AgencyStaffMember {
+  id: string;
+  name: string;
+  role: 'Olheiro Ex-Atleta' | 'Ajudante de Negociação' | 'Diretor de Imagem';
+  bonusText: string;
+  weeklySalary: number;
+  hiredSeason: number;
+}
+
 export interface AgentProfile {
   name: string;
   agencyName: string;
@@ -457,6 +478,7 @@ export interface AgentProfile {
   officeLevel: number; // 1..5
   agencyResigned?: boolean; // true while serving as hired CEO/President of a giant club!
   corruptionRisk?: number; // 0..100 investigation heat!
+  staff?: AgencyStaffMember[];
   skills: AgentSkills;
   xp: number;
   level: number;
@@ -510,6 +532,10 @@ export interface GameState {
   activeBets: FootballBet[];
   horseBetDoneThisWeek: boolean;
   partyHostedThisWeek: boolean;
+  // V4 Systems:
+  blockedNegotiations: Record<string, number>; // key -> blockedUntilAbsoluteWeek (season*100 + week)
+  clubSponsorships: ClubSponsorship[];
+  clubStaffBonuses: Record<string, number>; // clubId -> permanent training/coaching boost from retired legends!
 }
 
 export const WEEKS_PER_SEASON = 32;

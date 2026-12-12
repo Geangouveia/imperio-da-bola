@@ -85,16 +85,22 @@ export function migrateGameState(raw: unknown): GameState | null {
     }
   }
 
-  // Upgrade Europe clubs to real club names
+  // Upgrade Europe clubs to full 38-club real roster (Premier League 10, La Liga 10, Serie A Italiana 10, Outros 8)
   const realEuroSeed = createEuropeClubs();
   const euroMap = new Map(realEuroSeed.map((ec) => [ec.id, ec]));
-  const europeClubs =
+  let europeClubs =
     Array.isArray(obj.europeClubs) && obj.europeClubs.length > 0
       ? obj.europeClubs.map((ec) => {
           const r = euroMap.get(ec.id);
-          return r ? { ...ec, name: r.name, shortName: r.shortName } : ec;
+          return r ? { ...ec, name: r.name, shortName: r.shortName, league: r.league, country: r.country } : ec;
         })
-      : realEuroSeed;
+      : [...realEuroSeed];
+  const existingEuroIds = new Set(europeClubs.map((ec) => ec.id));
+  for (const seed of realEuroSeed) {
+    if (!existingEuroIds.has(seed.id)) {
+      europeClubs.push(seed);
+    }
+  }
 
   // Inject real players if save doesn't have any yet
   if (!players.some((p) => p.isRealPlayer)) {
@@ -114,7 +120,7 @@ export function migrateGameState(raw: unknown): GameState | null {
   const serieDIds = clubs.filter((c) => c.division === 4).map((c) => c.id);
 
   const migrated: GameState = {
-    version: 3,
+    version: 4,
     started: obj.started ?? true,
     season: obj.season ?? 2026,
     week: obj.week ?? 1,
@@ -123,6 +129,7 @@ export function migrateGameState(raw: unknown): GameState | null {
       divorces: obj.agent.divorces ?? 0,
       agencyResigned: obj.agent.agencyResigned ?? false,
       corruptionRisk: obj.agent.corruptionRisk ?? 0,
+      staff: Array.isArray(obj.agent.staff) ? obj.agent.staff : [],
     },
     clubs,
     europeClubs,
@@ -178,6 +185,15 @@ export function migrateGameState(raw: unknown): GameState | null {
     activeBets: Array.isArray(obj.activeBets) ? obj.activeBets : [],
     horseBetDoneThisWeek: obj.horseBetDoneThisWeek ?? false,
     partyHostedThisWeek: obj.partyHostedThisWeek ?? false,
+    blockedNegotiations:
+      obj.blockedNegotiations && typeof obj.blockedNegotiations === 'object'
+        ? obj.blockedNegotiations
+        : {},
+    clubSponsorships: Array.isArray(obj.clubSponsorships) ? obj.clubSponsorships : [],
+    clubStaffBonuses:
+      obj.clubStaffBonuses && typeof obj.clubStaffBonuses === 'object'
+        ? obj.clubStaffBonuses
+        : {},
   };
 
   if (migrated.sponsorOffers.length === 0 && migrated.agencySponsors.length < 3) {

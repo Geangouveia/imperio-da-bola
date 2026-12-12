@@ -15,7 +15,9 @@ import {
   formatMoney,
   getAvgRating,
   getClubSquadOvr,
+  getDivisionLetter,
   getSeasonPhase,
+  isNegotiationBlocked,
   sortLeagueTable,
   uid,
 } from './format';
@@ -29,8 +31,8 @@ import {
   pick,
   randInt,
 } from './worldGen';
-import { maybeGenerateWeeklyEvent } from './events';
-import { addXp } from './negotiation';
+import { buildRetirementEvent, maybeGenerateWeeklyEvent } from './events';
+import { addXp, getNegotiationBlockKey } from './negotiation';
 import {
   createCopaDoBrasil,
   maybeGenerateEuropeOffers,
@@ -48,14 +50,14 @@ import {
   evaluateExecutivePresidencyWeekly,
   settleFootballBets,
 } from './v3Systems';
-import { getDivisionLetter } from './format';
 
 function simulateMatch(
   home: Club,
   away: Club,
   players: Player[],
   division: Division,
-  round: number
+  round: number,
+  staffBonuses: Record<string, number> = {}
 ): {
   record: MatchRecord;
   updatedHome: Club;
@@ -87,13 +89,15 @@ function simulateMatch(
     homeAvg +
     home.coach.rating * 0.12 +
     home.trainingLevel * 0.45 +
+    (staffBonuses[home.id] ?? 0) +
     2.4 -
     (homeSabotaged ? 9.5 : 0) +
     (Math.random() * 8 - 4);
   const awayPower =
     awayAvg +
     away.coach.rating * 0.12 +
-    away.trainingLevel * 0.45 -
+    away.trainingLevel * 0.45 +
+    (staffBonuses[away.id] ?? 0) -
     (awaySabotaged ? 9.5 : 0) +
     (Math.random() * 8 - 4);
 
@@ -209,17 +213,29 @@ function simulateMatch(
 
 function generateClientOffers(state: GameState): Offer[] {
   const phase = getSeasonPhase(state.week);
-  const activeOffers = state.offers.filter((o) => o.expiresWeek >= state.week);
+  const activeOffers = state.offers.filter((o) => {
+    if (o.expiresWeek < state.week) return false;
+    // Drop expired transfer offers when transfer window closes (unless free_agent or renewal)
+    if (!phase.isWindowOpen && (o.kind === 'transfer' || o.kind === 'europe_transfer')) {
+      return false;
+    }
+    return true;
+  });
   const newOffers: Offer[] = [...activeOffers];
 
-  const clients = state.players.filter((p) => p.isClient && p.injuredWeeks === 0);
+  const clients = state.players.filter((p) => p.isClient && !p.retired && p.injuredWeeks === 0);
 
   for (const client of clients) {
     const existingForClient = newOffers.filter((o) => o.playerId === client.id).length;
     if (existingForClient >= 2) continue;
 
-    // Contract renewal if <= 14 weeks remaining
-    if (client.clubId && client.contractWeeksLeft <= 14 && Math.random() < 0.45) {
+    // REALISTIC CONTRACT RENEWAL: Club only offers renewal near contract end (<= 24 weeks / ~9 months left!)
+    if (
+      client.clubId &&
+      client.contractWeeksLeft <= 24 &&
+      !isNegotiationBlocked(state, getNegotiationBlockKey('renewal', client.id, client.clubId)) &&
+      Math.random() < 0.42
+    ) {
       const club = state.clubs.find((c) => c.id === client.clubId);
       if (club) {
         newOffers.push({
@@ -240,22 +256,26 @@ function generateClientOffers(state: GameState): Offer[] {
       }
     }
 
-    // Transfer or Free Agent offers
+    // STRICT TRANSFER WINDOWS: Contracted players ONLY receive transfer offers during open windows!
+    // Free agents (clubId === null) can receive offers anytime!
     const offerChance = !client.clubId
-      ? 0.55
+      ? 0.58
       : phase.isWindowOpen
-        ? 0.34 + (client.form >= 76 ? 0.14 : 0)
-        : 0.07;
+        ? 0.36 + (client.form >= 76 ? 0.14 : 0)
+        : 0;
 
-    if (Math.random() < offerChance) {
+    if (offerChance > 0 && Math.random() < offerChance) {
       const suitableClubs = state.clubs.filter((c) => {
         if (c.id === client.clubId) return false;
-        if (c.id === state.ownedClubId) return false; // Player buys manually as president
-        const targetDiv: Division = client.ovr >= 71 ? 1 : 2;
-        if (client.ovr >= 74 && c.division !== 1) return false;
-        if (client.ovr <= 63 && c.division === 1 && client.pot < 84) return false;
+        if (c.id === state.ownedClubId) return false;
+        if (isNegotiationBlocked(state, getNegotiationBlockKey('transfer', client.id, c.id))) {
+          return false;
+        }
+        const targetDiv: Division = client.ovr >= 72 ? 1 : client.ovr >= 64 ? 2 : client.ovr >= 58 ? 3 : 4;
+        if (client.ovr >= 75 && c.division !== 1) return false;
+        if (client.ovr <= 62 && c.division === 1 && client.pot < 84) return false;
         if (client.clubId && c.cash < client.marketValue * 0.75) return false;
-        return c.division === targetDiv || Math.random() < 0.35;
+        return c.division === targetDiv || Math.random() < 0.3;
       });
 
       if (suitableClubs.length > 0) {
@@ -433,7 +453,14 @@ export function advanceWeek(state: GameState): GameState {
         const home = clubMap.get(homeId);
         const away = clubMap.get(awayId);
         if (!home || !away) continue;
-        const result = simulateMatch(home, away, players, div, phase.matchRound!);
+        const result = simulateMatch(
+          home,
+          away,
+          players,
+          div,
+          phase.matchRound!,
+          state.clubStaffBonuses ?? {}
+        );
         clubMap.set(homeId, result.updatedHome);
         clubMap.set(awayId, result.updatedAway);
         recentMatches.push(result.record);
@@ -538,6 +565,10 @@ export function advanceWeek(state: GameState): GameState {
   const assetRent = state.assets.reduce((s, a) => s + a.weeklyRent, 0);
   const assetUpkeep = state.assets.reduce((s, a) => s + a.weeklyUpkeep, 0);
   const harasUpkeep = state.haras.owned ? state.haras.weeklyUpkeep : 0;
+  const staffWages = (state.agent.staff ?? []).reduce((s, st) => s + st.weeklySalary, 0);
+  const extraStaffScouts = (state.agent.staff ?? []).filter(
+    (st) => st.role === 'Olheiro Ex-Atleta'
+  ).length;
 
   let sponsorAgencyIncome = 0;
   const nextAgencySponsors = state.agencySponsors
@@ -578,6 +609,7 @@ export function advanceWeek(state: GameState): GameState {
     shareDividends +
     assetRent -
     finalOfficeCost -
+    staffWages -
     assetUpkeep -
     harasUpkeep -
     loanPaymentsTotal;
@@ -754,8 +786,14 @@ export function advanceWeek(state: GameState): GameState {
     recentMatches,
     news: news.slice(0, 45),
     financeLogs: financeLogs.slice(0, 60),
-    scoutsRemaining: OFFICE_CONFIG[state.agent.officeLevel].scoutsPerWeek,
-    scoutPoolIds: nextWeek % 4 === 1 ? buildScoutPool(players, 8) : state.scoutPoolIds,
+    scoutsRemaining: OFFICE_CONFIG[state.agent.officeLevel].scoutsPerWeek + extraStaffScouts,
+    scoutPoolIds:
+      nextWeek % 4 === 1
+        ? buildScoutPool(
+            players.filter((p) => !isNegotiationBlocked(state, getNegotiationBlockKey('sign_client', p.id, null))),
+            8
+          )
+        : state.scoutPoolIds,
     coachMarket: nextWeek % 8 === 1 ? createCoachMarket() : state.coachMarket,
     clubEventUsedThisWeek: false,
     horseBetDoneThisWeek: false,
@@ -793,6 +831,26 @@ export function advanceWeek(state: GameState): GameState {
       nextState = {
         ...nextState,
         activeEvent: buildCheatDiscoveredEvent(nextState, nextState.partner),
+      };
+      return nextState;
+    }
+  }
+
+  // Check if a veteran (client or owned/presided club player age >= 33) wants to retire! (Weeks 24-31)
+  if (nextWeek >= 24 && nextWeek <= 31 && !nextState.activeEvent) {
+    const activeManagedClub =
+      nextState.ownedClubId ?? nextState.executivePresidency?.clubId ?? null;
+    const retiringVet = nextState.players.find(
+      (p) =>
+        !p.retired &&
+        !p.retirementDelayed &&
+        p.age >= 33 &&
+        (p.isClient || (activeManagedClub && p.clubId === activeManagedClub))
+    );
+    if (retiringVet && Math.random() < (retiringVet.age >= 35 ? 0.55 : 0.25)) {
+      nextState = {
+        ...nextState,
+        activeEvent: buildRetirementEvent(nextState, retiringVet),
       };
       return nextState;
     }
@@ -931,9 +989,9 @@ export function startNextSeason(state: GameState): GameState {
 
   const clubMap = new Map(clubs.map((c) => [c.id, c]));
 
-  // Age players, grow young stars, decline veterans, retire 36+
+  // Age players, grow young stars, decline veterans, retire 36+ unless delayed!
   let players: Player[] = state.players
-    .filter((p) => p.age < 36 || p.isClient)
+    .filter((p) => !p.retired && (p.age < 36 || p.isClient || p.retirementDelayed))
     .map((p) => {
       const nextAge = p.age + 1;
       const club = p.clubId ? clubMap.get(p.clubId) : undefined;
@@ -959,6 +1017,7 @@ export function startNextSeason(state: GameState): GameState {
         releaseClause: Math.round((nextVal * 1.45) / 100_000) * 100_000,
         seasonStats: { matches: 0, goals: 0, assists: 0, ratingSum: 0 },
         form: clamp(Math.round((p.form + 70) / 2), 55, 85),
+        retirementDelayed: false,
         talkedThisWeek: false,
         offeredThisWeek: false,
       };
@@ -1003,6 +1062,16 @@ export function startNextSeason(state: GameState): GameState {
     table: { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, points: 0 },
   }));
 
+  // Process annual Club Sponsorships exposure bonus & expiration
+  const nextClubSponsorships = state.clubSponsorships
+    .map((sp) => {
+      if (upToA.has(sp.clubId) || sp.clubId === summary.serieAChampionId) {
+        repDelta += 4;
+      }
+      return { ...sp, seasonsRemaining: sp.seasonsRemaining - 1 };
+    })
+    .filter((sp) => sp.seasonsRemaining > 0);
+
   return {
     ...state,
     season: nextSeason,
@@ -1023,6 +1092,7 @@ export function startNextSeason(state: GameState): GameState {
     horseMarket: generateHorseMarket(5),
     datingPool: state.partner ? state.datingPool : generateDatingPool(),
     sponsorOffers: generateAgencySponsorOffers(state),
+    clubSponsorships: nextClubSponsorships,
     offers: [],
     recentMatches: [],
     seasonSummary: null,
@@ -1035,7 +1105,9 @@ export function startNextSeason(state: GameState): GameState {
     horseBetDoneThisWeek: false,
     partyHostedThisWeek: false,
     scoutPoolIds: buildScoutPool(players, 8),
-    scoutsRemaining: OFFICE_CONFIG[state.agent.officeLevel].scoutsPerWeek,
+    scoutsRemaining:
+      OFFICE_CONFIG[state.agent.officeLevel].scoutsPerWeek +
+      (state.agent.staff ?? []).filter((s) => s.role === 'Olheiro Ex-Atleta').length,
     coachMarket: createCoachMarket(),
     news: [
       {
@@ -1184,8 +1256,20 @@ export function offerClientToMarketAction(
   }
 
   const phase = getSeasonPhase(state.week);
+  // STRICT TRANSFER WINDOW CHECK for contracted players!
+  if (player.clubId && !phase.isWindowOpen) {
+    const nextWin = state.week < 16 ? 16 : 30;
+    return {
+      state,
+      feedback: `Janela de transferências FECHADA! Só é possível negociar transferências nas Semanas 1–4, 16–18 e 30–32 (próxima na Sem. ${nextWin}).`,
+    };
+  }
+
   const candidates = state.clubs.filter((c) => {
     if (c.id === player.clubId || c.id === state.ownedClubId) return false;
+    if (isNegotiationBlocked(state, getNegotiationBlockKey('transfer', player.id, c.id))) {
+      return false;
+    }
     if (player.ovr >= 74 && c.division !== 1) return false;
     if (player.ovr <= 63 && c.division === 1 && player.pot < 82) return false;
     if (player.clubId && c.cash < player.marketValue * 0.7) return false;

@@ -16,8 +16,11 @@ import {
   formatMoney,
   getOvrBadgeStyle,
   getPositionStyle,
+  getTransferWindowStatus,
+  isNegotiationBlocked,
   sortLeagueTable,
 } from '../engine/format';
+import { getNegotiationBlockKey } from '../engine/negotiation';
 import { EUROPE_LEAGUE_NAMES } from '../engine/competitions';
 import { ClubBadge } from './ClubBadge';
 
@@ -49,7 +52,16 @@ export const MarketTab: React.FC<MarketTabProps> = ({
 
   const scoutPlayers = state.scoutPoolIds
     .map((id) => playerMap.get(id))
-    .filter((p): p is NonNullable<typeof p> => Boolean(p && !p.isClient));
+    .filter(
+      (p): p is NonNullable<typeof p> =>
+        Boolean(
+          p &&
+            !p.isClient &&
+            !p.retired &&
+            !isNegotiationBlocked(state, getNegotiationBlockKey('sign_client', p.id, null))
+        )
+    );
+  const winStatus = getTransferWindowStatus(state.week);
 
   const clientCount = state.players.filter((p) => p.isClient).length;
   const maxClients = OFFICE_CONFIG[state.agent.officeLevel].maxClients;
@@ -155,6 +167,19 @@ export const MarketTab: React.FC<MarketTabProps> = ({
       {/* ===== OFFERS SUBTAB ===== */}
       {subTab === 'offers' && (
         <div className="space-y-3">
+          {/* Transfer Window Status Banner */}
+          <div
+            className={`rounded-2xl px-3.5 py-2.5 border flex items-center justify-between gap-2 text-xs ${
+              winStatus.open
+                ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
+                : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+            }`}
+          >
+            <span className="font-extrabold">
+              {winStatus.open ? '🟢' : '🔴'} {winStatus.label}
+            </span>
+            <span className="text-[11px] opacity-85">{winStatus.detail}</span>
+          </div>
           {state.offers.length === 0 ? (
             <div className="text-center bg-[#101927] border border-slate-800 rounded-3xl p-8">
               <Handshake className="w-10 h-10 text-slate-600 mx-auto mb-2" />
