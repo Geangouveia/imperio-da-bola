@@ -1,0 +1,1064 @@
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  Award,
+  Building2,
+  Car,
+  Copy,
+  Download,
+  Eye,
+  Flame,
+  Gift,
+  Handshake,
+  Heart,
+  HeartCrack,
+  Home as HomeIcon,
+  Landmark,
+  Megaphone,
+  Plane,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Trees,
+  TrendingUp,
+  Trophy,
+  Upload,
+  Wallet,
+} from 'lucide-react';
+import { AgentSkills, AssetKind, GameState, OFFICE_CONFIG } from '../engine/types';
+import { formatMoney, getLifestylePrestige } from '../engine/format';
+import { ASSET_CATALOG, BANK_OFFERS, HARAS_TIERS } from '../engine/lifestyle';
+import { exportSaveJson } from '../engine/storage';
+
+interface EmpireTabProps {
+  state: GameState;
+  onUpgradeOffice: () => void;
+  onUpgradeSkill: (skill: keyof AgentSkills) => void;
+  onResetGame: () => void;
+  onTakeLoan: (offerId: string, collateralPlayerId: string | null, autoDeduct: boolean) => void;
+  onRepayLoanCash: (loanId: string, amount: number) => void;
+  onSettleLoanWithPass: (loanId: string, playerId: string) => void;
+  onSignAgencySponsor: (sponsorId: string) => void;
+  onBuyAsset: (catalogId: string) => void;
+  onSellAsset: (assetUid: string) => void;
+  onBuyOrUpgradeHaras: () => void;
+  onBuyHorse: (horseId: string) => void;
+  onTrainHorse: (horseId: string) => void;
+  onRaceHorse: (horseId: string, tier: 'regional' | 'nacional') => void;
+  onSellHorse: (horseId: string) => void;
+  onStartDating: (candidateId: string) => void;
+  onDatePartner: (kind: 'dinner' | 'gift' | 'trip') => void;
+  onProposeMarriage: () => void;
+  onCheatPartner: () => void;
+  onBreakupPartner: () => void;
+  onImportSaveText: (jsonText: string) => void;
+  onToast: (msg: string) => void;
+}
+
+export const EmpireTab: React.FC<EmpireTabProps> = ({
+  state,
+  onUpgradeOffice,
+  onUpgradeSkill,
+  onResetGame,
+  onTakeLoan,
+  onRepayLoanCash,
+  onSettleLoanWithPass,
+  onSignAgencySponsor,
+  onBuyAsset,
+  onSellAsset,
+  onBuyOrUpgradeHaras,
+  onBuyHorse,
+  onTrainHorse,
+  onRaceHorse,
+  onSellHorse,
+  onStartDating,
+  onDatePartner,
+  onProposeMarriage,
+  onCheatPartner,
+  onBreakupPartner,
+  onImportSaveText,
+  onToast,
+}) => {
+  const [subTab, setSubTab] = useState<'agency' | 'bank' | 'assets' | 'haras' | 'love'>('agency');
+  const [assetFilter, setAssetFilter] = useState<AssetKind>('casa');
+  const [collateralByOffer, setCollateralByOffer] = useState<Record<string, string>>({});
+  const [showImportBox, setShowImportBox] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmCheat, setConfirmCheat] = useState(false);
+
+  const { agent } = state;
+  const clients = state.players.filter((p) => p.isClient);
+  const office = OFFICE_CONFIG[agent.officeLevel];
+  const nextOffice = OFFICE_CONFIG[agent.officeLevel + 1];
+  const xpThreshold = agent.level * 120;
+  const xpPct = Math.min(100, Math.round((agent.xp / xpThreshold) * 100));
+  const lifestylePrestige = getLifestylePrestige(state);
+
+  const handleCopySave = async () => {
+    const data = exportSaveJson(state);
+    try {
+      await navigator.clipboard.writeText(data);
+      onToast('Código do save copiado! Cole no seu outro aparelho para continuar.');
+    } catch {
+      onToast('Use "Baixar .JSON" para salvar o arquivo do seu progresso.');
+    }
+  };
+
+  const handleDownloadSave = () => {
+    const data = exportSaveJson(state);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `imperio-da-bola-T${state.season}-S${state.week}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onToast('Arquivo de save baixado com sucesso!');
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onImportSaveText(reader.result);
+        setShowImportBox(false);
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const skillMeta: {
+    key: keyof AgentSkills;
+    label: string;
+    desc: string;
+    icon: React.ReactNode;
+  }[] = [
+    { key: 'negotiation', label: 'Negociação', desc: 'Mais margem e paciência na mesa', icon: <Handshake className="w-4 h-4 text-emerald-400" /> },
+    { key: 'scouting', label: 'Olheiro', desc: 'Nv.5+ revela POT exato de primeira', icon: <Eye className="w-4 h-4 text-sky-400" /> },
+    { key: 'influence', label: 'Influência', desc: 'Patrocínios, blefes e mídia', icon: <Megaphone className="w-4 h-4 text-amber-400" /> },
+    { key: 'management', label: 'Gestão', desc: 'Reduz custos do escritório', icon: <ShieldCheck className="w-4 h-4 text-purple-400" /> },
+  ];
+
+  const agencyLogs = state.financeLogs.filter((l) => l.scope === 'agency').slice(0, 12);
+
+  return (
+    <div className="space-y-3.5 pb-6 animate-fade-in">
+      {/* Sub-tabs */}
+      <div className="grid grid-cols-5 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800/90">
+        {(
+          [
+            { id: 'agency', label: 'Agência', badge: agent.skillPoints || undefined },
+            { id: 'bank', label: 'Banco', badge: state.loans.length || undefined },
+            { id: 'assets', label: 'Bens' },
+            { id: 'haras', label: 'Haras' },
+            { id: 'love', label: 'Amor' },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setSubTab(t.id)}
+            className={`relative py-2 px-1 rounded-xl text-[11px] font-extrabold transition cursor-pointer ${
+              subTab === t.id
+                ? 'bg-emerald-500 text-slate-950 shadow'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {t.label}
+            {'badge' in t && t.badge ? (
+              <span className="absolute -top-1 -right-0.5 min-w-[14px] h-3.5 px-1 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black flex items-center justify-center">
+                {t.badge}
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+
+      {/* ================= 1. AGÊNCIA, PATROCÍNIOS & SAVE ================= */}
+      {subTab === 'agency' && (
+        <div className="space-y-3.5">
+          {/* Identity */}
+          <div className="rounded-3xl bg-gradient-to-br from-[#142336] to-[#0d1624] border border-slate-800 p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                  {agent.agencyName}
+                </div>
+                <h2 className="text-xl font-black text-white">{agent.name}</h2>
+                <div className="text-xs text-slate-400 mt-0.5">
+                  Nv.{agent.level} • Rep <strong className="text-amber-300">{agent.reputation}</strong> • Luxo{' '}
+                  <strong className="text-sky-300">{lifestylePrestige}</strong>
+                </div>
+              </div>
+              <div className="px-3 py-1.5 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-right">
+                <div className="text-[10px] font-bold text-amber-300 uppercase">Caixa</div>
+                <div className="text-sm font-black text-white tabular-nums">
+                  {formatMoney(agent.cash)}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3">
+              <div className="flex justify-between text-[10px] font-semibold text-slate-400 mb-1">
+                <span>Experiência</span>
+                <span className="tabular-nums">{agent.xp} / {xpThreshold} XP</span>
+              </div>
+              <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div className="h-full bg-gradient-to-r from-sky-400 to-emerald-400" style={{ width: `${xpPct}%` }} />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 mt-3.5 pt-3 border-t border-slate-800/80 text-center">
+              <div>
+                <div className="text-sm font-black text-white tabular-nums">{agent.dealsClosed}</div>
+                <div className="text-[10px] text-slate-400">Negócios</div>
+              </div>
+              <div>
+                <div className="text-sm font-black text-emerald-400 tabular-nums">{formatMoney(agent.totalCommissions)}</div>
+                <div className="text-[10px] text-slate-400">Comissões</div>
+              </div>
+              <div>
+                <div className="text-sm font-black text-amber-400 tabular-nums flex items-center justify-center gap-1">
+                  <Trophy className="w-3.5 h-3.5" />
+                  {agent.trophiesAsOwner}
+                </div>
+                <div className="text-[10px] text-slate-400">Títulos</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Parcerias & Patrocínios da Agência */}
+          <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4" />
+                Parcerias & Patrocínios da Agência
+              </h3>
+              <span className="text-[10px] text-slate-400">{state.agencySponsors.length}/3 ativos</span>
+            </div>
+
+            {state.agencySponsors.length > 0 && (
+              <div className="space-y-1.5">
+                {state.agencySponsors.map((sp) => (
+                  <div
+                    key={sp.id}
+                    className="flex items-center justify-between bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <div className="font-extrabold text-white">{sp.brand}</div>
+                      <div className="text-[10px] text-emerald-300">{sp.sector} • {sp.weeksRemaining} sem restantes</div>
+                    </div>
+                    <div className="font-black text-emerald-400 tabular-nums">
+                      +{formatMoney(sp.weeklyIncome)}/sem
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              {state.sponsorOffers.map((sp) => {
+                const repOk = agent.reputation >= sp.minReputation;
+                const luxOk = lifestylePrestige >= sp.minLifestylePrestige;
+                const canSign = repOk && luxOk && state.agencySponsors.length < 3;
+                return (
+                  <div
+                    key={sp.id}
+                    className="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-white truncate">{sp.brand}</div>
+                      <div className="text-[10px] text-emerald-400 font-bold tabular-nums">
+                        +{formatMoney(sp.upfrontBonus)} luvas • +{formatMoney(sp.weeklyIncome)}/sem
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        Req: <span className={repOk ? 'text-emerald-400' : 'text-rose-400'}>Rep {sp.minReputation}</span> •{' '}
+                        <span className={luxOk ? 'text-emerald-400' : 'text-rose-400'}>Luxo {sp.minLifestylePrestige}</span>
+                      </div>
+                    </div>
+                    <button
+                      disabled={!canSign}
+                      onClick={() => onSignAgencySponsor(sp.id)}
+                      className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      Fechar
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* RPG Skills */}
+          <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-4">
+            <div className="flex items-center justify-between mb-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <Award className="w-4 h-4 text-sky-400" />
+                Atributos RPG
+              </h3>
+              {agent.skillPoints > 0 && (
+                <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/35">
+                  +{agent.skillPoints} pt(s)
+                </span>
+              )}
+            </div>
+            <div className="space-y-2">
+              {skillMeta.map((s) => {
+                const val = agent.skills[s.key];
+                return (
+                  <div key={s.key} className="flex items-center justify-between gap-2 bg-slate-900/70 border border-slate-800 rounded-xl p-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-slate-800 flex items-center justify-center shrink-0">{s.icon}</div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white">
+                          {s.label} <span className="text-emerald-400 font-black">Nv.{val}/10</span>
+                        </div>
+                        <div className="text-[10px] text-slate-400">{s.desc}</div>
+                      </div>
+                    </div>
+                    <button
+                      disabled={agent.skillPoints <= 0 || val >= 10}
+                      onClick={() => onUpgradeSkill(s.key)}
+                      className="w-8 h-8 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-600 text-slate-950 flex items-center justify-center shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <Plus className="w-4 h-4 stroke-[3]" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Office */}
+          <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-1.5">
+              <Building2 className="w-4 h-4 text-emerald-400" />
+              Escritório (Nv.{agent.officeLevel}/5)
+            </h3>
+            <div className="text-sm font-extrabold text-white">{office.name}</div>
+            <div className="flex flex-wrap gap-1.5 mt-2 text-[11px] text-slate-300">
+              <span className="bg-slate-900 border border-slate-800 px-2 py-1 rounded-lg">Até <strong>{office.maxClients}</strong> atletas</span>
+              <span className="bg-slate-900 border border-slate-800 px-2 py-1 rounded-lg"><strong>{office.scoutsPerWeek}</strong> olheiros/sem</span>
+              <span className="bg-slate-900 border border-slate-800 px-2 py-1 rounded-lg">{formatMoney(office.weeklyCost)}/sem</span>
+            </div>
+            {nextOffice && (
+              <button
+                disabled={agent.cash < office.upgradeCost}
+                onClick={onUpgradeOffice}
+                className="w-full mt-3 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 font-extrabold text-xs flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
+              >
+                <span>Evoluir: {nextOffice.name}</span>
+                <span className="font-black tabular-nums">{formatMoney(office.upgradeCost)}</span>
+              </button>
+            )}
+          </div>
+
+          {/* EXPORT / IMPORT SAVE (PC <-> CELULAR) */}
+          <div className="bg-[#101927] border border-sky-500/30 rounded-2xl p-4 space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
+              <Download className="w-4 h-4" />
+              Exportar / Importar Save (PC ↔ Celular)
+            </h3>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Leve sua carreira entre celular e computador copiando o código ou baixando o arquivo `.json`.
+            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                onClick={handleCopySave}
+                className="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5 text-emerald-400" />
+                Copiar
+              </button>
+              <button
+                onClick={handleDownloadSave}
+                className="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-sky-400" />
+                Baixar
+              </button>
+              <button
+                onClick={() => setShowImportBox((v) => !v)}
+                className="py-2 px-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/35 text-sky-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Importar
+              </button>
+            </div>
+
+            {showImportBox && (
+              <div className="space-y-2 pt-2 border-t border-slate-800 animate-fade-in">
+                <textarea
+                  rows={3}
+                  value={importText}
+                  onChange={(e) => setImportText(e.target.value)}
+                  placeholder="Cole aqui o código JSON do save exportado..."
+                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-sky-400"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      onImportSaveText(importText);
+                      setImportText('');
+                      setShowImportBox(false);
+                    }}
+                    className="flex-1 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs cursor-pointer"
+                  >
+                    Carregar Código
+                  </button>
+                  <label className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">
+                    Abrir .JSON
+                    <input type="file" accept=".json,application/json" onChange={handleFileUpload} className="hidden" />
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Milestones + Reset */}
+          {agent.milestones.length > 0 && (
+            <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2 flex items-center gap-1.5">
+                <TrendingUp className="w-4 h-4 text-amber-400" />
+                Marcos da Carreira
+              </h3>
+              <div className="space-y-1.5">
+                {agent.milestones.slice(0, 6).map((m, i) => (
+                  <div key={i} className="flex items-start gap-2 text-xs">
+                    <span className="text-[10px] font-bold text-slate-500 bg-slate-900 px-1.5 py-0.5 rounded shrink-0">
+                      {m.season}•S{m.week}
+                    </span>
+                    <span className="text-slate-300">{m.text}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="pt-1 flex justify-center">
+            {confirmReset ? (
+              <div className="flex items-center gap-2 bg-rose-500/10 border border-rose-500/30 rounded-2xl px-4 py-2">
+                <span className="text-xs text-rose-200 font-semibold">Apagar save?</span>
+                <button onClick={onResetGame} className="px-3 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold cursor-pointer">Sim</button>
+                <button onClick={() => setConfirmReset(false)} className="px-3 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs cursor-pointer">Não</button>
+              </div>
+            ) : (
+              <button onClick={() => setConfirmReset(true)} className="text-xs text-slate-500 hover:text-rose-400 flex items-center gap-1.5 cursor-pointer">
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reiniciar Carreira
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ================= 2. BANCO & EMPRÉSTIMOS ================= */}
+      {subTab === 'bank' && (
+        <div className="space-y-3.5">
+          <div className="rounded-3xl bg-gradient-to-br from-sky-500/15 via-[#131e2e] to-[#0e1726] border border-sky-500/30 p-4">
+            <div className="flex items-center gap-2 text-sky-300 text-xs font-black uppercase tracking-wider mb-1">
+              <Landmark className="w-4 h-4" />
+              Banco do Empresário & Crédito Esportivo
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Pegue empréstimos para investir em promessas, comprar clube ou Haras! Pague em parcelas com <strong>juros semanais</strong> ou dê o <strong>passe de um atleta</strong> como garantia / quitação!
+            </p>
+          </div>
+
+          {/* Active Loans */}
+          {state.loans.length > 0 && (
+            <div className="space-y-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-rose-300 px-1">
+                Dívidas Ativas ({state.loans.length}/2)
+              </h3>
+              {state.loans.map((loan) => {
+                const collateralPlayer = loan.collateralPlayerId
+                  ? state.players.find((p) => p.id === loan.collateralPlayerId)
+                  : null;
+                return (
+                  <div key={loan.id} className="bg-[#101927] border border-rose-500/35 rounded-2xl p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-extrabold text-white">{loan.bankName}</div>
+                        <div className="text-[11px] text-slate-400">
+                          Juros: <strong className="text-amber-300">{(loan.weeklyInterestRate * 100).toFixed(1)}%/sem</strong> • {loan.weeksRemaining} sem restantes
+                        </div>
+                        {collateralPlayer && (
+                          <div className="text-[10px] font-bold text-sky-300 mt-0.5">
+                            Garantia: passe de {collateralPlayer.name} (desconta automático na venda!)
+                          </div>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[10px] text-slate-400 uppercase">Saldo Devedor</div>
+                        <div className="text-base font-black text-rose-400 tabular-nums">
+                          {formatMoney(loan.remainingBalance)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        disabled={agent.cash < Math.min(100_000, loan.remainingBalance)}
+                        onClick={() => onRepayLoanCash(loan.id, 100_000)}
+                        className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 text-[11px] font-bold cursor-pointer"
+                      >
+                        Amortizar R$ 100k
+                      </button>
+                      <button
+                        disabled={agent.cash < loan.remainingBalance}
+                        onClick={() => onRepayLoanCash(loan.id, loan.remainingBalance)}
+                        className="py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black cursor-pointer"
+                      >
+                        Quitar Tudo (Caixa)
+                      </button>
+                    </div>
+
+                    {/* Pay off using player pass share! */}
+                    {clients.length > 0 && (
+                      <div className="pt-2 border-t border-slate-800">
+                        <div className="text-[10px] font-bold uppercase text-amber-300 mb-1.5">
+                          Ou quitar cedendo percentual do passe de um atleta:
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {clients.map((c) => {
+                            const shareVal = Math.round((c.marketValue * 0.24) / 10_000) * 10_000;
+                            return (
+                              <button
+                                key={c.id}
+                                onClick={() => onSettleLoanWithPass(loan.id, c.id)}
+                                className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 text-[10px] font-bold cursor-pointer"
+                              >
+                                {c.name.split(' ')[0]} ({formatMoney(shareVal)})
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Available Bank Lines */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 px-1">
+              Linhas de Crédito Disponíveis
+            </h3>
+            {BANK_OFFERS.map((offer) => {
+              const selectedCollateral = collateralByOffer[offer.id] || '';
+              const effectiveRate = selectedCollateral
+                ? offer.weeklyInterestRate * 0.72
+                : offer.weeklyInterestRate;
+              const unlocked = agent.reputation >= offer.minRep && state.loans.length < 2;
+
+              return (
+                <div key={offer.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-extrabold text-white">{offer.bankName}</div>
+                      <div className="text-[11px] text-slate-400">{offer.desc}</div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-base font-black text-emerald-400 tabular-nums">
+                        {formatMoney(offer.principal)}
+                      </div>
+                      <div className="text-[10px] text-amber-300 font-bold">
+                        {(effectiveRate * 100).toFixed(2)}%/sem • {offer.totalWeeks}s
+                      </div>
+                    </div>
+                  </div>
+
+                  {clients.length > 0 && (
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                        Garantia em Passe (reduz juros em -28% e quita na venda):
+                      </label>
+                      <select
+                        value={selectedCollateral}
+                        onChange={(e) =>
+                          setCollateralByOffer((prev) => ({ ...prev, [offer.id]: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none"
+                      >
+                        <option value="">Sem garantia (somente juros semanais)</option>
+                        {clients.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            Garantia: {c.name} (Passe {formatMoney(c.marketValue)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <button
+                    disabled={!unlocked}
+                    onClick={() =>
+                      onTakeLoan(offer.id, selectedCollateral || null, Boolean(selectedCollateral))
+                    }
+                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-emerald-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 font-black text-xs cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {agent.reputation < offer.minRep
+                      ? `Requer Reputação ${offer.minRep}`
+                      : state.loans.length >= 2
+                        ? 'Limite de 2 empréstimos ativos'
+                        : `Pegar Empréstimo (${formatMoney(offer.principal)})`}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Agency Finance Statement */}
+          <div className="bg-[#101927] border border-slate-800 rounded-2xl p-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2 flex items-center gap-1.5">
+              <Wallet className="w-4 h-4 text-emerald-400" />
+              Extrato Recente
+            </h3>
+            <div className="space-y-1.5">
+              {agencyLogs.map((log) => (
+                <div key={log.id} className="flex items-center justify-between text-xs py-1 border-b border-slate-800/60 last:border-0">
+                  <span className="text-slate-300 truncate pr-2">{log.label}</span>
+                  <span className={`font-bold tabular-nums shrink-0 ${log.amount >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {log.amount >= 0 ? '+' : ''}{formatMoney(log.amount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= 3. BENS (CASAS, CARROS, TERRENOS) ================= */}
+      {subTab === 'assets' && (
+        <div className="space-y-3.5">
+          {/* Summary */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3 text-center">
+              <div className="text-[10px] text-slate-400 uppercase font-bold">Patrimônio</div>
+              <div className="text-xs font-black text-amber-300 mt-0.5 tabular-nums">
+                {formatMoney(state.assets.reduce((s, a) => s + a.currentValue, 0))}
+              </div>
+            </div>
+            <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3 text-center">
+              <div className="text-[10px] text-slate-400 uppercase font-bold">Renda Aluguel</div>
+              <div className="text-xs font-black text-emerald-400 mt-0.5 tabular-nums">
+                +{formatMoney(state.assets.reduce((s, a) => s + a.weeklyRent, 0))}/s
+              </div>
+            </div>
+            <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3 text-center">
+              <div className="text-[10px] text-slate-400 uppercase font-bold">Luxo</div>
+              <div className="text-xs font-black text-sky-300 mt-0.5 tabular-nums">
+                ★ {lifestylePrestige}
+              </div>
+            </div>
+          </div>
+
+          {/* Owned Assets */}
+          {state.assets.length > 0 && (
+            <div className="bg-[#101927] border border-emerald-500/30 rounded-2xl p-3.5 space-y-2">
+              <div className="text-xs font-extrabold text-emerald-300 uppercase tracking-wider">
+                Seus Bens ({state.assets.length})
+              </div>
+              {state.assets.map((a) => (
+                <div key={a.uid} className="flex items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-white truncate">{a.name}</div>
+                    <div className="text-[10px] text-slate-400 tabular-nums">
+                      Valor atual: <strong className="text-amber-300">{formatMoney(a.currentValue)}</strong>
+                      {a.weeklyRent > 0 && <span className="text-emerald-400"> • +{formatMoney(a.weeklyRent)}/s</span>}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => onSellAsset(a.uid)}
+                    className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10px] font-bold shrink-0 cursor-pointer"
+                  >
+                    Vender
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Shop Filter */}
+          <div className="grid grid-cols-3 gap-1.5 bg-[#0e1623] p-1 rounded-2xl border border-slate-800">
+            {(
+              [
+                { id: 'casa', label: 'Casas', icon: <HomeIcon className="w-3.5 h-3.5" /> },
+                { id: 'carro', label: 'Carros', icon: <Car className="w-3.5 h-3.5" /> },
+                { id: 'terreno', label: 'Terrenos', icon: <Trees className="w-3.5 h-3.5" /> },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                onClick={() => setAssetFilter(f.id)}
+                className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                  assetFilter === f.id ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
+                }`}
+              >
+                {f.icon}
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-2.5">
+            {ASSET_CATALOG.filter((a) => a.kind === assetFilter).map((item) => (
+              <div key={item.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-white">{item.name}</div>
+                  <div className="text-[11px] text-slate-400">{item.subtitle}</div>
+                  <div className="flex flex-wrap gap-1.5 mt-1.5 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300">+{item.prestigeBonus} Luxo</span>
+                    {item.weeklyRent > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
+                        Aluguel +{formatMoney(item.weeklyRent)}/s
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-400">
+                      Manut. {formatMoney(item.weeklyUpkeep)}/s
+                    </span>
+                  </div>
+                </div>
+                <button
+                  disabled={agent.cash < item.price}
+                  onClick={() => onBuyAsset(item.id)}
+                  className="px-3 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-black shrink-0 tabular-nums cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {formatMoney(item.price)}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ================= 4. HARAS & CAVALOS ================= */}
+      {subTab === 'haras' && (
+        <div className="space-y-3.5">
+          {/* Haras Header */}
+          <div className="rounded-3xl bg-gradient-to-br from-emerald-500/15 via-[#13202d] to-[#0e1726] border border-emerald-500/35 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-black uppercase tracking-wider text-emerald-400">
+                  🐎 Haras & Criação de Campeões
+                </div>
+                <div className="text-lg font-black text-white mt-0.5">
+                  {state.haras.owned ? state.haras.name : 'Você ainda não possui um Haras'}
+                </div>
+                <div className="text-xs text-slate-400 mt-0.5">
+                  {state.haras.owned
+                    ? `Nível ${state.haras.level}/3 • Baias: ${state.horses.length}/${state.haras.maxHorses} • Custo ${formatMoney(state.haras.weeklyUpkeep)}/sem`
+                    : 'Compre seu Haras para abrigar cavalos, treinar toda semana e disputar prêmios milionários!'}
+                </div>
+              </div>
+            </div>
+
+            {HARAS_TIERS[state.haras.level + 1] && (
+              <button
+                disabled={agent.cash < HARAS_TIERS[state.haras.level + 1].cost}
+                onClick={onBuyOrUpgradeHaras}
+                className="w-full mt-3 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 font-black text-xs flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
+              >
+                <span>
+                  {state.haras.owned ? 'Evoluir para ' : 'Comprar '}
+                  {HARAS_TIERS[state.haras.level + 1].name}
+                </span>
+                <span className="tabular-nums">{formatMoney(HARAS_TIERS[state.haras.level + 1].cost)}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Owned Horses */}
+          {state.horses.length > 0 && (
+            <div className="space-y-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 px-1">
+                Seus Cavalos ({state.horses.length}/{state.haras.maxHorses})
+              </h3>
+              {state.horses.map((h) => (
+                <div key={h.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-black text-white">🐎 {h.name}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {h.breed} • {h.age} anos • {h.wins} vitórias em {h.races} provas
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xs font-black text-amber-300 tabular-nums">{formatMoney(h.value)}</div>
+                      <div className="text-[10px] text-sky-300 font-bold">POT {h.potential}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="bg-slate-900 rounded-xl px-2.5 py-1.5 flex justify-between">
+                      <span className="text-slate-400">Velocidade</span>
+                      <strong className="text-emerald-400 tabular-nums">{h.speed}</strong>
+                    </div>
+                    <div className="bg-slate-900 rounded-xl px-2.5 py-1.5 flex justify-between">
+                      <span className="text-slate-400">Resistência</span>
+                      <strong className="text-sky-300 tabular-nums">{h.stamina}</strong>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      disabled={h.trainedThisWeek || agent.cash < 8_000}
+                      onClick={() => onTrainHorse(h.id)}
+                      className="py-2 px-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-35 border border-emerald-500/35 text-emerald-300 text-[10px] font-black cursor-pointer"
+                    >
+                      {h.trainedThisWeek ? 'Treinado ✓' : 'Treinar (8k)'}
+                    </button>
+                    <button
+                      disabled={h.racedThisWeek || agent.cash < 12_000}
+                      onClick={() => onRaceHorse(h.id, 'regional')}
+                      className="py-2 px-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-35 border border-sky-500/35 text-sky-300 text-[10px] font-black cursor-pointer"
+                    >
+                      Regional (12k)
+                    </button>
+                    <button
+                      disabled={h.racedThisWeek || agent.cash < 45_000}
+                      onClick={() => onRaceHorse(h.id, 'nacional')}
+                      className="py-2 px-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-35 border border-amber-500/35 text-amber-300 text-[10px] font-black cursor-pointer"
+                    >
+                      GP Nac. (45k)
+                    </button>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      onClick={() => onSellHorse(h.id)}
+                      className="text-[10px] text-slate-500 hover:text-rose-400 cursor-pointer"
+                    >
+                      Vender cavalo ({formatMoney(Math.round(h.value * 0.95))})
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Horse Market */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 px-1">
+              Leilão de Cavalos (Atualiza a cada 5 semanas)
+            </h3>
+            {state.horseMarket.map((h) => (
+              <div key={h.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-white truncate">🐎 {h.name}</div>
+                  <div className="text-[10px] text-slate-400">{h.breed} • {h.age}a</div>
+                  <div className="text-[10px] text-emerald-400 font-bold mt-0.5 tabular-nums">
+                    Vel {h.speed} • Res {h.stamina} • POT {h.potential}
+                  </div>
+                </div>
+                <button
+                  disabled={!state.haras.owned || state.horses.length >= state.haras.maxHorses || agent.cash < h.value}
+                  onClick={() => onBuyHorse(h.id)}
+                  className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black shrink-0 tabular-nums cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {formatMoney(h.value)}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ================= 5. RELACIONAMENTOS (AMOR, CASAMENTO & TRAIÇÃO) ================= */}
+      {subTab === 'love' && (
+        <div className="space-y-3.5">
+          {state.partner ? (
+            <div className="space-y-3">
+              {/* Partner Profile */}
+              <div className="rounded-3xl bg-gradient-to-br from-rose-500/15 via-[#171c2c] to-[#0e1726] border border-rose-500/35 p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-rose-300">
+                      <Heart className="w-3.5 h-3.5 fill-rose-400" />
+                      {state.partner.status === 'casada' ? '💍 Casados' : 'Namorando'} • {state.partner.weeksTogether} sem
+                    </div>
+                    <h2 className="text-xl font-black text-white mt-0.5">{state.partner.name}</h2>
+                    <div className="text-xs text-slate-400">
+                      {state.partner.profession} • {state.partner.personality} (Ciúmes: {state.partner.jealousy}%)
+                    </div>
+                  </div>
+                </div>
+
+                {/* Affection & Suspicion bars */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="flex justify-between text-[10px] font-bold mb-1">
+                      <span className="text-rose-300">Afeto</span>
+                      <span className="text-white tabular-nums">{state.partner.affection}%</span>
+                    </div>
+                    <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+                      <div className="h-full bg-rose-500 transition-all" style={{ width: `${state.partner.affection}%` }} />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[10px] font-bold mb-1">
+                      <span className="text-amber-300">Desconfiança</span>
+                      <span className="text-white tabular-nums">{state.partner.suspicion}%</span>
+                    </div>
+                    <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full transition-all ${state.partner.suspicion >= 50 ? 'bg-red-500' : 'bg-amber-400'}`}
+                        style={{ width: `${state.partner.suspicion}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {state.partner.unexposedCheats > 0 && (
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-200 bg-amber-500/15 border border-amber-500/35 rounded-xl px-3 py-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                    Você tem {state.partner.unexposedCheats} traição(ões) escondida(s). Ela pode descobrir a qualquer semana!
+                  </div>
+                )}
+
+                {/* Romantic Actions */}
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    disabled={state.partner.datedThisWeek || agent.cash < 5_000}
+                    onClick={() => onDatePartner('dinner')}
+                    className="py-2.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-xs font-bold text-rose-200 flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <Heart className="w-4 h-4 text-rose-400" />
+                    Jantar (5k)
+                  </button>
+                  <button
+                    disabled={state.partner.datedThisWeek || agent.cash < 35_000}
+                    onClick={() => onDatePartner('gift')}
+                    className="py-2.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-xs font-bold text-amber-200 flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <Gift className="w-4 h-4 text-amber-400" />
+                    Presente (35k)
+                  </button>
+                  <button
+                    disabled={state.partner.datedThisWeek || agent.cash < 95_000}
+                    onClick={() => onDatePartner('trip')}
+                    className="py-2.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-xs font-bold text-sky-200 flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <Plane className="w-4 h-4 text-sky-400" />
+                    Viagem (95k)
+                  </button>
+                </div>
+
+                {/* Propose Marriage */}
+                {state.partner.status === 'namorando' && (
+                  <button
+                    disabled={state.partner.affection < 75 || agent.cash < 160_000}
+                    onClick={onProposeMarriage}
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-rose-500 to-amber-400 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 font-black text-xs cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    💍 Pedir em Casamento (R$ 160 mil • Requer 75% Afeto)
+                  </button>
+                )}
+              </div>
+
+              {/* Risk Zone: Cheat Option! */}
+              <div className="bg-[#101927] border border-rose-500/30 rounded-2xl p-4 space-y-2.5">
+                <div className="text-xs font-black uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+                  <Flame className="w-4 h-4" />
+                  Zona de Risco & Tentação
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Sair escondido em camarotes VIP aumenta a desconfiança. Se {state.partner.name} descobrir, pode gerar escândalo na mídia e{' '}
+                  {state.partner.status === 'casada'
+                    ? 'divórcio levando até metade do seu caixa!'
+                    : 'término imediato com perda de reputação!'}
+                </p>
+
+                {confirmCheat ? (
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => {
+                        onCheatPartner();
+                        setConfirmCheat(false);
+                      }}
+                      className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer"
+                    >
+                      Confirmar Traição (R$ 12k)
+                    </button>
+                    <button
+                      onClick={() => setConfirmCheat(false)}
+                      className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    disabled={agent.cash < 12_000}
+                    onClick={() => setConfirmCheat(true)}
+                    className="w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-35 border border-rose-500/40 text-rose-300 text-xs font-extrabold cursor-pointer"
+                  >
+                    🔥 Trair na Noitada Secreta (R$ 12 mil)
+                  </button>
+                )}
+
+                <button
+                  onClick={onBreakupPartner}
+                  className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <HeartCrack className="w-3.5 h-3.5" />
+                  {state.partner.status === 'casada'
+                    ? 'Pedir Divórcio Amigável (35% do caixa)'
+                    : 'Terminar Namoro'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="rounded-3xl bg-gradient-to-br from-rose-500/15 via-[#151c2c] to-[#0e1726] border border-rose-500/30 p-4">
+                <div className="text-xs font-black uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
+                  <Heart className="w-4 h-4" />
+                  Vida Amorosa — Solteiro
+                </div>
+                <p className="text-xs text-slate-300 mt-1">
+                  Conquiste uma namorada, saia em viagens, case em grande estilo (+Reputação) — ou brinque com o perigo nas noitadas!
+                </p>
+                {agent.divorces > 0 && (
+                  <div className="text-[11px] text-rose-300 mt-1.5 font-semibold">
+                    Divórcios no histórico: {agent.divorces}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2.5">
+                {state.datingPool.map((cand) => (
+                  <div key={cand.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-black text-white">{cand.name}</div>
+                        <div className="text-[11px] text-rose-300 font-semibold">
+                          {cand.profession} • {cand.personality}
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300">
+                        Ciúmes {cand.jealousy}%
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 leading-relaxed">{cand.bio}</p>
+                    <button
+                      onClick={() => onStartDating(cand.id)}
+                      className="w-full py-2.5 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 hover:brightness-105 text-white font-black text-xs cursor-pointer"
+                    >
+                      ❤️ Começar a Namorar
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

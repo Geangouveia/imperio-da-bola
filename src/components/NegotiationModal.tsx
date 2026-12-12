@@ -11,7 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { GameState, NegotiationTerms } from '../engine/types';
-import { formatMoney } from '../engine/format';
+import { findAnyClub, formatMoney } from '../engine/format';
 import { ClubBadge } from './ClubBadge';
 
 interface NegotiationModalProps {
@@ -53,7 +53,7 @@ export const NegotiationModal: React.FC<NegotiationModalProps> = ({
   if (!neg) return null;
 
   const player = state.players.find((p) => p.id === neg.playerId);
-  const club = neg.clubId ? state.clubs.find((c) => c.id === neg.clubId) : null;
+  const club = findAnyClub(state, neg.clubId);
 
   const patienceColor =
     neg.patience >= 65

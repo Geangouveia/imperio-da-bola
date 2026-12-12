@@ -1,7 +1,8 @@
-import { ActiveEvent, GameState, OFFICE_CONFIG } from './types';
-import { clamp, formatMoney, uid } from './format';
+import { ActiveEvent, GameState, OFFICE_CONFIG, Offer } from './types';
+import { clamp, findAnyClub, formatMoney, uid } from './format';
 import { createYouthProspect, pick, randInt } from './worldGen';
 import { addXp } from './negotiation';
+import { generateDatingPool } from './lifestyle';
 
 export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
   if (state.activeEvent) return state.activeEvent;
@@ -17,7 +18,178 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
 
   if (clients.length > 0) {
     const client = pick(clients);
-    const clientClub = state.clubs.find((c) => c.id === client.clubId);
+    const clientClub = findAnyClub(state, client.clubId);
+
+    // 0A. CRISE DE ALCOOLISMO (Evento aleatório profundo!)
+    if ((client.alcoholStatus ?? 'none') === 'none' || client.alcoholStatus === 'early') {
+      pool.push(() => ({
+        id: uid('evt'),
+        templateId: 'player_alcohol_crisis',
+        category: 'atleta',
+        title: '🍷 Alerta Grave: Vício em Álcool',
+        speaker: `Treinador do ${clientClub?.name ?? 'Clube'}`,
+        speakerRole: 'Ligação Confidencial',
+        playerId: client.id,
+        amount: 65_000,
+        description: `"${state.agent.name}, precisamos conversar em off. O ${client.name} chegou com cheiro de álcool no treino pela terceira vez no mês. Ele está se afundando na bebida e o clube já fala em rescisão. Como você vai agir?"`,
+        choices: [
+          {
+            id: 'rehab_vip',
+            label: 'Internar em clínica particular de ponta (R$ 65 mil)',
+            hint: 'Inicia recuperação séria, blinda carreira e gera +25 Lealdade',
+            cost: 65_000,
+            tone: 'money',
+          },
+          {
+            id: 'family_therapy',
+            label: 'Reunir família + psicólogo esportivo (R$ 20 mil)',
+            hint: 'Mais barato, chance moderada de iniciar a cura',
+            cost: 20_000,
+            tone: 'safe',
+          },
+          {
+            id: 'cover_up',
+            label: 'Acobertar e dizer que era virose',
+            hint: 'Sem custo agora, mas o vício pode se agravar e derrubar o OVR!',
+            tone: 'aggressive',
+          },
+          {
+            id: 'drop_client',
+            label: 'Romper contrato para proteger a agência',
+            hint: 'Você perde o atleta imediatamente, mas evita escândalos',
+            tone: 'aggressive',
+          },
+        ],
+      }));
+    }
+
+    // 0B. VOLTA POR CIMA DO ATLETA EM RECUPERAÇÃO
+    const recoveringClient = clients.find((c) => c.alcoholStatus === 'recovering');
+    if (recoveringClient) {
+      pool.push(() => ({
+        id: uid('evt'),
+        templateId: 'player_alcohol_recovery',
+        category: 'atleta',
+        title: '💚 Superação no Futebol!',
+        speaker: recoveringClient.name,
+        speakerRole: 'Em Recuperação',
+        playerId: recoveringClient.id,
+        description: `"Chefe, completei meses sóbrio graças à sua ajuda! Voltei a treinar com 100% de foco e minha família está chorando de orgulho. Quero dar uma entrevista agradecendo a você!"`,
+        choices: [
+          {
+            id: 'public_story',
+            label: 'Fazer documentário emocionante na TV',
+            hint: '+6 Reputação, +2 OVR de retomada e valorização no mercado!',
+            tone: 'bold',
+          },
+          {
+            id: 'keep_private',
+            label: 'Manter discreto e focar em campo',
+            hint: '+2 OVR, +15 Moral e +15 Lealdade sem exposição',
+            tone: 'safe',
+          },
+        ],
+      }));
+    }
+
+    // 0C. OLHEIRO EUROPEU NA ARQUIBANCADA!
+    if (client.ovr >= 68 && !client.isInEurope && state.europeClubs.length > 0) {
+      const euro = pick(state.europeClubs);
+      pool.push(() => ({
+        id: uid('evt'),
+        templateId: 'europe_scout_visit',
+        category: 'europa',
+        title: `✈️ Olheiro Europeu no Estádio!`,
+        speaker: `Olheiro Chefe • ${euro.name}`,
+        speakerRole: `${euro.country} • Liga Europeia`,
+        playerId: client.id,
+        clubId: euro.id,
+        amount: 35_000,
+        description: `O diretor de captação do ${euro.name} (${euro.country}) desembarcou no Brasil para observar ${client.name} de perto! Ele pediu uma reunião privada com você.`,
+        choices: [
+          {
+            id: 'vip_pitch',
+            label: 'Recepção VIP + dossiê completo (R$ 35 mil)',
+            hint: 'Gera proposta oficial europeia na aba Mercado!',
+            cost: 35_000,
+            tone: 'money',
+          },
+          {
+            id: 'direct_meeting',
+            label: 'Apresentar vídeos no escritório',
+            hint: 'Boa chance de gerar oferta europeia sem custo',
+            tone: 'bold',
+          },
+          {
+            id: 'wait_grow',
+            label: 'Dizer que ainda não é hora de sair',
+            hint: 'Atleta valoriza +8% e clube brasileiro elogia',
+            tone: 'safe',
+          },
+        ],
+      }));
+    }
+
+    // 0D. ESQUEMA ILEGAL DE APOSTAS (TENTAÇÃO DE CARTÃO)
+    pool.push(() => ({
+      id: uid('evt'),
+      templateId: 'betting_scandal',
+      category: 'imprensa',
+      title: '⚠️ Proposta Obscura de Apostadores!',
+      speaker: 'Contato Desconhecido',
+      speakerRole: 'Mensagem Criptografada',
+      playerId: client.id,
+      amount: 180_000,
+      description: `Um aliciador de apostas ilegais ofereceu R$ 180 mil em dinheiro vivo se você convencer ${client.name} a tomar um cartão amarelo no próximo jogo.`,
+      choices: [
+        {
+          id: 'report_cbf',
+          label: 'Denunciar imediatamente à CBF e Polícia!',
+          hint: '+6 Reputação, +10 Moral e blindagem ética total',
+          tone: 'safe',
+        },
+        {
+          id: 'block_ignore',
+          label: 'Bloquear o número e alertar o atleta',
+          hint: '+2 Reputação e +6 Lealdade',
+          tone: 'safe',
+        },
+        {
+          id: 'accept_dirty',
+          label: 'Aceitar o dinheiro escondido (+R$ 180 mil)',
+          hint: 'EXTREMO RISCO: se a polícia descobrir, multa pesada e -20 Reputação!',
+          tone: 'aggressive',
+        },
+      ],
+    }));
+
+    // 0E. CONVOCAÇÃO PARA A SELEÇÃO BRASILEIRA!
+    if (client.ovr >= 74) {
+      pool.push(() => ({
+        id: uid('evt'),
+        templateId: 'national_team_call',
+        category: 'imprensa',
+        title: '🇧🇷 Convocado para a Seleção Brasileira!',
+        speaker: 'Assessoria da CBF',
+        speakerRole: 'Convocação Oficial',
+        playerId: client.id,
+        description: `${client.name} foi convocado para defender a Seleção Brasileira! O telefone da sua agência não para de tocar com marcas e clubes estrangeiros!`,
+        choices: [
+          {
+            id: 'monetize_call',
+            label: 'Explorar comercialmente na mídia',
+            hint: '+R$ 140 mil de ações publicitárias + valorização de 18%!',
+            tone: 'money',
+          },
+          {
+            id: 'focus_shirt',
+            label: 'Focar na preparação esportiva',
+            hint: '+1 OVR, +12 Forma e +15% Valor de Mercado!',
+            tone: 'bold',
+          },
+        ],
+      }));
+    }
 
     // 1. Assédio de empresário rival
     pool.push(() => ({
@@ -329,6 +501,61 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
     ],
   }));
 
+  // 9B. PARCERIA RELÂMPAGO PARA O EMPRESÁRIO
+  pool.push(() => ({
+    id: uid('evt'),
+    templateId: 'agency_flash_deal',
+    category: 'patrocinio',
+    title: '💼 Parceria Comercial para Você!',
+    speaker: 'Diretor de Marketing • Grife Milano',
+    speakerRole: 'Proposta de Imagem Pessoal',
+    amount: 75_000,
+    description: `Uma marca famosa de ternos e acessórios de luxo quer vestir você nas entrevistas de TV e mesas de negociação pagando R$ 75 mil à vista!`,
+    choices: [
+      {
+        id: 'sign_flash',
+        label: 'Aceitar parceria e gravar campanha',
+        hint: '+R$ 75 mil na conta e +3 Reputação!',
+        tone: 'money',
+      },
+      {
+        id: 'include_clients',
+        label: 'Incluir seus atletas na campanha',
+        hint: '+R$ 45 mil + todos os atletas ganham +8 Moral e +5 Lealdade',
+        tone: 'bold',
+      },
+    ],
+  }));
+
+  // 9C. LEILÃO SECRETO DE CAVALO (QUANDO POSSUI HARAS)
+  if (state.haras.owned && state.horses.length < state.haras.maxHorses) {
+    pool.push(() => ({
+      id: uid('evt'),
+      templateId: 'horse_vip_auction',
+      category: 'vida',
+      title: '🐎 Leilão Secreto de Puro-Sangue!',
+      speaker: 'Leiloeiro do Haras Imperial',
+      speakerRole: 'Convite Restrito',
+      amount: 160_000,
+      description: `Um criador tradicional está se desfazendo em sigilo de um potro Puro-Sangue Inglês de linhagem campeã (Potencial 92+) por R$ 160 mil — metade do valor real!`,
+      choices: [
+        {
+          id: 'buy_horse_deal',
+          label: 'Arrematar o potro campeão (R$ 160 mil)',
+          hint: 'Novo cavalo de elite direto no seu Haras!',
+          cost: 160_000,
+          tone: 'money',
+        },
+        {
+          id: 'skip_auction',
+          label: 'Passar o lance desta vez',
+          hint: 'Preserva o caixa da agência',
+          tone: 'safe',
+        },
+      ],
+    }));
+  }
+
   // 10-12. Eventos exclusivos do MODO PRESIDENTE / DONO DE CLUBE!
   if (ownedClub) {
     pool.push(() => ({
@@ -442,6 +669,11 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
   let extraScouts = 0;
   let players = [...state.players];
   let clubs = [...state.clubs];
+  let offers = [...state.offers];
+  let horses = [...state.horses];
+  let partner = state.partner;
+  let datingPool = state.datingPool;
+  let divorcesDelta = 0;
   let financeLogs = [...state.financeLogs];
   let news = [...state.news];
   let outcomeTitle = 'Decisão Tomada';
@@ -863,6 +1095,357 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       }
       break;
     }
+
+    case 'player_alcohol_crisis': {
+      if (player) {
+        if (choiceId === 'rehab_vip') {
+          cashDelta -= 65_000;
+          repDelta += 3;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            alcoholStatus: 'recovering',
+            injuredWeeks: Math.max(p.injuredWeeks, 3),
+            loyalty: clamp(p.loyalty + 25, 0, 100),
+            morale: clamp(p.morale + 10, 0, 100),
+          }));
+          outcomeTitle = 'Tratamento de Ponta Iniciado!';
+          outcomeText = `${player.name} aceitou a internação sigilosa na clínica VIP. Ficará 3 semanas fora, mas prometeu dar a volta por cima por você!`;
+          tags.push(
+            { label: '-R$ 65 mil', positive: false },
+            { label: 'Em Recuperação', positive: true },
+            { label: '+25 Lealdade', positive: true }
+          );
+        } else if (choiceId === 'family_therapy') {
+          cashDelta -= 20_000;
+          const ok = Math.random() < 0.55 + state.agent.skills.influence * 0.04;
+          if (ok) {
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              alcoholStatus: 'recovering',
+              loyalty: clamp(p.loyalty + 14, 0, 100),
+            }));
+            outcomeTitle = 'Apoio Familiar Funcionou!';
+            outcomeText = `Com a família por perto e psicólogo semanal, ${player.name} começou a largar a bebida.`;
+            tags.push({ label: '-R$ 20 mil', positive: false }, { label: 'Em Recuperação', positive: true }, { label: '+14 Lealdade', positive: true });
+          } else {
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              alcoholStatus: 'severe',
+              form: clamp(p.form - 14, 20, 100),
+            }));
+            outcomeTitle = 'Recaída Preocupante';
+            outcomeText = `A conversa não bastou — ${player.name} voltou a beber pesado e perdeu ritmo de jogo.`;
+            tags.push({ label: '-R$ 20 mil', positive: false }, { label: 'Vício Grave', positive: false }, { label: '-14 Forma', positive: false });
+          }
+        } else if (choiceId === 'cover_up') {
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            alcoholStatus: 'severe',
+            ovr: Math.max(52, p.ovr - 2),
+            form: clamp(p.form - 20, 20, 100),
+          }));
+          repDelta -= 3;
+          outcomeTitle = 'Problema Saiu do Controle!';
+          outcomeText = `Acobertar piorou o quadro: ${player.name} perdeu 2 pontos de OVR e a imprensa começou a suspeitar!`;
+          tags.push({ label: '-2 OVR', positive: false }, { label: 'Vício Grave', positive: false }, { label: '-3 Reputação', positive: false });
+        } else {
+          updatePlayer(player.id, (p) => ({ ...p, isClient: false }));
+          repDelta += 1;
+          outcomeTitle = 'Vínculo Encerrado';
+          outcomeText = `Você optou por proteger a agência e encerrou a representação de ${player.name}.`;
+          tags.push({ label: 'Atleta dispensado', positive: false }, { label: '+1 Reputação', positive: true });
+        }
+      }
+      break;
+    }
+
+    case 'player_alcohol_recovery': {
+      if (player) {
+        const gainOvr = Math.min(2, Math.max(1, player.pot - player.ovr));
+        updatePlayer(player.id, (p) => ({
+          ...p,
+          alcoholStatus: 'none',
+          ovr: clamp(p.ovr + gainOvr, 50, 94),
+          form: clamp(p.form + 18, 0, 100),
+          morale: clamp(p.morale + 18, 0, 100),
+          loyalty: 100,
+          marketValue: Math.round(p.marketValue * 1.18),
+        }));
+        if (choiceId === 'public_story') {
+          repDelta += 6;
+          outcomeTitle = 'História Inspirou o País!';
+          outcomeText = `O documentário sobre a volta por cima de ${player.name} emocionou milhões de torcedores. Seu nome foi aplaudido no futebol inteiro!`;
+          tags.push({ label: `+${gainOvr} OVR`, positive: true }, { label: '+6 Reputação', positive: true }, { label: 'Curado!', positive: true });
+        } else {
+          repDelta += 2;
+          outcomeTitle = 'Renascido em Campo!';
+          outcomeText = `${player.name} superou o vício com discrição e voltou voando nos gramados!`;
+          tags.push({ label: `+${gainOvr} OVR`, positive: true }, { label: 'Lealdade 100%', positive: true }, { label: 'Curado!', positive: true });
+        }
+      }
+      break;
+    }
+
+    case 'cheat_discovered': {
+      const p = partner;
+      const alimony = evt.amount ?? 120_000;
+      const isMarried = p?.status === 'casada';
+
+      if (choiceId === 'beg_gift' && p) {
+        const giftCost = Math.round(alimony * 0.45);
+        cashDelta -= giftCost;
+        const forgiveChance = Math.max(0.18, 0.85 - p.jealousy / 120);
+        if (Math.random() < forgiveChance) {
+          partner = { ...p, affection: 32, suspicion: 45, unexposedCheats: 0 };
+          outcomeTitle = 'Perdoado por um Fio!';
+          outcomeText = `Depois de muita briga e um presente caríssimo, ${p.name} aceitou te dar uma ÚLTIMA chance. Mas ela está de olho em cada passo seu!`;
+          tags.push({ label: `-${formatMoney(giftCost)}`, positive: false }, { label: 'Relação salva', positive: true });
+        } else {
+          const splitCost = isMarried ? alimony : 0;
+          cashDelta -= splitCost;
+          repDelta -= 6;
+          if (isMarried) divorcesDelta += 1;
+          partner = null;
+          datingPool = generateDatingPool();
+          outcomeTitle = isMarried ? 'Divórcio Litigioso!' : 'Ela Não Perdoou!';
+          outcomeText = `${p.name} jogou o presente no chão, anunciou o fim nas redes sociais${
+            isMarried ? ` e levou ${formatMoney(splitCost)} na Justiça!` : ' e queimou sua imagem!'
+          }`;
+          tags.push(
+            { label: `-${formatMoney(giftCost + splitCost)}`, positive: false },
+            { label: '-6 Reputação', positive: false },
+            { label: isMarried ? 'Divorciado' : 'Solteiro', positive: false }
+          );
+          news = [
+            {
+              id: uid('news'),
+              season: state.season,
+              week: state.week,
+              category: 'vida' as const,
+              highlight: true,
+              headline: `💥 ESCÂNDALO: ${p.name} expõe traição de ${state.agent.name}!`,
+              body: `A separação do empresário virou o assunto mais comentado da semana nos portais de celebridades e esporte.`,
+            },
+            ...news,
+          ];
+        }
+      } else if (choiceId === 'deny' && p) {
+        const gaslightOk = Math.random() < 0.15 + state.agent.skills.influence * 0.03;
+        if (gaslightOk) {
+          partner = { ...p, affection: clamp(p.affection - 20, 15, 100), suspicion: 80, unexposedCheats: 0 };
+          outcomeTitle = 'Você Enganou... Por Enquanto';
+          outcomeText = `Com muita lábia você inventou uma desculpa convincente, mas ${p.name} continua extremamente desconfiada!`;
+          tags.push({ label: 'Desconfiança 80%', positive: false });
+        } else {
+          const heavySplit = isMarried ? Math.round(alimony * 1.25) : 40_000;
+          cashDelta -= heavySplit;
+          repDelta -= 12;
+          if (isMarried) divorcesDelta += 1;
+          partner = null;
+          datingPool = generateDatingPool();
+          outcomeTitle = 'Escândalo Nacional!';
+          outcomeText = `A mentira só enfureceu ainda mais ${p.name}! Ela vazou prints, áudios e cobrou ${formatMoney(heavySplit)} na Justiça!`;
+          tags.push(
+            { label: `-${formatMoney(heavySplit)}`, positive: false },
+            { label: '-12 Reputação', positive: false }
+          );
+          news = [
+            {
+              id: uid('news'),
+              season: state.season,
+              week: state.week,
+              category: 'vida' as const,
+              highlight: true,
+              headline: `🚨 BARRACO! Áudios expõem traição de ${state.agent.name}`,
+              body: `Empresário sofre baque milionário na partilha de bens e forte desgaste de imagem.`,
+            },
+            ...news,
+          ];
+        }
+      } else if (p) {
+        const splitCost = isMarried ? alimony : 0;
+        cashDelta -= splitCost;
+        repDelta -= 3;
+        if (isMarried) divorcesDelta += 1;
+        partner = null;
+        datingPool = generateDatingPool();
+        outcomeTitle = isMarried ? 'Divórcio Assinado' : 'Relacionamento Encerrado';
+        outcomeText = isMarried
+          ? `Você assumiu o erro e assinou o divórcio amigável com ${p.name}, pagando ${formatMoney(splitCost)} na partilha.`
+          : `Vocês terminaram sem barraco público. Você voltou a ficar solteiro.`;
+        tags.push(
+          ...(splitCost > 0 ? [{ label: `-${formatMoney(splitCost)}`, positive: false }] : []),
+          { label: '-3 Reputação', positive: false }
+        );
+      }
+      break;
+    }
+
+    case 'europe_scout_visit': {
+      const euro = state.europeClubs.find((ec) => ec.id === evt.clubId);
+      if (player && euro) {
+        const makeOffer = () => {
+          const fee = Math.round((player.marketValue * 1.55) / 100_000) * 100_000;
+          const newOffer: Offer = {
+            id: uid('off'),
+            kind: 'europe_transfer',
+            playerId: player.id,
+            fromClubId: player.clubId,
+            toClubId: euro.id,
+            isEurope: true,
+            transferFee: fee,
+            monthlyWage: Math.max(260_000, Math.round((player.monthlyWage * 2.4) / 10_000) * 10_000),
+            contractSeasons: 4,
+            signOnBonus: Math.max(150_000, Math.round((fee * 0.06) / 25_000) * 25_000),
+            commissionPct: player.commissionPct,
+            expiresWeek: state.week + 4,
+            createdWeek: state.week,
+          };
+          offers = [newOffer, ...offers];
+        };
+
+        if (choiceId === 'vip_pitch') {
+          cashDelta -= 35_000;
+          makeOffer();
+          repDelta += 3;
+          outcomeTitle = `Proposta Europeia na Mesa!`;
+          outcomeText = `O ${euro.name} ficou encantado e enviou uma proposta milionária oficial por ${player.name}! Confira na aba Mercado → Propostas!`;
+          tags.push({ label: '-R$ 35 mil', positive: false }, { label: `Oferta do ${euro.shortName}!`, positive: true });
+        } else if (choiceId === 'direct_meeting') {
+          if (Math.random() < 0.65) {
+            makeOffer();
+            outcomeTitle = 'Eles Mordem a Isca!';
+            outcomeText = `O ${euro.name} aprovou os números e enviou proposta oficial por ${player.name} na aba Mercado!`;
+            tags.push({ label: `Oferta Europeia!`, positive: true });
+          } else {
+            updatePlayer(player.id, (p) => ({ ...p, marketValue: Math.round(p.marketValue * 1.1) }));
+            outcomeTitle = 'No Radar Europeu';
+            outcomeText = `O olheiro gostou e prometeu voltar na próxima janela. Só o rumor já valorizou o passe em +10%!`;
+            tags.push({ label: '+10% Valor de Mercado', positive: true });
+          }
+        } else {
+          updatePlayer(player.id, (p) => ({ ...p, marketValue: Math.round(p.marketValue * 1.08), morale: clamp(p.morale + 6, 0, 100) }));
+          outcomeTitle = 'Valorização Estratégica';
+          outcomeText = `Segurar a joia aumentou o desejo do mercado. ${player.name} se valorizou!`;
+          tags.push({ label: '+8% Valor', positive: true });
+        }
+      }
+      break;
+    }
+
+    case 'betting_scandal': {
+      if (choiceId === 'report_cbf' && player) {
+        repDelta += 6;
+        updatePlayer(player.id, (p) => ({ ...p, morale: clamp(p.morale + 10, 0, 100) }));
+        outcomeTitle = 'Exemplo de Integridade!';
+        outcomeText = `A CBF elogiou publicamente sua denúncia. Sua credibilidade disparou entre clubes e patrocinadores!`;
+        tags.push({ label: '+6 Reputação', positive: true }, { label: '+10 Moral', positive: true });
+      } else if (choiceId === 'block_ignore' && player) {
+        repDelta += 2;
+        updatePlayer(player.id, (p) => ({ ...p, loyalty: clamp(p.loyalty + 6, 0, 100) }));
+        outcomeTitle = 'Longe de Encrenca';
+        outcomeText = `Você orientou ${player.name} a ficar longe de aliciadores. Tudo seguro.`;
+        tags.push({ label: '+2 Reputação', positive: true }, { label: '+6 Lealdade', positive: true });
+      } else if (player) {
+        if (Math.random() < 0.42) {
+          cashDelta += 180_000;
+          outcomeTitle = 'Dinheiro Sujo no Bolso...';
+          outcomeText = `Ninguém percebeu o cartão suspeito e R$ 180 mil caíram na sua conta. Mas isso pode cobrar caro um dia.`;
+          tags.push({ label: '+R$ 180 mil', positive: true });
+        } else {
+          cashDelta -= 220_000;
+          repDelta -= 18;
+          updatePlayer(player.id, (p) => ({ ...p, injuredWeeks: 4, morale: clamp(p.morale - 25, 10, 100), loyalty: clamp(p.loyalty - 30, 5, 100) }));
+          outcomeTitle = '🚨 OPERAÇÃO POLICIAL!';
+          outcomeText = `O esquema foi grampeado! Multa pesadíssima de R$ 220 mil, suspensão de 4 semanas para ${player.name} e queda brutal na sua reputação!`;
+          tags.push({ label: '-R$ 220 mil Multa', positive: false }, { label: '-18 Reputação', positive: false });
+        }
+      }
+      break;
+    }
+
+    case 'national_team_call': {
+      if (player) {
+        if (choiceId === 'monetize_call') {
+          cashDelta += 140_000;
+          repDelta += 5;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            marketValue: Math.round(p.marketValue * 1.18),
+            monthlySponsor: p.monthlySponsor + 18_000,
+          }));
+          outcomeTitle = 'Fenômeno de Marketing!';
+          outcomeText = `A convocação de ${player.name} rendeu R$ 140 mil imediatos em ações e +18% de valorização!`;
+          tags.push({ label: '+R$ 140 mil', positive: true }, { label: '+18% Passe', positive: true }, { label: '+5 Reputação', positive: true });
+        } else {
+          repDelta += 4;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            ovr: p.ovr < p.pot ? p.ovr + 1 : p.ovr,
+            form: 95,
+            marketValue: Math.round(p.marketValue * 1.15),
+          }));
+          outcomeTitle = 'Brilhou com a Amarelinha!';
+          outcomeText = `${player.name} voltou da Seleção voando baixo (+1 OVR e forma máxima)!`;
+          tags.push({ label: '+1 OVR', positive: true }, { label: '+15% Passe', positive: true });
+        }
+      }
+      break;
+    }
+
+    case 'agency_flash_deal': {
+      if (choiceId === 'sign_flash') {
+        cashDelta += 75_000;
+        repDelta += 3;
+        outcomeTitle = 'Campanha de Sucesso!';
+        outcomeText = `Você estampou revistas de negócios e recebeu R$ 75 mil da Grife Milano!`;
+        tags.push({ label: '+R$ 75 mil', positive: true }, { label: '+3 Reputação', positive: true });
+      } else {
+        cashDelta += 45_000;
+        repDelta += 2;
+        players = players.map((p) =>
+          p.isClient
+            ? { ...p, morale: clamp(p.morale + 8, 0, 100), loyalty: clamp(p.loyalty + 5, 0, 100) }
+            : p
+        );
+        outcomeTitle = 'Agência Unida no Holofote!';
+        outcomeText = `Seus atletas adoraram participar do ensaio de luxo — mais caixa e vestiário feliz!`;
+        tags.push({ label: '+R$ 45 mil', positive: true }, { label: '+8 Moral (todos)', positive: true });
+      }
+      break;
+    }
+
+    case 'horse_vip_auction': {
+      if (choiceId === 'buy_horse_deal') {
+        cashDelta -= 160_000;
+        horses = [
+          {
+            id: uid('hrs'),
+            name: 'Soberano Imperial',
+            breed: 'Puro-Sangue Inglês',
+            age: 3,
+            speed: 78,
+            stamina: 76,
+            potential: 94,
+            value: 340_000,
+            wins: 1,
+            races: 2,
+            trainedThisWeek: false,
+            racedThisWeek: false,
+            mood: 92,
+          },
+          ...horses,
+        ];
+        outcomeTitle = 'Potro Prodígio no Haras!';
+        outcomeText = `Você arrematou Soberano Imperial (Potencial 94, valor real R$ 340 mil)! Coloque-o para treinar na aba Império → Haras!`;
+        tags.push({ label: '-R$ 160 mil', positive: false }, { label: 'Cavalo POT 94!', positive: true });
+      } else {
+        outcomeTitle = 'Lance Passado';
+        outcomeText = `Você segurou o caixa para investir no futebol.`;
+        tags.push({ label: 'Caixa preservado', positive: true });
+      }
+      break;
+    }
   }
 
   if (cashDelta !== 0) {
@@ -885,12 +1468,17 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       ...state.agent,
       cash: state.agent.cash + cashDelta,
       reputation: clamp(state.agent.reputation + repDelta, 0, 100),
+      divorces: state.agent.divorces + divorcesDelta,
     },
     clubs,
     players,
+    offers,
+    horses,
+    partner,
+    datingPool,
     scoutsRemaining: state.scoutsRemaining + extraScouts,
     financeLogs: financeLogs.slice(0, 60),
-    news: news.slice(0, 40),
+    news: news.slice(0, 45),
     activeEvent: {
       ...evt,
       resolved: {

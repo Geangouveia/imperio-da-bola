@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { GameState, OFFICE_CONFIG, Player } from '../engine/types';
 import {
+  findAnyClub,
   formatMoney,
   getAvgRating,
   getOvrBadgeStyle,
@@ -97,7 +98,7 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
       ) : (
         <div className="space-y-3">
           {clients.map((player: Player) => {
-            const club = player.clubId ? clubMap.get(player.clubId) ?? null : null;
+            const club = findAnyClub(state, player.clubId);
             const isOpen = expandedId === player.id;
             const pendingOffers = state.offers.filter((o) => o.playerId === player.id).length;
             const avg = getAvgRating(player);
@@ -169,6 +170,21 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                         {player.injuredWeeks > 0 && (
                           <span className="text-[10px] font-bold text-rose-200 bg-rose-600/40 px-2 py-0.5 rounded-lg">
                             Lesionado ({player.injuredWeeks}s)
+                          </span>
+                        )}
+                        {player.isInEurope && (
+                          <span className="text-[10px] font-extrabold text-indigo-200 bg-indigo-500/35 border border-indigo-400/40 px-2 py-0.5 rounded-lg">
+                            ✈️ Europa
+                          </span>
+                        )}
+                        {player.alcoholStatus === 'severe' && (
+                          <span className="text-[10px] font-extrabold text-rose-200 bg-rose-700/60 border border-rose-500/40 px-2 py-0.5 rounded-lg">
+                            🍷 Vício Grave
+                          </span>
+                        )}
+                        {player.alcoholStatus === 'recovering' && (
+                          <span className="text-[10px] font-extrabold text-emerald-200 bg-emerald-600/35 border border-emerald-400/40 px-2 py-0.5 rounded-lg">
+                            💚 Em Recuperação
                           </span>
                         )}
                       </div>

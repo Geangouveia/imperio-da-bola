@@ -53,12 +53,50 @@ export interface Club {
   lastResults: ('V' | 'E' | 'D')[];
 }
 
+// ===== EUROPEAN LEAGUES =====
+export type EuropeLeagueId = 'ENG' | 'ESP' | 'ITA' | 'EUR';
+
+export interface EuropeClub {
+  id: string;
+  name: string;
+  shortName: string;
+  country: string;
+  league: EuropeLeagueId;
+  primaryColor: string;
+  secondaryColor: string;
+  prestige: number; // 78..97
+  budget: number;
+  table: LeagueTableRow;
+}
+
+// ===== COPA DO BRASIL =====
+export interface CupMatch {
+  id: string;
+  round: 1 | 2 | 3 | 4; // 1=Oitavas, 2=Quartas, 3=Semis, 4=Final
+  homeId: string;
+  awayId: string;
+  homeGoals: number | null;
+  awayGoals: number | null;
+  penaltiesNote?: string;
+  winnerId: string | null;
+}
+
+export interface CopaDoBrasilState {
+  season: number;
+  currentRound: 1 | 2 | 3 | 4 | 5; // 5 = Encerrada
+  matches: CupMatch[];
+  championId: string | null;
+  runnerUpId: string | null;
+}
+
 export interface SeasonStats {
   matches: number;
   goals: number;
   assists: number;
   ratingSum: number;
 }
+
+export type AlcoholStatus = 'none' | 'early' | 'severe' | 'recovering';
 
 export interface Player {
   id: string;
@@ -68,6 +106,7 @@ export interface Player {
   ovr: number;
   pot: number;
   clubId: string | null;
+  isInEurope?: boolean;
   monthlyWage: number;
   marketValue: number;
   contractWeeksLeft: number; // 32 weeks = 1 season
@@ -79,6 +118,7 @@ export interface Player {
   form: number; // 0..100
   personality: Personality;
   injuredWeeks: number;
+  alcoholStatus?: AlcoholStatus;
   monthlySponsor: number;
   scoutLevel: 0 | 1 | 2;
   seasonStats: SeasonStats;
@@ -88,7 +128,7 @@ export interface Player {
   offeredThisWeek: boolean;
 }
 
-export type OfferKind = 'transfer' | 'renewal' | 'free_agent';
+export type OfferKind = 'transfer' | 'renewal' | 'free_agent' | 'europe_transfer';
 
 export interface Offer {
   id: string;
@@ -96,6 +136,7 @@ export interface Offer {
   playerId: string;
   fromClubId: string | null;
   toClubId: string;
+  isEurope?: boolean;
   transferFee: number;
   monthlyWage: number;
   contractSeasons: number;
@@ -132,6 +173,7 @@ export interface NegotiationSession {
   offerId?: string;
   playerId: string;
   clubId: string | null;
+  isEurope?: boolean;
   counterpartName: string;
   counterpartRole: string;
   patience: number; // 0..100
@@ -156,7 +198,9 @@ export type EventCategory =
   | 'clube'
   | 'patrocinio'
   | 'agencia'
-  | 'presidente';
+  | 'presidente'
+  | 'vida'
+  | 'europa';
 
 export interface EventChoice {
   id: string;
@@ -193,7 +237,7 @@ export interface NewsItem {
   id: string;
   season: number;
   week: number;
-  category: 'mercado' | 'rodada' | 'bastidores' | 'clube' | 'premio';
+  category: 'mercado' | 'rodada' | 'bastidores' | 'clube' | 'premio' | 'copa' | 'europa' | 'vida';
   headline: string;
   body: string;
   highlight?: boolean;
@@ -221,6 +265,7 @@ export interface SeasonAwardSummary {
   season: number;
   serieAChampionId: string;
   serieBChampionId: string;
+  copaChampionId: string | null;
   promotedIds: string[];
   relegatedIds: string[];
   topScorerA: { playerId: string; name: string; clubName: string; goals: number };
@@ -240,6 +285,126 @@ export interface SeasonAwardSummary {
     status: string;
     dividend: number;
   };
+}
+
+// ===== BANK & LOANS =====
+export interface BankLoan {
+  id: string;
+  bankName: string;
+  principal: number;
+  remainingBalance: number;
+  weeklyInterestRate: number; // e.g., 0.015 = 1.5%/sem
+  weeksRemaining: number;
+  totalWeeks: number;
+  collateralPlayerId: string | null;
+  autoDeductFromSale: boolean;
+  createdSeason: number;
+  createdWeek: number;
+}
+
+// ===== PERSONAL ASSETS (CASAS, CARROS, TERRENOS) =====
+export type AssetKind = 'casa' | 'carro' | 'terreno';
+
+export interface CatalogAsset {
+  id: string;
+  kind: AssetKind;
+  name: string;
+  subtitle: string;
+  price: number;
+  weeklyRent: number; // income from land/rent
+  weeklyUpkeep: number; // maintenance
+  prestigeBonus: number; // boosts reputation/sponsorship appeal
+  appreciationPerSeason: number; // e.g., 0.08 = +8%/season, -0.06 for cars
+}
+
+export interface OwnedAsset {
+  uid: string;
+  catalogId: string;
+  kind: AssetKind;
+  name: string;
+  subtitle: string;
+  purchasePrice: number;
+  currentValue: number;
+  weeklyRent: number;
+  weeklyUpkeep: number;
+  prestigeBonus: number;
+  boughtSeason: number;
+}
+
+// ===== HARAS & HORSES =====
+export type HorseBreed =
+  | 'Puro-Sangue Inglês'
+  | 'Quarto de Milha'
+  | 'Mangalarga Marchador'
+  | 'Árabe Imperial';
+
+export interface HarasState {
+  owned: boolean;
+  name: string;
+  level: number; // 0 = não possui, 1..3
+  maxHorses: number;
+  weeklyUpkeep: number;
+}
+
+export interface Horse {
+  id: string;
+  name: string;
+  breed: HorseBreed;
+  age: number;
+  speed: number; // 45..99
+  stamina: number; // 45..99
+  potential: number; // 65..99
+  value: number;
+  wins: number;
+  races: number;
+  trainedThisWeek: boolean;
+  racedThisWeek: boolean;
+  mood: number; // 0..100
+}
+
+// ===== RELATIONSHIPS (NAMORADAS, CASAMENTO, TRAIÇÃO) =====
+export type PartnerPersonality =
+  | 'Romântica'
+  | 'Ciumenta'
+  | 'Influencer'
+  | 'Empresária'
+  | 'Festeira';
+
+export interface Partner {
+  id: string;
+  name: string;
+  profession: string;
+  personality: PartnerPersonality;
+  jealousy: number; // 25..95
+  affection: number; // 0..100
+  suspicion: number; // 0..100
+  status: 'namorando' | 'casada';
+  weeksTogether: number;
+  datedThisWeek: boolean;
+  cheatedCount: number;
+  unexposedCheats: number;
+}
+
+export interface DatingCandidate {
+  id: string;
+  name: string;
+  profession: string;
+  personality: PartnerPersonality;
+  jealousy: number;
+  bio: string;
+}
+
+// ===== AGENCY SPONSORSHIPS & PARTNERSHIPS =====
+export interface AgencySponsor {
+  id: string;
+  brand: string;
+  sector: string;
+  weeklyIncome: number;
+  upfrontBonus: number;
+  weeksRemaining: number;
+  minReputation: number;
+  minLifestylePrestige: number;
+  active: boolean;
 }
 
 export interface AgentSkills {
@@ -263,6 +428,7 @@ export interface AgentProfile {
   dealsClosed: number;
   clientsLost: number;
   trophiesAsOwner: number;
+  divorces: number;
   milestones: { season: number; week: number; text: string }[];
 }
 
@@ -273,6 +439,8 @@ export interface GameState {
   week: number; // 1..32
   agent: AgentProfile;
   clubs: Club[];
+  europeClubs: EuropeClub[];
+  copaDoBrasil: CopaDoBrasilState;
   players: Player[];
   offers: Offer[];
   activeEvent: ActiveEvent | null;
@@ -287,6 +455,16 @@ export interface GameState {
   ownedClubId: string | null;
   seasonSummary: SeasonAwardSummary | null;
   coachMarket: Coach[];
+  // V2 Systems:
+  loans: BankLoan[];
+  assets: OwnedAsset[];
+  haras: HarasState;
+  horses: Horse[];
+  horseMarket: Horse[];
+  partner: Partner | null;
+  datingPool: DatingCandidate[];
+  agencySponsors: AgencySponsor[];
+  sponsorOffers: AgencySponsor[];
 }
 
 export const WEEKS_PER_SEASON = 32;
@@ -331,4 +509,3 @@ export const OFFICE_CONFIG: Record<
     scoutsPerWeek: 7,
   },
 };
-

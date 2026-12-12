@@ -2,24 +2,28 @@ import React, { useState } from 'react';
 import {
   Binoculars,
   Flame,
+  Globe,
   Handshake,
+  Plane,
   RefreshCw,
   Search,
   Trophy,
   X,
 } from 'lucide-react';
-import { Division, GameState, OFFICE_CONFIG, Offer } from '../engine/types';
+import { Division, EuropeLeagueId, GameState, OFFICE_CONFIG, Offer } from '../engine/types';
 import {
+  findAnyClub,
   formatMoney,
   getOvrBadgeStyle,
   getPositionStyle,
   sortLeagueTable,
 } from '../engine/format';
+import { EUROPE_LEAGUE_NAMES } from '../engine/competitions';
 import { ClubBadge } from './ClubBadge';
 
 interface MarketTabProps {
   state: GameState;
-  initialSubTab?: 'offers' | 'scout' | 'tables';
+  initialSubTab?: 'offers' | 'scout' | 'brasil' | 'europa';
   onNegotiateOffer: (offer: Offer) => void;
   onRejectOffer: (offerId: string) => void;
   onScoutPlayer: (playerId: string) => void;
@@ -36,8 +40,9 @@ export const MarketTab: React.FC<MarketTabProps> = ({
   onSignProspect,
   onRefreshScout,
 }) => {
-  const [subTab, setSubTab] = useState<'offers' | 'scout' | 'tables'>(initialSubTab);
-  const [tableDiv, setTableDiv] = useState<Division>(1);
+  const [subTab, setSubTab] = useState<'offers' | 'scout' | 'brasil' | 'europa'>(initialSubTab);
+  const [brasilView, setBrasilView] = useState<Division | 'copa'>(1);
+  const [euroLeague, setEuroLeague] = useState<EuropeLeagueId>('ENG');
 
   const clubMap = new Map(state.clubs.map((c) => [c.id, c]));
   const playerMap = new Map(state.players.map((p) => [p.id, p]));
@@ -49,32 +54,57 @@ export const MarketTab: React.FC<MarketTabProps> = ({
   const clientCount = state.players.filter((p) => p.isClient).length;
   const maxClients = OFFICE_CONFIG[state.agent.officeLevel].maxClients;
 
-  const sortedClubs = sortLeagueTable(
-    state.clubs.filter((c) => c.division === tableDiv)
+  const sortedClubs =
+    brasilView === 1 || brasilView === 2
+      ? sortLeagueTable(state.clubs.filter((c) => c.division === brasilView))
+      : [];
+
+  const topScorers =
+    brasilView === 1 || brasilView === 2
+      ? state.players
+          .filter(
+            (p) =>
+              p.clubId &&
+              clubMap.get(p.clubId)?.division === brasilView &&
+              p.seasonStats.goals > 0
+          )
+          .sort((a, b) => b.seasonStats.goals - a.seasonStats.goals)
+          .slice(0, 5)
+      : [];
+
+  const euroStandings = [...state.europeClubs.filter((c) => c.league === euroLeague)].sort(
+    (a, b) => {
+      if (b.table.points !== a.table.points) return b.table.points - a.table.points;
+      return b.table.gf - b.table.ga - (a.table.gf - a.table.ga);
+    }
   );
 
-  const topScorers = state.players
-    .filter((p) => p.clubId && clubMap.get(p.clubId)?.division === tableDiv && p.seasonStats.goals > 0)
-    .sort((a, b) => b.seasonStats.goals - a.seasonStats.goals)
-    .slice(0, 5);
+  const clientsInEurope = state.players.filter((p) => p.isClient && p.isInEurope);
+
+  const cupRounds: { round: 1 | 2 | 3 | 4; label: string; week: number }[] = [
+    { round: 4, label: '🏆 Grande Final', week: 27 },
+    { round: 3, label: 'Semifinais', week: 21 },
+    { round: 2, label: 'Quartas de Final', week: 12 },
+    { round: 1, label: 'Oitavas de Final', week: 7 },
+  ];
 
   return (
     <div className="space-y-3.5 pb-6 animate-fade-in">
       {/* Sub-navigation pills */}
-      <div className="grid grid-cols-3 gap-1.5 bg-[#0e1623] p-1 rounded-2xl border border-slate-800/90">
+      <div className="grid grid-cols-4 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800/90">
         <button
           onClick={() => setSubTab('offers')}
-          className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+          className={`py-2 px-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
             subTab === 'offers'
               ? 'bg-emerald-500 text-slate-950 shadow'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           <Flame className="w-3.5 h-3.5" />
-          Propostas
+          Ofertas
           {state.offers.length > 0 && (
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+              className={`px-1 rounded-full text-[9px] font-black ${
                 subTab === 'offers'
                   ? 'bg-slate-950 text-emerald-400'
                   : 'bg-amber-400 text-slate-950'
@@ -87,7 +117,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
 
         <button
           onClick={() => setSubTab('scout')}
-          className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+          className={`py-2 px-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
             subTab === 'scout'
               ? 'bg-emerald-500 text-slate-950 shadow'
               : 'text-slate-400 hover:text-slate-200'
@@ -98,15 +128,27 @@ export const MarketTab: React.FC<MarketTabProps> = ({
         </button>
 
         <button
-          onClick={() => setSubTab('tables')}
-          className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-            subTab === 'tables'
+          onClick={() => setSubTab('brasil')}
+          className={`py-2 px-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+            subTab === 'brasil'
               ? 'bg-emerald-500 text-slate-950 shadow'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           <Trophy className="w-3.5 h-3.5" />
-          Tabelas
+          Brasil
+        </button>
+
+        <button
+          onClick={() => setSubTab('europa')}
+          className={`py-2 px-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+            subTab === 'europa'
+              ? 'bg-indigo-500 text-white shadow'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Globe className="w-3.5 h-3.5" />
+          Europa
         </button>
       </div>
 
@@ -120,15 +162,15 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                 Nenhuma proposta na mesa agora
               </div>
               <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Avance semanas durante as janelas de transferência ou vá em{' '}
-                <strong className="text-slate-300">Atletas</strong> e clique em{' '}
-                <strong className="text-emerald-400">Oferecer a Clubes</strong> para gerar ofertas imediatamente!
+                Avance semanas durante as janelas ou vá em <strong className="text-slate-300">Atletas</strong> e clique em{' '}
+                <strong className="text-emerald-400">Oferecer a Clubes</strong>! Craques com OVR 73+ também atraem clubes da{' '}
+                <strong className="text-indigo-300">Europa</strong>!
               </p>
             </div>
           ) : (
             state.offers.map((offer) => {
               const player = playerMap.get(offer.playerId);
-              const toClub = clubMap.get(offer.toClubId);
+              const toClub = findAnyClub(state, offer.toClubId);
               if (!player || !toClub) return null;
 
               const estCommission = Math.round(
@@ -139,27 +181,36 @@ export const MarketTab: React.FC<MarketTabProps> = ({
               return (
                 <div
                   key={offer.id}
-                  className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5 space-y-3"
+                  className={`border rounded-2xl p-3.5 space-y-3 ${
+                    offer.isEurope
+                      ? 'bg-gradient-to-br from-indigo-950/60 via-[#101927] to-[#101927] border-indigo-400/45'
+                      : 'bg-[#101927] border-slate-800/90'
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <ClubBadge club={toClub} size="md" />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span
-                            className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
-                              offer.kind === 'transfer'
-                                ? 'bg-amber-500/15 text-amber-300'
-                                : offer.kind === 'renewal'
-                                  ? 'bg-sky-500/15 text-sky-300'
-                                  : 'bg-emerald-500/15 text-emerald-300'
+                            className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded inline-flex items-center gap-1 ${
+                              offer.isEurope
+                                ? 'bg-indigo-500 text-white'
+                                : offer.kind === 'transfer'
+                                  ? 'bg-amber-500/15 text-amber-300'
+                                  : offer.kind === 'renewal'
+                                    ? 'bg-sky-500/15 text-sky-300'
+                                    : 'bg-emerald-500/15 text-emerald-300'
                             }`}
                           >
-                            {offer.kind === 'transfer'
-                              ? 'Transferência'
-                              : offer.kind === 'renewal'
-                                ? 'Renovação'
-                                : 'Passe Livre'}
+                            {offer.isEurope && <Plane className="w-3 h-3" />}
+                            {offer.isEurope
+                              ? 'Europa • Proposta Internacional'
+                              : offer.kind === 'transfer'
+                                ? 'Transferência'
+                                : offer.kind === 'renewal'
+                                  ? 'Renovação'
+                                  : 'Passe Livre'}
                           </span>
                           <span className="text-[10px] text-slate-500">
                             Expira Sem {offer.expiresWeek}
@@ -169,7 +220,10 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                           {toClub.name} quer {player.name}
                         </div>
                         <div className="text-[11px] text-slate-400">
-                          Série {toClub.division === 1 ? 'A' : 'B'} • {player.position} ({player.ovr} OVR)
+                          {'country' in toClub
+                            ? `${toClub.country} • Elite Europeia`
+                            : `Série ${toClub.division === 1 ? 'A' : 'B'}`}{' '}
+                          • {player.position} ({player.ovr} OVR)
                         </div>
                       </div>
                     </div>
@@ -230,10 +284,8 @@ export const MarketTab: React.FC<MarketTabProps> = ({
               </div>
               <div className="text-[11px] text-slate-400 mt-0.5">
                 Análises esta semana:{' '}
-                <strong className="text-sky-300 tabular-nums">
-                  {state.scoutsRemaining}
-                </strong>{' '}
-                • Vagas: {clientCount}/{maxClients}
+                <strong className="text-sky-300 tabular-nums">{state.scoutsRemaining}</strong> • Vagas:{' '}
+                {clientCount}/{maxClients}
               </div>
             </div>
             <button
@@ -242,13 +294,13 @@ export const MarketTab: React.FC<MarketTabProps> = ({
               className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Novo Radar (R$ 15k)
+              Novo (15k)
             </button>
           </div>
 
           <div className="space-y-2.5">
             {scoutPlayers.map((p) => {
-              const club = p.clubId ? clubMap.get(p.clubId) ?? null : null;
+              const club = findAnyClub(state, p.clubId);
               const potDisplay =
                 p.scoutLevel === 2
                   ? `${p.pot}`
@@ -289,9 +341,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                       >
                         {p.position}
                       </span>
-                      <span className="text-sm font-bold text-white truncate">
-                        {p.name}
-                      </span>
+                      <span className="text-sm font-bold text-white truncate">{p.name}</span>
                     </div>
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5">
                       <ClubBadge club={club} size="xs" />
@@ -308,14 +358,14 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                       <button
                         disabled={state.scoutsRemaining <= 0}
                         onClick={() => onScoutPlayer(p.id)}
-                        className="px-2.5 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-35 border border-sky-500/35 text-sky-300 text-[11px] font-bold transition cursor-pointer disabled:cursor-not-allowed"
+                        className="px-2.5 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-35 border border-sky-500/35 text-sky-300 text-[11px] font-bold cursor-pointer disabled:cursor-not-allowed"
                       >
                         {p.scoutLevel === 0 ? 'Observar' : 'Detalhar'}
                       </button>
                     )}
                     <button
                       onClick={() => onSignProspect(p.id)}
-                      className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold transition cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold cursor-pointer"
                     >
                       Agenciar
                     </button>
@@ -327,151 +377,314 @@ export const MarketTab: React.FC<MarketTabProps> = ({
         </div>
       )}
 
-      {/* ===== TABLES SUBTAB ===== */}
-      {subTab === 'tables' && (
+      {/* ===== BRASIL SUBTAB (SÉRIE A, SÉRIE B & COPA DO BRASIL!) ===== */}
+      {subTab === 'brasil' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-1.5">
             <button
-              onClick={() => setTableDiv(1)}
+              onClick={() => setBrasilView(1)}
               className={`py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                tableDiv === 1
+                brasilView === 1
                   ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
                   : 'bg-[#101927] border-slate-800 text-slate-400'
               }`}
             >
-              Brasileirão Série A
+              Série A
             </button>
             <button
-              onClick={() => setTableDiv(2)}
+              onClick={() => setBrasilView(2)}
               className={`py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                tableDiv === 2
+                brasilView === 2
                   ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
                   : 'bg-[#101927] border-slate-800 text-slate-400'
               }`}
             >
-              Brasileirão Série B
+              Série B
+            </button>
+            <button
+              onClick={() => setBrasilView('copa')}
+              className={`py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                brasilView === 'copa'
+                  ? 'bg-sky-500/20 border-sky-400/50 text-sky-300'
+                  : 'bg-[#101927] border-slate-800 text-slate-400'
+              }`}
+            >
+              🏆 Copa BR
             </button>
           </div>
 
+          {brasilView === 'copa' ? (
+            <div className="space-y-3">
+              {/* Copa Champion Banner */}
+              {state.copaDoBrasil.championId ? (
+                <div className="rounded-2xl bg-gradient-to-r from-amber-500/20 via-[#152236] to-[#101927] border border-amber-400/45 p-3.5 flex items-center gap-3">
+                  <ClubBadge club={clubMap.get(state.copaDoBrasil.championId)} size="md" />
+                  <div>
+                    <div className="text-[10px] font-black uppercase text-amber-300">
+                      🏆 Campeão da Copa do Brasil {state.copaDoBrasil.season}
+                    </div>
+                    <div className="text-base font-black text-white">
+                      {clubMap.get(state.copaDoBrasil.championId)?.name}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-[#101927] border border-sky-500/30 rounded-2xl p-3 text-xs text-slate-300">
+                  <strong className="text-sky-300">Copa do Brasil {state.copaDoBrasil.season}:</strong>{' '}
+                  Mata-mata de 16 clubes (Oitavas Sem. 7 • Quartas Sem. 12 • Semis Sem. 21 • Final Sem. 27). Prêmio do campeão: <strong className="text-amber-300">R$ 3,2M</strong>!
+                </div>
+              )}
+
+              {cupRounds.map(({ round, label, week }) => {
+                const matches = state.copaDoBrasil.matches.filter((m) => m.round === round);
+                if (matches.length === 0) return null;
+                return (
+                  <div key={round} className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
+                      <span>{label}</span>
+                      <span className="text-slate-500">Semana {week}</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {matches.map((m) => {
+                        const home = clubMap.get(m.homeId);
+                        const away = clubMap.get(m.awayId);
+                        const played = m.homeGoals !== null;
+                        return (
+                          <div
+                            key={m.id}
+                            className="bg-slate-900/80 border border-slate-800 rounded-xl px-2.5 py-2"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                                <ClubBadge club={home} size="xs" />
+                                <span
+                                  className={`truncate ${
+                                    m.winnerId === m.homeId
+                                      ? 'text-emerald-300 font-black'
+                                      : 'text-slate-300 font-semibold'
+                                  }`}
+                                >
+                                  {home?.shortName}
+                                </span>
+                              </div>
+                              <div className="px-2 py-0.5 rounded-lg bg-slate-800 text-xs font-black text-white tabular-nums">
+                                {played ? `${m.homeGoals} - ${m.awayGoals}` : 'vs'}
+                              </div>
+                              <div className="flex items-center justify-end gap-1.5 flex-1 min-w-0">
+                                <span
+                                  className={`truncate ${
+                                    m.winnerId === m.awayId
+                                      ? 'text-emerald-300 font-black'
+                                      : 'text-slate-300 font-semibold'
+                                  }`}
+                                >
+                                  {away?.shortName}
+                                </span>
+                                <ClubBadge club={away} size="xs" />
+                              </div>
+                            </div>
+                            {m.penaltiesNote && (
+                              <div className="text-[10px] text-center text-amber-300 font-bold mt-1">
+                                {m.penaltiesNote}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <>
+              <div className="bg-[#101927] border border-slate-800/90 rounded-2xl overflow-hidden">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="text-[10px] font-bold uppercase text-slate-400 bg-slate-900/80 border-b border-slate-800">
+                      <th className="py-2.5 pl-3 w-7">#</th>
+                      <th className="py-2.5">Clube</th>
+                      <th className="py-2.5 text-center w-7">J</th>
+                      <th className="py-2.5 text-center w-7">V</th>
+                      <th className="py-2.5 text-center w-8">SG</th>
+                      <th className="py-2.5 pr-3 text-right w-10">PTS</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 text-xs">
+                    {sortedClubs.map((c, idx) => {
+                      const pos = idx + 1;
+                      const gd = c.table.gf - c.table.ga;
+                      const isMine = c.id === state.ownedClubId;
+                      const zoneColor =
+                        brasilView === 1
+                          ? pos === 1
+                            ? 'text-amber-300'
+                            : pos <= 4
+                              ? 'text-emerald-400'
+                              : pos >= 10
+                                ? 'text-rose-400'
+                                : 'text-slate-400'
+                          : pos <= 3
+                            ? 'text-emerald-400'
+                            : 'text-slate-400';
+
+                      return (
+                        <tr
+                          key={c.id}
+                          className={isMine ? 'bg-amber-500/10' : 'hover:bg-slate-900/40'}
+                        >
+                          <td className={`py-2 pl-3 font-black tabular-nums ${zoneColor}`}>{pos}</td>
+                          <td className="py-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <ClubBadge club={c} size="xs" />
+                              <span
+                                className={`truncate font-semibold ${
+                                  isMine ? 'text-amber-300 font-extrabold' : 'text-slate-200'
+                                }`}
+                              >
+                                {c.name}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-2 text-center text-slate-400 tabular-nums">{c.table.played}</td>
+                          <td className="py-2 text-center text-slate-400 tabular-nums">{c.table.won}</td>
+                          <td className="py-2 text-center text-slate-400 tabular-nums">
+                            {gd > 0 ? `+${gd}` : gd}
+                          </td>
+                          <td className="py-2 pr-3 text-right font-black text-white tabular-nums">
+                            {c.table.points}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {topScorers.length > 0 && (
+                <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                    Artilharia • Série {brasilView === 1 ? 'A' : 'B'}
+                  </h4>
+                  <div className="space-y-1.5">
+                    {topScorers.map((p, idx) => (
+                      <div key={p.id} className="flex items-center justify-between text-xs py-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-slate-500 font-bold w-4">{idx + 1}.</span>
+                          <ClubBadge club={findAnyClub(state, p.clubId)} size="xs" />
+                          <span className={`truncate ${p.isClient ? 'text-emerald-300 font-bold' : 'text-slate-200'}`}>
+                            {p.name} {p.isClient && '★'}
+                          </span>
+                        </div>
+                        <span className="font-black text-amber-300 tabular-nums">
+                          {p.seasonStats.goals} gols
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ===== EUROPA SUBTAB (LIGAS EUROPEIAS!) ===== */}
+      {subTab === 'europa' && (
+        <div className="space-y-3">
+          <div className="rounded-2xl bg-gradient-to-br from-indigo-500/20 via-[#131e32] to-[#0e1624] border border-indigo-400/35 p-3.5">
+            <div className="text-xs font-black text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+              <Plane className="w-4 h-4" />
+              Mercado & Ligas Europeias
+            </div>
+            <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
+              Clubes europeus pagam até <strong>1,75x mais</strong> pelos seus atletas de destaque (OVR 73+ ou joias com POT 85+). Fique de olho nas ofertas internacionais!
+            </p>
+          </div>
+
+          {clientsInEurope.length > 0 && (
+            <div className="bg-[#101927] border border-indigo-400/35 rounded-2xl p-3 space-y-2">
+              <div className="text-[11px] font-black uppercase text-indigo-300">
+                Seus Atletas na Europa ({clientsInEurope.length})
+              </div>
+              {clientsInEurope.map((p) => {
+                const ec = findAnyClub(state, p.clubId);
+                return (
+                  <div key={p.id} className="flex items-center justify-between bg-slate-900/80 rounded-xl px-2.5 py-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ClubBadge club={ec} size="xs" />
+                      <div className="min-w-0">
+                        <div className="font-bold text-white truncate">{p.name}</div>
+                        <div className="text-[10px] text-indigo-300">{ec?.name}</div>
+                      </div>
+                    </div>
+                    <span className="font-black text-emerald-400 tabular-nums shrink-0">
+                      {formatMoney(p.monthlyWage)}/m
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* League Selector */}
+          <div className="grid grid-cols-2 gap-1.5">
+            {(['ENG', 'ESP', 'ITA', 'EUR'] as EuropeLeagueId[]).map((lid) => (
+              <button
+                key={lid}
+                onClick={() => setEuroLeague(lid)}
+                className={`py-2 px-2.5 rounded-xl text-[11px] font-extrabold border text-left transition cursor-pointer ${
+                  euroLeague === lid
+                    ? 'bg-indigo-500/25 border-indigo-400/50 text-indigo-200'
+                    : 'bg-[#101927] border-slate-800 text-slate-400'
+                }`}
+              >
+                {EUROPE_LEAGUE_NAMES[lid].flag} {EUROPE_LEAGUE_NAMES[lid].name}
+              </button>
+            ))}
+          </div>
+
+          {/* European League Table */}
           <div className="bg-[#101927] border border-slate-800/90 rounded-2xl overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="text-[10px] font-bold uppercase text-slate-400 bg-slate-900/80 border-b border-slate-800">
                   <th className="py-2.5 pl-3 w-7">#</th>
                   <th className="py-2.5">Clube</th>
-                  <th className="py-2.5 text-center w-7">J</th>
-                  <th className="py-2.5 text-center w-7">V</th>
-                  <th className="py-2.5 text-center w-8">SG</th>
-                  <th className="py-2.5 pr-3 text-right w-10">PTS</th>
+                  <th className="py-2.5 text-center w-8">J</th>
+                  <th className="py-2.5 text-center w-8">V</th>
+                  <th className="py-2.5 pr-3 text-right w-12">PTS</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-xs">
-                {sortedClubs.map((c, idx) => {
-                  const pos = idx + 1;
-                  const gd = c.table.gf - c.table.ga;
-                  const isMine = c.id === state.ownedClubId;
-                  const zoneColor =
-                    tableDiv === 1
-                      ? pos === 1
-                        ? 'text-amber-300'
-                        : pos <= 4
-                          ? 'text-emerald-400'
-                          : pos >= 10
-                            ? 'text-rose-400'
-                            : 'text-slate-400'
-                      : pos <= 3
-                        ? 'text-emerald-400'
-                        : 'text-slate-400';
-
-                  return (
-                    <tr
-                      key={c.id}
-                      className={isMine ? 'bg-amber-500/10' : 'hover:bg-slate-900/40'}
-                    >
-                      <td className={`py-2 pl-3 font-black tabular-nums ${zoneColor}`}>
-                        {pos}
-                      </td>
-                      <td className="py-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <ClubBadge club={c} size="xs" />
-                          <span
-                            className={`truncate font-semibold ${
-                              isMine ? 'text-amber-300 font-extrabold' : 'text-slate-200'
-                            }`}
-                          >
-                            {c.name}
-                          </span>
+                {euroStandings.map((ec, idx) => (
+                  <tr key={ec.id} className="hover:bg-slate-900/40">
+                    <td className={`py-2 pl-3 font-black tabular-nums ${idx === 0 ? 'text-amber-300' : 'text-slate-400'}`}>
+                      {idx + 1}
+                    </td>
+                    <td className="py-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <ClubBadge club={ec} size="xs" />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-200 truncate">{ec.name}</div>
+                          <div className="text-[10px] text-slate-500">
+                            {ec.country} • Prestígio {ec.prestige}
+                          </div>
                         </div>
-                      </td>
-                      <td className="py-2 text-center text-slate-400 tabular-nums">
-                        {c.table.played}
-                      </td>
-                      <td className="py-2 text-center text-slate-400 tabular-nums">
-                        {c.table.won}
-                      </td>
-                      <td className="py-2 text-center text-slate-400 tabular-nums">
-                        {gd > 0 ? `+${gd}` : gd}
-                      </td>
-                      <td className="py-2 pr-3 text-right font-black text-white tabular-nums">
-                        {c.table.points}
-                      </td>
-                    </tr>
-                  );
-                })}
+                      </div>
+                    </td>
+                    <td className="py-2 text-center text-slate-400 tabular-nums">{ec.table.played}</td>
+                    <td className="py-2 text-center text-slate-400 tabular-nums">{ec.table.won}</td>
+                    <td className="py-2 pr-3 text-right font-black text-white tabular-nums">
+                      {ec.table.points}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
-            <div className="px-3 py-2 bg-slate-900/60 text-[10px] text-slate-400 flex gap-3 border-t border-slate-800">
-              {tableDiv === 1 ? (
-                <>
-                  <span className="text-amber-300">■ 1º Campeão</span>
-                  <span className="text-emerald-400">■ G4 Elite</span>
-                  <span className="text-rose-400">■ Z3 Rebaixamento</span>
-                </>
-              ) : (
-                <span className="text-emerald-400">■ Top 3 Acesso à Série A</span>
-              )}
-            </div>
           </div>
-
-          {/* Top Scorers */}
-          {topScorers.length > 0 && (
-            <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Artilharia • Série {tableDiv === 1 ? 'A' : 'B'}
-              </h4>
-              <div className="space-y-1.5">
-                {topScorers.map((p, idx) => {
-                  const cl = p.clubId ? clubMap.get(p.clubId) : null;
-                  return (
-                    <div
-                      key={p.id}
-                      className="flex items-center justify-between text-xs py-1"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-slate-500 font-bold w-4 tabular-nums">
-                          {idx + 1}.
-                        </span>
-                        <ClubBadge club={cl} size="xs" />
-                        <span
-                          className={`truncate ${
-                            p.isClient ? 'text-emerald-300 font-bold' : 'text-slate-200'
-                          }`}
-                        >
-                          {p.name} {p.isClient && '★'}
-                        </span>
-                      </div>
-                      <span className="font-black text-amber-300 tabular-nums">
-                        {p.seasonStats.goals} gols
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
       )}
     </div>
   );
 };
-

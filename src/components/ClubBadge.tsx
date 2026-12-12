@@ -1,8 +1,8 @@
 import React from 'react';
-import { Club } from '../engine/types';
+import { AnyClub } from '../engine/format';
 
 interface ClubBadgeProps {
-  club?: Club | null;
+  club?: AnyClub | null;
   size?: 'xs' | 'sm' | 'md' | 'lg';
 }
 

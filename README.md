@@ -1,21 +1,22 @@
-# ⚽ Império da Bola — Empresário & Presidente FC
+# ⚽ Império da Bola — Empresário & Presidente FC (V2)
 
-Jogo web **mobile-first** de gestão e RPG no futebol brasileiro: comece do zero como **Empresário de Atletas**, descubra promessas com olheiros, negocie contratos cara a cara, enfrente dilemas de bastidores e imprensa — e acumule capital para **comprar e presidir seu próprio clube**!
+Jogo web **mobile-first** de gestão, vida pessoal e RPG no futebol brasileiro e europeu: comece como **Empresário de Atletas**, descubra promessas, negocie contratos cara a cara, encare dramas reais nos bastidores, construa seu império fora de campo e **compre seu próprio clube**!
 
 ## 🎮 Jogue Online
 👉 **[Abrir Império da Bola](https://geangouveia.github.io/imperio-da-bola/)**
 
-*(No celular, abra no Chrome/Safari e toque em **"Adicionar à tela inicial"** para jogar como aplicativo!)*
+*(No celular, abra no Chrome/Safari e toque em **"Adicionar à tela inicial"** para jogar como aplicativo! Use **Exportar/Importar Save** na aba Império ou na tela inicial para continuar entre PC e celular.)*
 
-## ✨ Principais Recursos
-- **Brasileirão Séries A e B**: 24 clubes, 22 rodadas completas, artilharia, acesso e rebaixamento.
-- **Carreira de Empresário**: carteira de atletas com Lealdade/Moral/Forma, radar de olheiros, patrocínios, evolução de escritório e atributos RPG.
-- **Mesa de Negociação Interativa**: diálogos, barra de paciência e jogadas de bastidores (*Blefar Rival*, *+Paciência*, *Ultimato*).
-- **Eventos Narrativos de RPG**: decisões de imprensa, polêmicas, assédio de rivais, peneiras escondidas e crises de presidente.
-- **Modo Híbrido (Ações & Presidente)**: compre cotas de 10% para receber dividendos ou adquira 100% de um clube para gerir Estádio, CT, Base, técnico e contratações.
-
-## 🛠️ Rodar localmente
-```bash
-npm install
-npm run dev
-```
+## ✨ Recursos
+- **Brasil Completo**: Brasileirão Séries A e B (24 clubes, acesso e rebaixamento) + **Copa do Brasil** mata-mata de 16 times.
+- **Ligas Europeias**: Premier League, La Liga, Serie A Italiana e Elite Europeia — clubes europeus enviam propostas milionárias pelos seus craques!
+- **Mesa de Negociação RPG**: diálogos, barra de paciência e jogadas de bastidores (*Blefar Rival*, *+Paciência*, *Ultimato*).
+- **Banco & Empréstimos**: linhas de crédito para pagar com juros semanais ou quitar com garantia/cessão de percentual do passe de um jogador.
+- **Vida & Luxo (Aba Império)**:
+  - **Casas, Carros e Terrenos** (com valorização anual, renda de aluguel e prestígio de estilo de vida);
+  - **Haras & Cavalos**: compre seu haras, adquira cavalos de raça, treine semanalmente e dispute corridas regionais e nacionais;
+  - **Relacionamentos**: namore, saia em encontros/viagens, peça em casamento — ou arrisque **trair** com chance de descoberta, escândalo na mídia e divórcio!
+  - **Parcerias & Patrocínios da Agência**: feche contratos pessoais de marca conforme sua reputação e estilo de vida.
+- **Eventos Aleatórios de Bastidores**: jogador viciado em álcool (clínica, família, recuperação ou recaída), olheiro europeu, esquema de apostas, convocação para a Seleção, leilão VIP e crises de presidente.
+- **Modo Híbrido (Ações & Presidente)**: compre cotas de 10% para receber dividendos ou 100% para gerir Estádio, CT, Base, técnico e reforços do seu clube.
+- **Exportar / Importar Save**: transfira sua carreira via código ou arquivo `.json` entre PC e celular.

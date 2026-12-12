@@ -6,7 +6,7 @@ import {
   OFFICE_CONFIG,
   WEEKS_PER_SEASON,
 } from './types';
-import { clamp, formatMoney, uid } from './format';
+import { clamp, findAnyClub, formatMoney, uid } from './format';
 import { calculateMonthlyWage, pick } from './worldGen';
 
 const DIRECTOR_NAMES = [
@@ -56,11 +56,10 @@ export function startNegotiation(
   const player = state.players.find((p) => p.id === playerId);
   if (!player) return state;
 
-  const targetClub = clubId
-    ? state.clubs.find((c) => c.id === clubId) ?? null
-    : player.clubId
-      ? state.clubs.find((c) => c.id === player.clubId) ?? null
-      : null;
+  const targetClub = findAnyClub(state, clubId ?? player.clubId);
+  const isTargetEurope = Boolean(
+    targetClub && state.europeClubs.some((ec) => ec.id === targetClub.id)
+  );
   const offer = offerId ? state.offers.find((o) => o.id === offerId) : undefined;
 
   const negSkill = state.agent.skills.negotiation;
@@ -108,13 +107,16 @@ export function startNegotiation(
       : `Fala, ${state.agent.name}! Ouvi falar do seu trabalho. Se você me apresentar um projeto sério e não pesar a mão na comissão, a gente fecha parceria hoje mesmo.`;
   } else if (mode === 'transfer') {
     const clubName = targetClub?.name ?? 'Clube Interessado';
-    counterpartName = pick(DIRECTOR_NAMES);
-    counterpartRole = `Diretor de Futebol • ${clubName}`;
+    counterpartName = isTargetEurope ? 'Diretor Esportivo Europeu' : pick(DIRECTOR_NAMES);
+    counterpartRole = isTargetEurope
+      ? `Diretoria Internacional • ${clubName}`
+      : `Diretor de Futebol • ${clubName}`;
 
     const baseFee = offer?.transferFee ?? Math.round((player.marketValue * 1.05) / 50_000) * 50_000;
+    const targetDiv = targetClub && 'division' in targetClub ? targetClub.division : 1;
     const baseWage =
       offer?.monthlyWage ??
-      calculateMonthlyWage(player.ovr + 2, targetClub?.division ?? 1);
+      calculateMonthlyWage(player.ovr + 2, targetDiv);
     const maxFee = Math.round((baseFee * (1.18 + negSkill * 0.02)) / 50_000) * 50_000;
     const maxWage = Math.round((baseWage * (1.2 + negSkill * 0.015)) / 2_000) * 2_000;
     const maxBonus = Math.round((baseFee * 0.07) / 10_000) * 10_000;
@@ -179,7 +181,7 @@ export function startNegotiation(
       ? Math.round((askFee * (0.85 - negSkill * 0.015)) / 50_000) * 50_000
       : 0;
     const askWage = Math.round(
-      (calculateMonthlyWage(player.ovr, targetClub?.division ?? 2) * (isOwnClient ? 0.92 : 1.05)) /
+      (calculateMonthlyWage(player.ovr, targetClub && 'division' in targetClub ? targetClub.division : 2) * (isOwnClient ? 0.92 : 1.05)) /
         2_000
     ) * 2_000;
 
@@ -236,6 +238,7 @@ export function startNegotiation(
     offerId,
     playerId,
     clubId: targetClub?.id ?? clubId,
+    isEurope: isTargetEurope,
     counterpartName,
     counterpartRole,
     patience: clamp(startPatience, 60, 96),
@@ -572,12 +575,11 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
   const player = state.players.find((p) => p.id === neg.playerId);
   if (!player) return state;
 
-  const targetClub = neg.clubId
-    ? state.clubs.find((c) => c.id === neg.clubId) ?? null
-    : null;
-  const oldClub = player.clubId
-    ? state.clubs.find((c) => c.id === player.clubId) ?? null
-    : null;
+  const targetClub = findAnyClub(state, neg.clubId);
+  const isTargetEurope = Boolean(
+    targetClub && state.europeClubs.some((ec) => ec.id === targetClub.id)
+  );
+  const oldClub = findAnyClub(state, player.clubId);
 
   let cashDelta = 0;
   let repDelta = 2;
@@ -585,9 +587,11 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
   let resultSummary = '';
   let newsHeadline = '';
   let newsBody = '';
+  let newsCategory: 'mercado' | 'europa' = 'mercado';
   let financeLogs = [...state.financeLogs];
   let clubs = [...state.clubs];
   let players = [...state.players];
+  let loans = [...state.loans];
   let offers = neg.offerId
     ? state.offers.filter((o) => o.id !== neg.offerId)
     : [...state.offers];
@@ -630,30 +634,59 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
       terms.transferFee * (terms.commissionPct / 100) +
         terms.signOnBonus * 0.25
     );
-    cashDelta = commissionEarned;
+    let loanPaidOffNote = '';
+    let netCommission = commissionEarned;
+
+    // Auto-deduct bank loan if this player's pass was pledged as collateral!
+    const pledgedLoan = loans.find(
+      (l) => l.collateralPlayerId === player.id && l.autoDeductFromSale
+    );
+    if (pledgedLoan && netCommission > 0) {
+      const deducted = Math.min(netCommission, pledgedLoan.remainingBalance);
+      netCommission -= deducted;
+      const remaining = pledgedLoan.remainingBalance - deducted;
+      loans =
+        remaining <= 0
+          ? loans.filter((l) => l.id !== pledgedLoan.id)
+          : loans.map((l) =>
+              l.id === pledgedLoan.id ? { ...l, remainingBalance: remaining } : l
+            );
+      loanPaidOffNote =
+        remaining <= 0
+          ? ` (${formatMoney(deducted)} quitou seu empréstimo no ${pledgedLoan.bankName}!)`
+          : ` (${formatMoney(deducted)} abateu sua dívida no ${pledgedLoan.bankName}.)`;
+    }
+
+    cashDelta = netCommission;
     totalCommissions += commissionEarned;
-    repDelta = targetClub.division === 1 ? 5 : 3;
-    xpGain = 70;
+    repDelta = isTargetEurope
+      ? 9
+      : 'division' in targetClub && targetClub.division === 1
+        ? 5
+        : 3;
+    xpGain = isTargetEurope ? 120 : 70;
+    if (isTargetEurope) newsCategory = 'europa';
 
     players = players.map((p) =>
       p.id === player.id
         ? {
             ...p,
             clubId: targetClub.id,
+            isInEurope: isTargetEurope,
             monthlyWage: terms.monthlyWage,
             contractWeeksLeft: terms.contractSeasons * WEEKS_PER_SEASON,
             releaseClause: Math.max(terms.releaseClause, Math.round(terms.transferFee * 1.45)),
             commissionPct: terms.commissionPct,
-            morale: clamp(p.morale + 14, 0, 100),
-            loyalty: clamp(p.loyalty + 10, 0, 100),
+            morale: clamp(p.morale + (isTargetEurope ? 20 : 14), 0, 100),
+            loyalty: clamp(p.loyalty + (isTargetEurope ? 16 : 10), 0, 100),
             marketValue: Math.max(p.marketValue, Math.round(terms.transferFee * 0.95)),
           }
         : p
     );
 
-    // Update clubs cash
+    // Update domestic clubs cash
     clubs = clubs.map((c) => {
-      if (c.id === targetClub.id) {
+      if (!isTargetEurope && c.id === targetClub.id) {
         return { ...c, cash: Math.max(0, c.cash - terms.transferFee - terms.signOnBonus) };
       }
       if (oldClub && c.id === oldClub.id) {
@@ -665,8 +698,12 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
     // Clear other pending offers for this player
     offers = offers.filter((o) => o.playerId !== player.id);
 
-    resultSummary = `${player.name} transferido para o ${targetClub.name}! Você recebeu ${formatMoney(commissionEarned)} de comissão.`;
-    newsHeadline = `OFICIAL: ${player.name} é o novo reforço do ${targetClub.name}!`;
+    resultSummary = `${player.name} transferido para ${targetClub.name}${
+      isTargetEurope ? ' (EUROPA!)' : ''
+    }! Comissão líquida: ${formatMoney(netCommission)}.${loanPaidOffNote}`;
+    newsHeadline = isTargetEurope
+      ? `✈️ VENDA EUROPEIA! ${player.name} fecha com ${targetClub.name}!`
+      : `OFICIAL: ${player.name} é o novo reforço do ${targetClub.name}!`;
     newsBody = `Em negócio conduzido por ${state.agent.name}, o ${targetClub.name} investiu ${formatMoney(terms.transferFee)} e fechou vínculo de ${terms.contractSeasons} temporada(s) com salário de ${formatMoney(terms.monthlyWage)}/mês.`;
     financeLogs = [
       {
@@ -674,17 +711,19 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
         season: state.season,
         week: state.week,
         label: `Comissão transferência: ${player.name} → ${targetClub.shortName}`,
-        amount: commissionEarned,
-        scope: 'agency',
+        amount: netCommission,
+        scope: 'agency' as const,
       },
       ...financeLogs,
     ];
-    if (terms.transferFee >= 4_000_000) {
+    if (isTargetEurope || terms.transferFee >= 4_000_000) {
       milestones = [
         {
           season: state.season,
           week: state.week,
-          text: `Fechou transferência milionária de ${player.name} para ${targetClub.name} (${formatMoney(terms.transferFee)}).`,
+          text: isTargetEurope
+            ? `Vendeu ${player.name} para a Europa (${targetClub.name}) por ${formatMoney(terms.transferFee)}!`
+            : `Fechou transferência milionária de ${player.name} para ${targetClub.name} (${formatMoney(terms.transferFee)}).`,
         },
         ...milestones,
       ];
@@ -829,6 +868,7 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
     clubs,
     players,
     offers,
+    loans,
     financeLogs: financeLogs.slice(0, 60),
     news: newsHeadline
       ? [
@@ -836,13 +876,13 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
             id: uid('news'),
             season: state.season,
             week: state.week,
-            category: 'mercado' as const,
+            category: newsCategory,
             highlight: true,
             headline: newsHeadline,
             body: newsBody,
           },
           ...state.news,
-        ].slice(0, 40)
+        ].slice(0, 45)
       : state.news,
     activeNegotiation: {
       ...neg,

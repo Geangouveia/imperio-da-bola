@@ -31,6 +31,19 @@ import {
 } from './worldGen';
 import { maybeGenerateWeeklyEvent } from './events';
 import { addXp } from './negotiation';
+import {
+  createCopaDoBrasil,
+  maybeGenerateEuropeOffers,
+  simulateCopaRound,
+  simulateEuropeWeek,
+} from './competitions';
+import {
+  ASSET_CATALOG,
+  buildCheatDiscoveredEvent,
+  generateAgencySponsorOffers,
+  generateDatingPool,
+  generateHorseMarket,
+} from './lifestyle';
 
 function simulateMatch(
   home: Club,
@@ -339,6 +352,7 @@ export function computeSeasonSummary(state: GameState): SeasonAwardSummary {
     season: state.season,
     serieAChampionId,
     serieBChampionId,
+    copaChampionId: state.copaDoBrasil.championId,
     promotedIds,
     relegatedIds,
     topScorerA: {
@@ -501,7 +515,54 @@ export function advanceWeek(state: GameState): GameState {
   const officeCost = OFFICE_CONFIG[state.agent.officeLevel].weeklyCost;
   const mgmtDiscount = Math.min(0.35, state.agent.skills.management * 0.035);
   const finalOfficeCost = Math.round(officeCost * (1 - mgmtDiscount));
-  const netAgencyWeekly = salaryCommWeekly + sponsorCommWeekly + shareDividends - finalOfficeCost;
+
+  // V2: Lifestyle rents, upkeeps, haras upkeep, agency sponsors, and bank loan installments!
+  const assetRent = state.assets.reduce((s, a) => s + a.weeklyRent, 0);
+  const assetUpkeep = state.assets.reduce((s, a) => s + a.weeklyUpkeep, 0);
+  const harasUpkeep = state.haras.owned ? state.haras.weeklyUpkeep : 0;
+
+  let sponsorAgencyIncome = 0;
+  const nextAgencySponsors = state.agencySponsors
+    .map((sp) => {
+      sponsorAgencyIncome += sp.weeklyIncome;
+      return { ...sp, weeksRemaining: sp.weeksRemaining - 1 };
+    })
+    .filter((sp) => sp.weeksRemaining > 0);
+
+  let loanPaymentsTotal = 0;
+  let repLoanPenalty = 0;
+  const nextLoans = state.loans
+    .map((loan) => {
+      const weeklyInterest = Math.round(loan.remainingBalance * loan.weeklyInterestRate);
+      const scheduledPrincipal = Math.round(loan.principal / loan.totalWeeks);
+      const totalDue = Math.min(
+        loan.remainingBalance + weeklyInterest,
+        scheduledPrincipal + weeklyInterest
+      );
+      loanPaymentsTotal += totalDue;
+      const nextBal = Math.max(0, loan.remainingBalance + weeklyInterest - totalDue);
+      const nextWeeks = Math.max(0, loan.weeksRemaining - 1);
+      if (nextWeeks === 0 && nextBal > 0) {
+        repLoanPenalty += 2;
+      }
+      return {
+        ...loan,
+        remainingBalance: nextBal,
+        weeksRemaining: nextWeeks,
+      };
+    })
+    .filter((l) => l.remainingBalance > 0);
+
+  const netAgencyWeekly =
+    salaryCommWeekly +
+    sponsorCommWeekly +
+    sponsorAgencyIncome +
+    shareDividends +
+    assetRent -
+    finalOfficeCost -
+    assetUpkeep -
+    harasUpkeep -
+    loanPaymentsTotal;
 
   if (nextWeek % 4 === 0 || Math.abs(netAgencyWeekly) >= 15_000) {
     financeLogs = [
@@ -509,7 +570,7 @@ export function advanceWeek(state: GameState): GameState {
         id: uid('fin'),
         season: state.season,
         week: nextWeek,
-        label: `Balanço semanal (Comissões${shareDividends > 0 ? ' + Ações' : ''} - Escritório)`,
+        label: `Balanço semanal (Receitas${loanPaymentsTotal > 0 ? ' - Banco' : ''} - Custos)`,
         amount: netAgencyWeekly,
         scope: 'agency' as const,
       },
@@ -575,6 +636,15 @@ export function advanceWeek(state: GameState): GameState {
       }
     }
 
+    // Alcohol problem weekly drift
+    if (nextP.alcoholStatus === 'severe') {
+      nextP = {
+        ...nextP,
+        form: clamp(nextP.form - 4, 20, 100),
+        morale: clamp(nextP.morale - 3, 15, 100),
+      };
+    }
+
     // Client loyalty check
     if (nextP.isClient) {
       let loyaltyDelta = 0;
@@ -619,30 +689,82 @@ export function advanceWeek(state: GameState): GameState {
     ];
   }
 
+  // V2: Update Europe Leagues, Horses, and Partner weekly state!
+  const nextEuropeClubs =
+    phase.matchRound !== null ? simulateEuropeWeek(state.europeClubs) : state.europeClubs;
+
+  const nextHorses = state.horses.map((h) => ({
+    ...h,
+    trainedThisWeek: false,
+    racedThisWeek: false,
+    mood: clamp(h.mood + randInt(-3, 3), 50, 100),
+  }));
+
+  let nextPartner = state.partner
+    ? {
+        ...state.partner,
+        weeksTogether: state.partner.weeksTogether + 1,
+        datedThisWeek: false,
+        affection: clamp(
+          state.partner.affection + (state.partner.datedThisWeek ? 0 : -2),
+          10,
+          100
+        ),
+      }
+    : null;
+
   let nextState: GameState = {
     ...state,
     week: nextWeek,
     agent: {
       ...state.agent,
       cash: state.agent.cash + netAgencyWeekly,
+      reputation: clamp(state.agent.reputation - repLoanPenalty, 0, 100),
       totalCommissions: state.agent.totalCommissions + salaryCommWeekly + sponsorCommWeekly,
       clientsLost,
     },
     clubs,
+    europeClubs: nextEuropeClubs,
     players,
+    loans: nextLoans,
+    horses: nextHorses,
+    horseMarket: nextWeek % 5 === 1 ? generateHorseMarket(5) : state.horseMarket,
+    partner: nextPartner,
+    agencySponsors: nextAgencySponsors,
+    sponsorOffers:
+      nextWeek % 6 === 1 ? generateAgencySponsorOffers({ ...state, agencySponsors: nextAgencySponsors }) : state.sponsorOffers,
     recentMatches,
-    news: news.slice(0, 40),
+    news: news.slice(0, 45),
     financeLogs: financeLogs.slice(0, 60),
     scoutsRemaining: OFFICE_CONFIG[state.agent.officeLevel].scoutsPerWeek,
     scoutPoolIds: nextWeek % 4 === 1 ? buildScoutPool(players, 8) : state.scoutPoolIds,
     coachMarket: nextWeek % 8 === 1 ? createCoachMarket() : state.coachMarket,
   };
 
-  // Generate fresh transfer/renewal offers
+  // Simulate Copa do Brasil knockout round on scheduled weeks (7, 12, 21, 27)
+  nextState = simulateCopaRound(nextState, nextWeek);
+
+  // Generate fresh domestic + European transfer/renewal offers
+  const domesticOffers = generateClientOffers(nextState);
+  const europeOffers = maybeGenerateEuropeOffers({ ...nextState, offers: domesticOffers });
   nextState = {
     ...nextState,
-    offers: generateClientOffers(nextState),
+    offers: [...europeOffers, ...domesticOffers],
   };
+
+  // Check if Partner discovers an unexposed affair!
+  if (nextState.partner && nextState.partner.unexposedCheats > 0) {
+    const discoverChance =
+      (nextState.partner.jealousy / 100) * 0.14 +
+      (nextState.partner.suspicion / 100) * 0.22;
+    if (Math.random() < discoverChance) {
+      nextState = {
+        ...nextState,
+        activeEvent: buildCheatDiscoveredEvent(nextState, nextState.partner),
+      };
+      return nextState;
+    }
+  }
 
   // Trigger Narrative RPG Event
   const weeklyEvent = maybeGenerateWeeklyEvent(nextState);
@@ -801,6 +923,25 @@ export function startNextSeason(state: GameState): GameState {
   const serieAIds = clubs.filter((c) => c.division === 1).map((c) => c.id);
   const serieBIds = clubs.filter((c) => c.division === 2).map((c) => c.id);
 
+  // V2 annual updates: asset appreciation, horse aging, fresh Copa do Brasil & Europe tables!
+  const nextAssets = state.assets.map((a) => {
+    const tpl = ASSET_CATALOG.find((c) => c.id === a.catalogId);
+    const rate = tpl?.appreciationPerSeason ?? 0.05;
+    return {
+      ...a,
+      currentValue: Math.max(50_000, Math.round((a.currentValue * (1 + rate)) / 5_000) * 5_000),
+    };
+  });
+
+  const nextHorses = state.horses
+    .filter((h) => h.age < 12)
+    .map((h) => ({ ...h, age: h.age + 1, trainedThisWeek: false, racedThisWeek: false }));
+
+  const resetEuropeClubs = state.europeClubs.map((ec) => ({
+    ...ec,
+    table: { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, points: 0 },
+  }));
+
   return {
     ...state,
     season: nextSeason,
@@ -813,7 +954,14 @@ export function startNextSeason(state: GameState): GameState {
       milestones: milestones.slice(0, 25),
     },
     clubs,
+    europeClubs: resetEuropeClubs,
+    copaDoBrasil: createCopaDoBrasil(nextSeason, clubs),
     players,
+    assets: nextAssets,
+    horses: nextHorses,
+    horseMarket: generateHorseMarket(5),
+    datingPool: state.partner ? state.datingPool : generateDatingPool(),
+    sponsorOffers: generateAgencySponsorOffers(state),
     offers: [],
     recentMatches: [],
     seasonSummary: null,
@@ -829,11 +977,11 @@ export function startNextSeason(state: GameState): GameState {
         week: 1,
         category: 'premio' as const,
         highlight: true,
-        headline: `Começa a Temporada ${nextSeason}! Janela de Verão Aberta!`,
-        body: `Novas promessas de 17 anos subiram para o profissional e os clubes reajustaram seus orçamentos. Hora de negociar!`,
+        headline: `Começa a Temporada ${nextSeason}! Copa do Brasil e Ligas Europeias prontas!`,
+        body: `Novas promessas de 17 anos subiram para o profissional, seus imóveis valorizaram e o mercado está aberto!`,
       },
       ...state.news,
-    ].slice(0, 40),
+    ].slice(0, 45),
   };
 }
 

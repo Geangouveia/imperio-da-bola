@@ -51,7 +51,24 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const officeCfg = OFFICE_CONFIG[state.agent.officeLevel];
   const mgmtDiscount = Math.min(0.35, state.agent.skills.management * 0.035);
   const officeCost = Math.round(officeCfg.weeklyCost * (1 - mgmtDiscount));
-  const netWeekly = salaryComm + sponsorComm + shareDividends - officeCost;
+  const assetRent = state.assets.reduce((s, a) => s + a.weeklyRent, 0);
+  const assetUpkeep = state.assets.reduce((s, a) => s + a.weeklyUpkeep, 0);
+  const harasUpkeep = state.haras.owned ? state.haras.weeklyUpkeep : 0;
+  const sponsorAgency = state.agencySponsors.reduce((s, sp) => s + sp.weeklyIncome, 0);
+  const loanEst = state.loans.reduce(
+    (s, l) => s + Math.round(l.principal / l.totalWeeks + l.remainingBalance * l.weeklyInterestRate),
+    0
+  );
+  const netWeekly =
+    salaryComm +
+    sponsorComm +
+    sponsorAgency +
+    shareDividends +
+    assetRent -
+    officeCost -
+    assetUpkeep -
+    harasUpkeep -
+    loanEst;
 
   const clubMap = new Map(state.clubs.map((c) => [c.id, c]));
 
@@ -303,7 +320,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                         ? 'bg-purple-500/15 text-purple-300'
                         : item.category === 'premio'
                           ? 'bg-emerald-500/15 text-emerald-300'
-                          : 'bg-sky-500/15 text-sky-300'
+                          : item.category === 'copa'
+                            ? 'bg-sky-500/20 text-sky-300'
+                            : item.category === 'europa'
+                              ? 'bg-indigo-500/25 text-indigo-300'
+                              : item.category === 'vida'
+                                ? 'bg-rose-500/20 text-rose-300'
+                                : 'bg-sky-500/15 text-sky-300'
                   }`}
                 >
                   {item.category}

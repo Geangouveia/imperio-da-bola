@@ -11,6 +11,13 @@ import {
   WEEKS_PER_SEASON,
 } from './types';
 import { clamp, uid } from './format';
+import { createCopaDoBrasil, createEuropeClubs } from './competitions';
+import {
+  createInitialHaras,
+  generateAgencySponsorOffers,
+  generateDatingPool,
+  generateHorseMarket,
+} from './lifestyle';
 
 const FIRST_NAMES = [
   'Lucas', 'Gabriel', 'Matheus', 'Pedro', 'João', 'Rafael', 'Bruno', 'Felipe',
@@ -766,9 +773,11 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
   const serieAIds = clubs.filter((c) => c.division === 1).map((c) => c.id);
   const serieBIds = clubs.filter((c) => c.division === 2).map((c) => c.id);
   const scoutPoolIds = buildScoutPool(players, 8);
+  const europeClubs = createEuropeClubs();
+  const copaDoBrasil = createCopaDoBrasil(2026, clubs);
 
-  return {
-    version: 1,
+  const initialState: GameState = {
+    version: 2,
     started: true,
     season: 2026,
     week: 1,
@@ -791,6 +800,7 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
       dealsClosed: 0,
       clientsLost: 0,
       trophiesAsOwner: 0,
+      divorces: 0,
       milestones: [
         {
           season: 2026,
@@ -800,6 +810,8 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
       ],
     },
     clubs,
+    europeClubs,
+    copaDoBrasil,
     players,
     offers: [],
     activeEvent: null,
@@ -812,15 +824,15 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
         category: 'bastidores',
         highlight: true,
         headline: `${agencyName.trim() || 'Império Sports'} entra no mercado da bola!`,
-        body: `O jovem empresário ${agentName.trim() || 'Empresário'} abre as portas de sua agência já representando a promessa Cauã "Raio" Mendes e o meia Matheus Braga. Janela de Verão está aberta!`,
+        body: `O jovem empresário ${agentName.trim() || 'Empresário'} abre as portas de sua agência já representando a promessa Cauã "Raio" Mendes e o meia Matheus Braga. Janela de Verão e Copa do Brasil estão prontas!`,
       },
       {
         id: uid('news'),
         season: 2026,
         week: 1,
         category: 'mercado',
-        headline: 'Janela de Verão aquecida nas Séries A e B',
-        body: 'Clubes brasileiros buscam reforços antes do início do campeonato na Semana 5. Empresários preparam ofertas e renovações.',
+        headline: 'Janela de Verão aquecida no Brasil e na Europa',
+        body: 'Clubes das Séries A, B e da Europa buscam reforços. Fique atento às propostas e oportunidades de negócio.',
       },
     ],
     financeLogs: [
@@ -841,6 +853,18 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
     ownedClubId: null,
     seasonSummary: null,
     coachMarket: createCoachMarket(),
+    loans: [],
+    assets: [],
+    haras: createInitialHaras(),
+    horses: [],
+    horseMarket: generateHorseMarket(5),
+    partner: null,
+    datingPool: generateDatingPool(),
+    agencySponsors: [],
+    sponsorOffers: [],
   };
+
+  initialState.sponsorOffers = generateAgencySponsorOffers(initialState);
+  return initialState;
 }
 

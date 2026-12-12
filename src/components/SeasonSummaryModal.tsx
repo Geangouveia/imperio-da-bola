@@ -19,6 +19,7 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
   const clubMap = new Map(state.clubs.map((c) => [c.id, c]));
   const champA = clubMap.get(sum.serieAChampionId);
   const champB = clubMap.get(sum.serieBChampionId);
+  const champCopa = sum.copaChampionId ? clubMap.get(sum.copaChampionId) : null;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
@@ -62,6 +63,18 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
               </div>
             </div>
           </div>
+
+          {champCopa && (
+            <div className="bg-sky-500/10 border border-sky-500/35 rounded-2xl p-3 flex items-center justify-center gap-3">
+              <ClubBadge club={champCopa} size="sm" />
+              <div>
+                <div className="text-[10px] font-black uppercase text-sky-300">
+                  🏆 Campeão da Copa do Brasil
+                </div>
+                <div className="text-sm font-black text-white">{champCopa.name}</div>
+              </div>
+            </div>
+          )}
 
           {/* Owned Club Summary */}
           {sum.ownedClubSummary && (

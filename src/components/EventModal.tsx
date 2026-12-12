@@ -2,8 +2,10 @@ import React from 'react';
 import {
   Crown,
   Flame,
+  Heart,
   Megaphone,
   MessageSquare,
+  Plane,
   Sparkles,
   UserCheck,
 } from 'lucide-react';
@@ -57,6 +59,16 @@ export const EventModal: React.FC<EventModalProps> = ({
       label: 'Decisão de Presidente',
       color: 'bg-amber-500/20 text-amber-300 border-amber-400/45',
       icon: <Crown className="w-3.5 h-3.5" />,
+    },
+    vida: {
+      label: 'Vida Pessoal & Drama',
+      color: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+      icon: <Heart className="w-3.5 h-3.5" />,
+    },
+    europa: {
+      label: 'Mercado Europeu',
+      color: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/45',
+      icon: <Plane className="w-3.5 h-3.5" />,
     },
   };
 

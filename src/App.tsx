@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
   Briefcase,
-  Building2,
   Crown,
+  Gem,
   Home,
   Sparkles,
   Store,
@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { AgentSkills, GameState, NegotiationTerms, Offer } from './engine/types';
 import { createNewGame } from './engine/worldGen';
-import { clearSave, loadGame, saveGame } from './engine/storage';
+import { clearSave, importSaveJson, loadGame, saveGame } from './engine/storage';
 import { formatMoney } from './engine/format';
 import {
   advanceWeek,
@@ -38,13 +38,31 @@ import {
   submitNegotiationTerms,
 } from './engine/negotiation';
 import { dismissEvent, resolveEventChoice } from './engine/events';
+import {
+  breakupPartnerAction,
+  buyAssetAction,
+  buyHorseAction,
+  buyOrUpgradeHarasAction,
+  cheatOnPartnerAction,
+  datePartnerAction,
+  proposeMarriageAction,
+  raceHorseAction,
+  repayLoanWithCashAction,
+  sellAssetAction,
+  sellHorseAction,
+  settleLoanWithPlayerPassAction,
+  signAgencySponsorAction,
+  startDatingAction,
+  takeLoanAction,
+  trainHorseAction,
+} from './engine/lifestyle';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
 import { ClientsTab } from './components/ClientsTab';
 import { MarketTab } from './components/MarketTab';
 import { ClubTab } from './components/ClubTab';
-import { AgencyTab } from './components/AgencyTab';
+import { EmpireTab } from './components/EmpireTab';
 import { NegotiationModal } from './components/NegotiationModal';
 import { EventModal } from './components/EventModal';
 import { SeasonSummaryModal } from './components/SeasonSummaryModal';
@@ -55,7 +73,7 @@ export function App() {
   const [savedExists, setSavedExists] = useState<boolean>(() => Boolean(loadGame()));
   const [state, setState] = useState<GameState | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('home');
-  const [marketSubTabHint, setMarketSubTabHint] = useState<'offers' | 'scout' | 'tables'>('offers');
+  const [marketSubTabHint, setMarketSubTabHint] = useState<'offers' | 'scout' | 'brasil' | 'europa'>('offers');
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -64,7 +82,7 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3200);
+    const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -96,36 +114,41 @@ export function App() {
     setState(null);
   };
 
+  const handleImportSaveText = (jsonText: string) => {
+    const imported = importSaveJson(jsonText);
+    if (!imported) {
+      showToast('Código ou arquivo de save inválido! Verifique e tente novamente.');
+      return;
+    }
+    setState(imported);
+    setActiveTab('home');
+    showToast(`Save importado com sucesso! Bem-vindo de volta, ${imported.agent.name}!`);
+  };
+
   if (!state) {
     return (
       <StartScreen
         hasSavedGame={savedExists}
         onContinue={handleContinue}
         onStartNew={handleStartNew}
+        onImportSaveText={handleImportSaveText}
       />
     );
   }
 
+  const runFeedbackAction = (
+    fn: (prev: GameState) => { state: GameState; feedback: string }
+  ) => {
+    setState((prev) => {
+      if (!prev) return prev;
+      const res = fn(prev);
+      showToast(res.feedback);
+      return res.state;
+    });
+  };
+
   const handleAdvanceWeek = () => {
     setState((prev) => (prev ? advanceWeek(prev) : prev));
-  };
-
-  const handleTalk = (playerId: string, topic: 'praise' | 'motivate' | 'sponsor_hunt') => {
-    setState((prev) => {
-      if (!prev) return prev;
-      const res = talkToClientAction(prev, playerId, topic);
-      showToast(res.feedback);
-      return res.state;
-    });
-  };
-
-  const handleOfferToMarket = (playerId: string) => {
-    setState((prev) => {
-      if (!prev) return prev;
-      const res = offerClientToMarketAction(prev, playerId);
-      showToast(res.feedback);
-      return res.state;
-    });
   };
 
   const handleNegotiateOffer = (offer: Offer) => {
@@ -189,60 +212,6 @@ export function App() {
     setState((prev) => (prev ? upgradeAgentSkillAction(prev, skill) : prev));
   };
 
-  const handleBuyShares = (clubId: string, pct: number) => {
-    setState((prev) => {
-      if (!prev) return prev;
-      const res = buyClubSharesAction(prev, clubId, pct);
-      showToast(res.feedback);
-      return res.state;
-    });
-  };
-
-  const handleSellShares = (clubId: string, pct: number) => {
-    setState((prev) => {
-      if (!prev) return prev;
-      const res = sellClubSharesAction(prev, clubId, pct);
-      showToast(res.feedback);
-      return res.state;
-    });
-  };
-
-  const handleUpgradeFacility = (facility: 'stadium' | 'training' | 'youth') => {
-    setState((prev) => {
-      if (!prev) return prev;
-      const res = upgradeClubFacilityAction(prev, facility);
-      showToast(res.feedback);
-      return res.state;
-    });
-  };
-
-  const handleHireCoach = (coachId: string) => {
-    setState((prev) => {
-      if (!prev) return prev;
-      const res = hireClubCoachAction(prev, coachId);
-      showToast(res.feedback);
-      return res.state;
-    });
-  };
-
-  const handleTransferFunds = (amount: number, direction: 'inject' | 'withdraw') => {
-    setState((prev) => {
-      if (!prev) return prev;
-      const res = transferClubFundsAction(prev, amount, direction);
-      showToast(res.feedback);
-      return res.state;
-    });
-  };
-
-  const handlePromoteYouth = () => {
-    setState((prev) => {
-      if (!prev) return prev;
-      const res = promoteYouthTalentAction(prev);
-      showToast(res.feedback);
-      return res.state;
-    });
-  };
-
   const handleClubBuyPlayer = (playerId: string) => {
     setState((prev) =>
       prev && prev.ownedClubId
@@ -265,6 +234,9 @@ export function App() {
     setState((prev) => (prev ? applyNegotiationTactic(prev, tactic) : prev));
   };
 
+  const empireBadgeCount =
+    state.agent.skillPoints + (state.loans.length > 0 ? 1 : 0);
+
   const navItems: {
     id: TabId;
     label: string;
@@ -277,7 +249,10 @@ export function App() {
       id: 'clients',
       label: 'Atletas',
       icon: <Users className="w-5 h-5" />,
-      badge: state.players.filter((p) => p.isClient && p.loyalty < 40).length || undefined,
+      badge:
+        state.players.filter(
+          (p) => p.isClient && (p.loyalty < 40 || p.alcoholStatus === 'severe')
+        ).length || undefined,
     },
     {
       id: 'market',
@@ -293,9 +268,9 @@ export function App() {
     },
     {
       id: 'agency',
-      label: 'Agência',
-      icon: <Building2 className="w-5 h-5" />,
-      badge: state.agent.skillPoints || undefined,
+      label: 'Império',
+      icon: <Gem className="w-5 h-5" />,
+      badge: empireBadgeCount || undefined,
     },
   ];
 
@@ -320,6 +295,9 @@ export function App() {
                     {state.agent.reputation}
                   </span>
                   <span>• Nv.{state.agent.level}</span>
+                  {state.partner && (
+                    <span>• {state.partner.status === 'casada' ? '💍' : '❤️'}</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -327,7 +305,11 @@ export function App() {
             <div className="flex items-center gap-2 shrink-0">
               <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center gap-1.5">
                 <Wallet className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="text-xs font-black text-white tabular-nums">
+                <span
+                  className={`text-xs font-black tabular-nums ${
+                    state.agent.cash < 0 ? 'text-rose-400' : 'text-white'
+                  }`}
+                >
                   {formatMoney(state.agent.cash)}
                 </span>
               </div>
@@ -358,8 +340,8 @@ export function App() {
           {activeTab === 'clients' && (
             <ClientsTab
               state={state}
-              onTalk={handleTalk}
-              onOfferToMarket={handleOfferToMarket}
+              onTalk={(id, topic) => runFeedbackAction((p) => talkToClientAction(p, id, topic))}
+              onOfferToMarket={(id) => runFeedbackAction((p) => offerClientToMarketAction(p, id))}
               onStartRenewal={handleStartRenewal}
               onReleaseClient={handleReleaseClient}
               onGoToScout={() => {
@@ -385,12 +367,12 @@ export function App() {
           {activeTab === 'club' && (
             <ClubTab
               state={state}
-              onBuyShares={handleBuyShares}
-              onSellShares={handleSellShares}
-              onUpgradeFacility={handleUpgradeFacility}
-              onHireCoach={handleHireCoach}
-              onTransferFunds={handleTransferFunds}
-              onPromoteYouth={handlePromoteYouth}
+              onBuyShares={(id, pct) => runFeedbackAction((p) => buyClubSharesAction(p, id, pct))}
+              onSellShares={(id, pct) => runFeedbackAction((p) => sellClubSharesAction(p, id, pct))}
+              onUpgradeFacility={(f) => runFeedbackAction((p) => upgradeClubFacilityAction(p, f))}
+              onHireCoach={(cid) => runFeedbackAction((p) => hireClubCoachAction(p, cid))}
+              onTransferFunds={(amt, dir) => runFeedbackAction((p) => transferClubFundsAction(p, amt, dir))}
+              onPromoteYouth={() => runFeedbackAction((p) => promoteYouthTalentAction(p))}
               onClubBuyPlayer={handleClubBuyPlayer}
               onClubSellPlayer={handleClubSellPlayer}
               onSignOwnClubPlayerAsClient={handleSignProspect}
@@ -398,11 +380,29 @@ export function App() {
           )}
 
           {activeTab === 'agency' && (
-            <AgencyTab
+            <EmpireTab
               state={state}
               onUpgradeOffice={handleUpgradeOffice}
               onUpgradeSkill={handleUpgradeSkill}
               onResetGame={handleResetGame}
+              onTakeLoan={(oid, pid, auto) => runFeedbackAction((p) => takeLoanAction(p, oid, pid, auto))}
+              onRepayLoanCash={(lid, amt) => runFeedbackAction((p) => repayLoanWithCashAction(p, lid, amt))}
+              onSettleLoanWithPass={(lid, pid) => runFeedbackAction((p) => settleLoanWithPlayerPassAction(p, lid, pid))}
+              onSignAgencySponsor={(sid) => runFeedbackAction((p) => signAgencySponsorAction(p, sid))}
+              onBuyAsset={(cid) => runFeedbackAction((p) => buyAssetAction(p, cid))}
+              onSellAsset={(uid) => runFeedbackAction((p) => sellAssetAction(p, uid))}
+              onBuyOrUpgradeHaras={() => runFeedbackAction((p) => buyOrUpgradeHarasAction(p))}
+              onBuyHorse={(hid) => runFeedbackAction((p) => buyHorseAction(p, hid))}
+              onTrainHorse={(hid) => runFeedbackAction((p) => trainHorseAction(p, hid))}
+              onRaceHorse={(hid, tier) => runFeedbackAction((p) => raceHorseAction(p, hid, tier))}
+              onSellHorse={(hid) => runFeedbackAction((p) => sellHorseAction(p, hid))}
+              onStartDating={(cid) => runFeedbackAction((p) => startDatingAction(p, cid))}
+              onDatePartner={(kind) => runFeedbackAction((p) => datePartnerAction(p, kind))}
+              onProposeMarriage={() => runFeedbackAction((p) => proposeMarriageAction(p))}
+              onCheatPartner={() => runFeedbackAction((p) => cheatOnPartnerAction(p))}
+              onBreakupPartner={() => runFeedbackAction((p) => breakupPartnerAction(p))}
+              onImportSaveText={handleImportSaveText}
+              onToast={showToast}
             />
           )}
         </main>
@@ -473,7 +473,7 @@ export function App() {
             state={state}
             onStartNextSeason={() => {
               setState((prev) => (prev ? startNextSeason(prev) : prev));
-              showToast('Nova temporada iniciada! Janela de Verão aberta!');
+              showToast('Nova temporada iniciada! Copa do Brasil e Ligas prontas!');
             }}
           />
         )}
@@ -483,4 +483,3 @@ export function App() {
 }
 
 export default App;
-

@@ -1,4 +1,22 @@
-import { Club, Player, WEEKS_PER_SEASON } from './types';
+import { Club, EuropeClub, GameState, Player, WEEKS_PER_SEASON } from './types';
+
+export type AnyClub = Club | EuropeClub;
+
+export function findAnyClub(state: GameState, clubId: string | null | undefined): AnyClub | null {
+  if (!clubId) return null;
+  return (
+    state.clubs.find((c) => c.id === clubId) ??
+    state.europeClubs.find((c) => c.id === clubId) ??
+    null
+  );
+}
+
+export function getLifestylePrestige(state: GameState): number {
+  const assetsPts = state.assets.reduce((s, a) => s + a.prestigeBonus, 0);
+  const harasPts = state.haras.owned ? state.haras.level * 12 : 0;
+  const horsesPts = state.horses.reduce((s, h) => s + Math.floor(h.wins * 3), 0);
+  return assetsPts + harasPts + horsesPts;
+}
 
 export function formatMoney(value: number, compact = true): string {
   const neg = value < 0;
