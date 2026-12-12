@@ -1,0 +1,1480 @@
+import {
+  AgentSkills,
+  Club,
+  Division,
+  GameState,
+  MatchRecord,
+  OFFICE_CONFIG,
+  Offer,
+  Player,
+  SeasonAwardSummary,
+  WEEKS_PER_SEASON,
+} from './types';
+import {
+  clamp,
+  formatMoney,
+  getAvgRating,
+  getClubSquadOvr,
+  getSeasonPhase,
+  sortLeagueTable,
+  uid,
+} from './format';
+import {
+  buildScoutPool,
+  calculateMonthlyWage,
+  calculatePlayerValue,
+  createCoachMarket,
+  createYouthProspect,
+  generateRoundRobinSchedule,
+  pick,
+  randInt,
+} from './worldGen';
+import { maybeGenerateWeeklyEvent } from './events';
+import { addXp } from './negotiation';
+
+function simulateMatch(
+  home: Club,
+  away: Club,
+  players: Player[],
+  division: Division,
+  round: number
+): {
+  record: MatchRecord;
+  updatedHome: Club;
+  updatedAway: Club;
+  playerUpdates: Map<string, Partial<Player>>;
+} {
+  const homeSquad = players
+    .filter((p) => p.clubId === home.id && p.injuredWeeks === 0)
+    .sort((a, b) => b.ovr - a.ovr)
+    .slice(0, 11);
+  const awaySquad = players
+    .filter((p) => p.clubId === away.id && p.injuredWeeks === 0)
+    .sort((a, b) => b.ovr - a.ovr)
+    .slice(0, 11);
+
+  const homeAvg =
+    homeSquad.length > 0
+      ? homeSquad.reduce((s, p) => s + p.ovr, 0) / homeSquad.length
+      : 60;
+  const awayAvg =
+    awaySquad.length > 0
+      ? awaySquad.reduce((s, p) => s + p.ovr, 0) / awaySquad.length
+      : 60;
+
+  const homePower =
+    homeAvg +
+    home.coach.rating * 0.12 +
+    home.trainingLevel * 0.45 +
+    2.4 +
+    (Math.random() * 8 - 4);
+  const awayPower =
+    awayAvg +
+    away.coach.rating * 0.12 +
+    away.trainingLevel * 0.45 +
+    (Math.random() * 8 - 4);
+
+  const styleModHome =
+    home.coach.style === 'Ofensivo' ? 0.35 : home.coach.style === 'Retranca' ? -0.25 : 0;
+  const styleModAway =
+    away.coach.style === 'Ofensivo' ? 0.35 : away.coach.style === 'Retranca' ? -0.25 : 0;
+
+  const diff = homePower - awayPower;
+  const homeExpected = clamp(1.25 + diff * 0.085 + styleModHome, 0.25, 3.4);
+  const awayExpected = clamp(0.95 - diff * 0.085 + styleModAway, 0.2, 3.1);
+
+  const sampleGoals = (lambda: number): number => {
+    let g = 0;
+    for (let i = 0; i < 5; i++) {
+      if (Math.random() < lambda / 4.2) g += 1;
+    }
+    return g;
+  };
+
+  const homeGoals = sampleGoals(homeExpected);
+  const awayGoals = sampleGoals(awayExpected);
+
+  const homeRes: 'V' | 'E' | 'D' =
+    homeGoals > awayGoals ? 'V' : homeGoals === awayGoals ? 'E' : 'D';
+  const awayRes: 'V' | 'E' | 'D' =
+    awayGoals > homeGoals ? 'V' : awayGoals === homeGoals ? 'E' : 'D';
+
+  const applyTable = (c: Club, gf: number, ga: number, res: 'V' | 'E' | 'D'): Club => ({
+    ...c,
+    table: {
+      played: c.table.played + 1,
+      won: c.table.won + (res === 'V' ? 1 : 0),
+      drawn: c.table.drawn + (res === 'E' ? 1 : 0),
+      lost: c.table.lost + (res === 'D' ? 1 : 0),
+      gf: c.table.gf + gf,
+      ga: c.table.ga + ga,
+      points: c.table.points + (res === 'V' ? 3 : res === 'E' ? 1 : 0),
+    },
+    lastResults: [res, ...c.lastResults].slice(0, 5),
+    fanSatisfaction: clamp(
+      c.fanSatisfaction + (res === 'V' ? 2 : res === 'D' ? -2 : 0),
+      15,
+      100
+    ),
+  });
+
+  const playerUpdates = new Map<string, Partial<Player>>();
+
+  const assignSquadStats = (squad: Player[], goalsScored: number, res: 'V' | 'E' | 'D') => {
+    const goalCount = new Map<string, number>();
+    const assistCount = new Map<string, number>();
+
+    const attackers = squad.filter((p) => p.position === 'ATA' || p.position === 'MEI');
+    const scorersPool = attackers.length > 0 ? attackers : squad;
+
+    for (let g = 0; g < goalsScored; g++) {
+      if (scorersPool.length === 0) break;
+      const weighted = scorersPool.flatMap((p) =>
+        p.position === 'ATA' ? [p, p, p] : p.position === 'MEI' ? [p, p] : [p]
+      );
+      const scorer = pick(weighted);
+      goalCount.set(scorer.id, (goalCount.get(scorer.id) ?? 0) + 1);
+
+      const assisters = squad.filter((p) => p.id !== scorer.id && p.position !== 'GOL');
+      if (assisters.length > 0 && Math.random() < 0.72) {
+        const assister = pick(assisters);
+        assistCount.set(assister.id, (assistCount.get(assister.id) ?? 0) + 1);
+      }
+    }
+
+    for (const p of squad) {
+      const g = goalCount.get(p.id) ?? 0;
+      const a = assistCount.get(p.id) ?? 0;
+      const baseRating =
+        6.3 +
+        (res === 'V' ? 0.45 : res === 'D' ? -0.35 : 0.05) +
+        g * 0.9 +
+        a * 0.5 +
+        (Math.random() * 1.2 - 0.6);
+      const rating = clamp(Number(baseRating.toFixed(1)), 5.0, 9.8);
+      const injured = Math.random() < 0.012 ? randInt(2, 4) : 0;
+
+      playerUpdates.set(p.id, {
+        seasonStats: {
+          matches: p.seasonStats.matches + 1,
+          goals: p.seasonStats.goals + g,
+          assists: p.seasonStats.assists + a,
+          ratingSum: Number((p.seasonStats.ratingSum + rating).toFixed(1)),
+        },
+        careerMatches: p.careerMatches + 1,
+        careerGoals: p.careerGoals + g,
+        form: clamp(p.form + (rating >= 7.2 ? 4 : rating <= 5.9 ? -4 : 0), 30, 100),
+        morale: clamp(p.morale + (res === 'V' ? 2 : res === 'D' ? -2 : 0) + g * 2, 20, 100),
+        injuredWeeks: injured > 0 ? injured : p.injuredWeeks,
+      });
+    }
+  };
+
+  assignSquadStats(homeSquad, homeGoals, homeRes);
+  assignSquadStats(awaySquad, awayGoals, awayRes);
+
+  return {
+    record: { homeId: home.id, awayId: away.id, homeGoals, awayGoals, division, round },
+    updatedHome: applyTable(home, homeGoals, awayGoals, homeRes),
+    updatedAway: applyTable(away, awayGoals, homeGoals, awayRes),
+    playerUpdates,
+  };
+}
+
+function generateClientOffers(state: GameState): Offer[] {
+  const phase = getSeasonPhase(state.week);
+  const activeOffers = state.offers.filter((o) => o.expiresWeek >= state.week);
+  const newOffers: Offer[] = [...activeOffers];
+
+  const clients = state.players.filter((p) => p.isClient && p.injuredWeeks === 0);
+
+  for (const client of clients) {
+    const existingForClient = newOffers.filter((o) => o.playerId === client.id).length;
+    if (existingForClient >= 2) continue;
+
+    // Contract renewal if <= 14 weeks remaining
+    if (client.clubId && client.contractWeeksLeft <= 14 && Math.random() < 0.45) {
+      const club = state.clubs.find((c) => c.id === client.clubId);
+      if (club) {
+        newOffers.push({
+          id: uid('off'),
+          kind: 'renewal',
+          playerId: client.id,
+          fromClubId: club.id,
+          toClubId: club.id,
+          transferFee: 0,
+          monthlyWage: Math.round((client.monthlyWage * 1.18) / 2_000) * 2_000,
+          contractSeasons: 3,
+          signOnBonus: Math.max(20_000, Math.round((client.marketValue * 0.03) / 10_000) * 10_000),
+          commissionPct: client.commissionPct,
+          expiresWeek: state.week + 3,
+          createdWeek: state.week,
+        });
+        continue;
+      }
+    }
+
+    // Transfer or Free Agent offers
+    const offerChance = !client.clubId
+      ? 0.55
+      : phase.isWindowOpen
+        ? 0.34 + (client.form >= 76 ? 0.14 : 0)
+        : 0.07;
+
+    if (Math.random() < offerChance) {
+      const suitableClubs = state.clubs.filter((c) => {
+        if (c.id === client.clubId) return false;
+        if (c.id === state.ownedClubId) return false; // Player buys manually as president
+        const targetDiv: Division = client.ovr >= 71 ? 1 : 2;
+        if (client.ovr >= 74 && c.division !== 1) return false;
+        if (client.ovr <= 63 && c.division === 1 && client.pot < 84) return false;
+        if (client.clubId && c.cash < client.marketValue * 0.75) return false;
+        return c.division === targetDiv || Math.random() < 0.35;
+      });
+
+      if (suitableClubs.length > 0) {
+        const buyer = pick(suitableClubs);
+        const fee = client.clubId
+          ? Math.round((client.marketValue * (0.95 + Math.random() * 0.28)) / 50_000) * 50_000
+          : 0;
+        const wage = calculateMonthlyWage(Math.max(client.ovr + 1, 60), buyer.division);
+
+        newOffers.push({
+          id: uid('off'),
+          kind: client.clubId ? 'transfer' : 'free_agent',
+          playerId: client.id,
+          fromClubId: client.clubId,
+          toClubId: buyer.id,
+          transferFee: fee,
+          monthlyWage: wage,
+          contractSeasons: randInt(2, 4),
+          signOnBonus: Math.max(15_000, Math.round((Math.max(fee, client.marketValue) * 0.04) / 10_000) * 10_000),
+          commissionPct: client.commissionPct,
+          expiresWeek: state.week + 3,
+          createdWeek: state.week,
+        });
+      }
+    }
+  }
+
+  return newOffers;
+}
+
+export function computeSeasonSummary(state: GameState): SeasonAwardSummary {
+  const tableA = sortLeagueTable(state.clubs.filter((c) => c.division === 1));
+  const tableB = sortLeagueTable(state.clubs.filter((c) => c.division === 2));
+
+  const serieAChampionId = tableA[0].id;
+  const serieBChampionId = tableB[0].id;
+  const promotedIds = tableB.slice(0, 3).map((c) => c.id);
+  const relegatedIds = tableA.slice(-3).map((c) => c.id);
+
+  const clubMap = new Map(state.clubs.map((c) => [c.id, c]));
+
+  const divAPlayers = state.players.filter(
+    (p) => p.clubId && clubMap.get(p.clubId)?.division === 1
+  );
+  const divBPlayers = state.players.filter(
+    (p) => p.clubId && clubMap.get(p.clubId)?.division === 2
+  );
+
+  const topA = [...divAPlayers].sort((a, b) => b.seasonStats.goals - a.seasonStats.goals)[0];
+  const topB = [...divBPlayers].sort((a, b) => b.seasonStats.goals - a.seasonStats.goals)[0];
+  const mvpA = [...divAPlayers]
+    .filter((p) => p.seasonStats.matches >= 10)
+    .sort((a, b) => getAvgRating(b) - getAvgRating(a))[0] ?? topA;
+
+  const clients = state.players.filter((p) => p.isClient);
+  const clientHighlights = clients.map((c) => {
+    const estDelta =
+      c.age <= 23 && c.ovr < c.pot
+        ? randInt(1, Math.min(4, c.pot - c.ovr))
+        : c.age >= 31
+          ? -randInt(1, 2)
+          : 0;
+    return {
+      name: c.name,
+      ovrDelta: estDelta,
+      newOvr: clamp(c.ovr + estDelta, 50, 94),
+      goals: c.seasonStats.goals,
+      value: c.marketValue,
+    };
+  });
+
+  let ownedClubSummary: SeasonAwardSummary['ownedClubSummary'];
+  if (state.ownedClubId) {
+    const club = clubMap.get(state.ownedClubId);
+    if (club) {
+      const divTable = club.division === 1 ? tableA : tableB;
+      const pos = divTable.findIndex((c) => c.id === club.id) + 1;
+      let status = 'Temporada regular';
+      let dividend = 120_000;
+      if (club.division === 1 && pos === 1) {
+        status = 'CAMPEÃO BRASILEIRO!';
+        dividend = 1_500_000;
+      } else if (club.division === 1 && pos <= 4) {
+        status = 'Classificado no G4!';
+        dividend = 650_000;
+      } else if (club.division === 1 && pos >= 10) {
+        status = 'Rebaixado à Série B';
+        dividend = 0;
+      } else if (club.division === 2 && pos === 1) {
+        status = 'CAMPEÃO DA SÉRIE B + ACESSO!';
+        dividend = 750_000;
+      } else if (club.division === 2 && pos <= 3) {
+        status = 'ACESSO CONQUISTADO À SÉRIE A!';
+        dividend = 480_000;
+      }
+      ownedClubSummary = {
+        clubName: club.name,
+        division: club.division,
+        position: pos,
+        status,
+        dividend,
+      };
+    }
+  }
+
+  return {
+    season: state.season,
+    serieAChampionId,
+    serieBChampionId,
+    promotedIds,
+    relegatedIds,
+    topScorerA: {
+      playerId: topA?.id ?? '',
+      name: topA?.name ?? 'N/A',
+      clubName: topA?.clubId ? clubMap.get(topA.clubId)?.name ?? '' : '',
+      goals: topA?.seasonStats.goals ?? 0,
+    },
+    topScorerB: {
+      playerId: topB?.id ?? '',
+      name: topB?.name ?? 'N/A',
+      clubName: topB?.clubId ? clubMap.get(topB.clubId)?.name ?? '' : '',
+      goals: topB?.seasonStats.goals ?? 0,
+    },
+    mvpA: {
+      playerId: mvpA?.id ?? '',
+      name: mvpA?.name ?? 'N/A',
+      clubName: mvpA?.clubId ? clubMap.get(mvpA.clubId)?.name ?? '' : '',
+      avgRating: mvpA ? getAvgRating(mvpA) : 7.0,
+    },
+    clientHighlights,
+    ownedClubSummary,
+  };
+}
+
+export function advanceWeek(state: GameState): GameState {
+  if (state.activeEvent || state.activeNegotiation || state.seasonSummary) {
+    return state;
+  }
+
+  // End of season ceremony trigger
+  if (state.week >= WEEKS_PER_SEASON) {
+    const summary = computeSeasonSummary(state);
+    return {
+      ...state,
+      seasonSummary: summary,
+    };
+  }
+
+  const nextWeek = state.week + 1;
+  const phase = getSeasonPhase(nextWeek);
+
+  let clubs = [...state.clubs];
+  let players = state.players.map((p) => ({
+    ...p,
+    talkedThisWeek: false,
+    offeredThisWeek: false,
+    injuredWeeks: Math.max(0, p.injuredWeeks - 1),
+    contractWeeksLeft: p.clubId ? Math.max(0, p.contractWeeksLeft - 1) : 0,
+  }));
+
+  let recentMatches: MatchRecord[] = [];
+  let news = [...state.news];
+  let financeLogs = [...state.financeLogs];
+
+  // 1. Simulate league matches if match round!
+  if (phase.matchRound !== null) {
+    const roundIdx = phase.matchRound - 1;
+    const clubMap = new Map(clubs.map((c) => [c.id, c]));
+    const allPlayerUpdates = new Map<string, Partial<Player>>();
+
+    const runFixtures = (fixtures: [string, string][] | undefined, div: Division) => {
+      if (!fixtures) return;
+      for (const [homeId, awayId] of fixtures) {
+        const home = clubMap.get(homeId);
+        const away = clubMap.get(awayId);
+        if (!home || !away) continue;
+        const result = simulateMatch(home, away, players, div, phase.matchRound!);
+        clubMap.set(homeId, result.updatedHome);
+        clubMap.set(awayId, result.updatedAway);
+        recentMatches.push(result.record);
+        result.playerUpdates.forEach((upd, pid) => allPlayerUpdates.set(pid, upd));
+      }
+    };
+
+    runFixtures(state.scheduleA[roundIdx], 1);
+    runFixtures(state.scheduleB[roundIdx], 2);
+
+    clubs = Array.from(clubMap.values());
+    players = players.map((p) => {
+      const upd = allPlayerUpdates.get(p.id);
+      return upd ? { ...p, ...upd } : p;
+    });
+
+    // Publish round headline if owned club or big upset
+    if (state.ownedClubId) {
+      const myMatch = recentMatches.find(
+        (m) => m.homeId === state.ownedClubId || m.awayId === state.ownedClubId
+      );
+      if (myMatch) {
+        const h = clubMap.get(myMatch.homeId)!;
+        const a = clubMap.get(myMatch.awayId)!;
+        news = [
+          {
+            id: uid('news'),
+            season: state.season,
+            week: nextWeek,
+            category: 'clube' as const,
+            headline: `Rodada ${phase.matchRound}: ${h.shortName} ${myMatch.homeGoals} x ${myMatch.awayGoals} ${a.shortName}`,
+            body: `Pela Série ${myMatch.division === 1 ? 'A' : 'B'}, o seu clube entrou em campo sob os olhos da torcida.`,
+          },
+          ...news,
+        ];
+      }
+    } else if (phase.matchRound === 11 || phase.matchRound === 22) {
+      const leaderA = sortLeagueTable(clubs.filter((c) => c.division === 1))[0];
+      const leaderB = sortLeagueTable(clubs.filter((c) => c.division === 2))[0];
+      news = [
+        {
+          id: uid('news'),
+          season: state.season,
+          week: nextWeek,
+          category: 'rodada',
+          highlight: true,
+          headline:
+            phase.matchRound === 22
+              ? `FIM DE CAMPEONATO! ${leaderA.name} conquista a Série A!`
+              : `Fim do 1º Turno: ${leaderA.name} lidera a Série A`,
+          body:
+            phase.matchRound === 22
+              ? `${leaderA.name} levantou a taça da elite e o ${leaderB.name} foi campeão da Série B! Janela pós-temporada aberta.`
+              : `Na Série B, o ${leaderB.name} fecha o primeiro turno na liderança. Janela do meio do ano abre na próxima semana!`,
+        },
+        ...news,
+      ];
+    }
+  }
+
+  // 2. Expiring contracts turn into Free Agents
+  players = players.map((p) => {
+    if (p.clubId && p.contractWeeksLeft === 0) {
+      return { ...p, clubId: null };
+    }
+    return p;
+  });
+
+  // 3. Weekly Agency Finances (Commissions + Dividends - Office Cost)
+  const clients = players.filter((p) => p.isClient);
+  const salaryCommWeekly = Math.round(
+    clients.reduce(
+      (sum, c) => sum + (c.clubId ? (c.monthlyWage * (c.commissionPct / 100)) / 4 : 0),
+      0
+    )
+  );
+  const sponsorCommWeekly = Math.round(
+    clients.reduce((sum, c) => sum + (c.monthlySponsor * (c.commissionPct / 100)) / 4, 0)
+  );
+
+  // Minority share dividends
+  const shareDividends = Math.round(
+    clubs.reduce((sum, c) => {
+      if (c.sharesOwned > 0 && c.sharesOwned < 100) {
+        const weeklyClubProfit = c.division === 1 ? 45_000 + c.prestige * 550 : 18_000 + c.prestige * 250;
+        return sum + weeklyClubProfit * (c.sharesOwned / 100);
+      }
+      return sum;
+    }, 0)
+  );
+
+  const officeCost = OFFICE_CONFIG[state.agent.officeLevel].weeklyCost;
+  const mgmtDiscount = Math.min(0.35, state.agent.skills.management * 0.035);
+  const finalOfficeCost = Math.round(officeCost * (1 - mgmtDiscount));
+  const netAgencyWeekly = salaryCommWeekly + sponsorCommWeekly + shareDividends - finalOfficeCost;
+
+  if (nextWeek % 4 === 0 || Math.abs(netAgencyWeekly) >= 15_000) {
+    financeLogs = [
+      {
+        id: uid('fin'),
+        season: state.season,
+        week: nextWeek,
+        label: `Balanço semanal (Comissões${shareDividends > 0 ? ' + Ações' : ''} - Escritório)`,
+        amount: netAgencyWeekly,
+        scope: 'agency' as const,
+      },
+      ...financeLogs,
+    ];
+  }
+
+  // 4. Owned Club Weekly Finances
+  if (state.ownedClubId) {
+    clubs = clubs.map((c) => {
+      if (c.id !== state.ownedClubId) return c;
+      const squad = players.filter((p) => p.clubId === c.id);
+      const weeklyWages = Math.round(
+        squad.reduce((s, p) => s + p.monthlyWage / 4, 0) + c.coach.monthlyWage / 4
+      );
+      const playedHome = recentMatches.some((m) => m.homeId === c.id);
+      const matchdayRevenue = playedHome
+        ? Math.round(
+            (c.division === 1 ? 140_000 : 58_000) *
+              (0.65 + c.stadiumLevel * 0.35) *
+              (0.7 + (c.fanSatisfaction / 100) * 0.6)
+          )
+        : Math.round((c.division === 1 ? 28_000 : 14_000) * c.stadiumLevel);
+
+      const clubNet = matchdayRevenue + c.weeklySponsor - weeklyWages;
+      if (playedHome || nextWeek % 4 === 0) {
+        financeLogs = [
+          {
+            id: uid('fin'),
+            season: state.season,
+            week: nextWeek,
+            label: playedHome
+              ? `Bilheteria + Patrocínio - Folha (${c.shortName})`
+              : `Balanço semanal do clube (${c.shortName})`,
+            amount: clubNet,
+            scope: 'club' as const,
+          },
+          ...financeLogs,
+        ];
+      }
+      return {
+        ...c,
+        cash: c.cash + clubNet,
+      };
+    });
+  }
+
+  // 5. Mid-season OVR growth for hot young players & Loyalty check for clients
+  let clientsLost = state.agent.clientsLost;
+  players = players.map((p) => {
+    let nextP = p;
+    // Young players with good form can tick +1 OVR during the season
+    if (p.age <= 22 && p.ovr < p.pot && p.form >= 76 && Math.random() < 0.06) {
+      const club = clubs.find((c) => c.id === p.clubId);
+      const ctBonus = club ? club.trainingLevel * 0.015 : 0;
+      if (Math.random() < 0.45 + ctBonus) {
+        const newOvr = p.ovr + 1;
+        nextP = {
+          ...nextP,
+          ovr: newOvr,
+          marketValue: calculatePlayerValue(newOvr, p.pot, p.age),
+        };
+      }
+    }
+
+    // Client loyalty check
+    if (nextP.isClient) {
+      let loyaltyDelta = 0;
+      if (!nextP.clubId) loyaltyDelta -= 3; // Unemployed client gets impatient!
+      if (nextP.morale < 45) loyaltyDelta -= 2;
+      if (nextP.morale >= 80) loyaltyDelta += 1;
+      const newLoyalty = clamp(nextP.loyalty + loyaltyDelta, 0, 100);
+      if (newLoyalty <= 12 && Math.random() < 0.45) {
+        clientsLost += 1;
+        news = [
+          {
+            id: uid('news'),
+            season: state.season,
+            week: nextWeek,
+            category: 'bastidores',
+            highlight: true,
+            headline: `${nextP.name} rompe contrato com ${state.agent.agencyName}!`,
+            body: `Insatisfeito com os rumos da carreira, o atleta decidiu encerrar o vínculo com ${state.agent.name}.`,
+          },
+          ...news,
+        ];
+        return { ...nextP, isClient: false, loyalty: 50 };
+      }
+      return { ...nextP, loyalty: newLoyalty };
+    }
+    return nextP;
+  });
+
+  // 6. Refresh window announcements & scout pool every 4 weeks
+  if (nextWeek === 16) {
+    news = [
+      {
+        id: uid('news'),
+        season: state.season,
+        week: nextWeek,
+        category: 'mercado',
+        highlight: true,
+        headline: 'Janela do Meio de Temporada ABERTA!',
+        body: 'Clubes vão às compras nas próximas 3 semanas. Hora de lucrar com transferências!',
+      },
+      ...news,
+    ];
+  }
+
+  let nextState: GameState = {
+    ...state,
+    week: nextWeek,
+    agent: {
+      ...state.agent,
+      cash: state.agent.cash + netAgencyWeekly,
+      totalCommissions: state.agent.totalCommissions + salaryCommWeekly + sponsorCommWeekly,
+      clientsLost,
+    },
+    clubs,
+    players,
+    recentMatches,
+    news: news.slice(0, 40),
+    financeLogs: financeLogs.slice(0, 60),
+    scoutsRemaining: OFFICE_CONFIG[state.agent.officeLevel].scoutsPerWeek,
+    scoutPoolIds: nextWeek % 4 === 1 ? buildScoutPool(players, 8) : state.scoutPoolIds,
+    coachMarket: nextWeek % 8 === 1 ? createCoachMarket() : state.coachMarket,
+  };
+
+  // Generate fresh transfer/renewal offers
+  nextState = {
+    ...nextState,
+    offers: generateClientOffers(nextState),
+  };
+
+  // Trigger Narrative RPG Event
+  const weeklyEvent = maybeGenerateWeeklyEvent(nextState);
+  if (weeklyEvent) {
+    nextState = {
+      ...nextState,
+      activeEvent: weeklyEvent,
+    };
+  }
+
+  return nextState;
+}
+
+export function startNextSeason(state: GameState): GameState {
+  const summary = state.seasonSummary;
+  if (!summary) return state;
+
+  const promotedSet = new Set(summary.promotedIds);
+  const relegatedSet = new Set(summary.relegatedIds);
+
+  let agentCash = state.agent.cash;
+  let trophiesAsOwner = state.agent.trophiesAsOwner;
+  let milestones = [...state.agent.milestones];
+  let repDelta = 2;
+
+  // Apply promotions, relegations, club valuations, and reset tables
+  const clubs: Club[] = state.clubs.map((c) => {
+    let division = c.division;
+    let prestige = c.prestige;
+    let valuation = c.valuation;
+    let cash = c.cash;
+
+    if (promotedSet.has(c.id)) {
+      division = 1;
+      prestige = clamp(prestige + 5, 45, 95);
+      valuation = Math.round((valuation * 1.45) / 100_000) * 100_000;
+      cash += 1_800_000;
+    } else if (relegatedSet.has(c.id)) {
+      division = 2;
+      prestige = clamp(prestige - 5, 45, 95);
+      valuation = Math.round((valuation * 0.72) / 100_000) * 100_000;
+    }
+
+    if (c.id === summary.serieAChampionId) {
+      cash += 3_500_000;
+      prestige = clamp(prestige + 3, 45, 96);
+      if (c.id === state.ownedClubId) {
+        trophiesAsOwner += 1;
+        repDelta += 12;
+        milestones = [
+          {
+            season: state.season,
+            week: 32,
+            text: `CAMPEÃO DA SÉRIE A como Presidente do ${c.name}!`,
+          },
+          ...milestones,
+        ];
+      }
+    } else if (c.id === summary.serieBChampionId) {
+      cash += 1_200_000;
+      if (c.id === state.ownedClubId) {
+        trophiesAsOwner += 1;
+        repDelta += 7;
+        milestones = [
+          {
+            season: state.season,
+            week: 32,
+            text: `CAMPEÃO DA SÉRIE B e acesso como Presidente do ${c.name}!`,
+          },
+          ...milestones,
+        ];
+      }
+    }
+
+    const boardGoal: Club['boardGoal'] =
+      division === 1
+        ? prestige >= 84
+          ? 'Título'
+          : prestige >= 77
+            ? 'G4 / Acesso'
+            : 'Meio de Tabela'
+        : prestige >= 64
+          ? 'G4 / Acesso'
+          : prestige >= 55
+            ? 'Meio de Tabela'
+            : 'Permanência';
+
+    return {
+      ...c,
+      division,
+      prestige,
+      valuation,
+      cash,
+      boardGoal,
+      weeklySponsor:
+        Math.round((prestige * prestige * (division === 1 ? 60 : 25)) / 1_000) * 1_000,
+      table: { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, points: 0 },
+      lastResults: [],
+    };
+  });
+
+  if (summary.ownedClubSummary && summary.ownedClubSummary.dividend > 0) {
+    agentCash += summary.ownedClubSummary.dividend;
+  }
+
+  const clubMap = new Map(clubs.map((c) => [c.id, c]));
+
+  // Age players, grow young stars, decline veterans, retire 36+
+  let players: Player[] = state.players
+    .filter((p) => p.age < 36 || p.isClient)
+    .map((p) => {
+      const nextAge = p.age + 1;
+      const club = p.clubId ? clubMap.get(p.clubId) : undefined;
+      const ctBoost = club ? Math.floor(club.trainingLevel / 2) : 0;
+      let ovrDelta = 0;
+
+      if (nextAge <= 23 && p.ovr < p.pot) {
+        ovrDelta = randInt(1, Math.min(4 + ctBoost, p.pot - p.ovr));
+      } else if (nextAge <= 26 && p.ovr < p.pot) {
+        ovrDelta = randInt(0, Math.min(2, p.pot - p.ovr));
+      } else if (nextAge >= 31) {
+        ovrDelta = -randInt(1, nextAge >= 34 ? 3 : 2);
+      }
+
+      const nextOvr = clamp(p.ovr + ovrDelta, 50, 94);
+      const nextVal = calculatePlayerValue(nextOvr, p.pot, nextAge);
+
+      return {
+        ...p,
+        age: nextAge,
+        ovr: nextOvr,
+        marketValue: nextVal,
+        releaseClause: Math.round((nextVal * 1.45) / 100_000) * 100_000,
+        seasonStats: { matches: 0, goals: 0, assists: 0, ratingSum: 0 },
+        form: clamp(Math.round((p.form + 70) / 2), 55, 85),
+        talkedThisWeek: false,
+        offeredThisWeek: false,
+      };
+    });
+
+  // Inject new generation of 17-19yo prospects across clubs and free agency!
+  for (const club of clubs) {
+    const squadCount = players.filter((p) => p.clubId === club.id).length;
+    if (squadCount < 14) {
+      const needed = 14 - squadCount;
+      for (let i = 0; i < needed; i++) {
+        players.push(createYouthProspect(club.id, 55 + club.youthLevel, 64 + club.youthLevel * 2));
+      }
+    }
+  }
+  for (let i = 0; i < 10; i++) {
+    players.push(createYouthProspect(null, 56, 68));
+  }
+
+  const nextSeason = state.season + 1;
+  const serieAIds = clubs.filter((c) => c.division === 1).map((c) => c.id);
+  const serieBIds = clubs.filter((c) => c.division === 2).map((c) => c.id);
+
+  return {
+    ...state,
+    season: nextSeason,
+    week: 1,
+    agent: {
+      ...state.agent,
+      cash: agentCash,
+      reputation: clamp(state.agent.reputation + repDelta, 0, 100),
+      trophiesAsOwner,
+      milestones: milestones.slice(0, 25),
+    },
+    clubs,
+    players,
+    offers: [],
+    recentMatches: [],
+    seasonSummary: null,
+    scheduleA: generateRoundRobinSchedule(serieAIds),
+    scheduleB: generateRoundRobinSchedule(serieBIds),
+    scoutPoolIds: buildScoutPool(players, 8),
+    scoutsRemaining: OFFICE_CONFIG[state.agent.officeLevel].scoutsPerWeek,
+    coachMarket: createCoachMarket(),
+    news: [
+      {
+        id: uid('news'),
+        season: nextSeason,
+        week: 1,
+        category: 'premio' as const,
+        highlight: true,
+        headline: `Começa a Temporada ${nextSeason}! Janela de Verão Aberta!`,
+        body: `Novas promessas de 17 anos subiram para o profissional e os clubes reajustaram seus orçamentos. Hora de negociar!`,
+      },
+      ...state.news,
+    ].slice(0, 40),
+  };
+}
+
+// ===== INTERACTIVE AGENT & CLUB ACTIONS =====
+
+export function scoutPlayerAction(state: GameState, playerId: string): GameState {
+  if (state.scoutsRemaining <= 0) return state;
+  const target = state.players.find((p) => p.id === playerId);
+  if (!target || target.scoutLevel >= 2) return state;
+
+  const instantFull = state.agent.skills.scouting >= 5;
+  const nextLevel: 0 | 1 | 2 = instantFull ? 2 : target.scoutLevel === 0 ? 1 : 2;
+
+  const nextState: GameState = {
+    ...state,
+    scoutsRemaining: state.scoutsRemaining - 1,
+    players: state.players.map((p) =>
+      p.id === playerId ? { ...p, scoutLevel: nextLevel } : p
+    ),
+  };
+
+  return addXp(nextState, 15);
+}
+
+export function refreshScoutPoolAction(state: GameState): GameState {
+  const cost = 15_000;
+  if (state.agent.cash < cost) return state;
+  return {
+    ...state,
+    agent: {
+      ...state.agent,
+      cash: state.agent.cash - cost,
+    },
+    scoutPoolIds: buildScoutPool(state.players, 8),
+    financeLogs: [
+      {
+        id: uid('fin'),
+        season: state.season,
+        week: state.week,
+        label: 'Viagem de olheiros (novo relatório)',
+        amount: -cost,
+        scope: 'agency' as const,
+      },
+      ...state.financeLogs,
+    ].slice(0, 60),
+  };
+}
+
+export function talkToClientAction(
+  state: GameState,
+  playerId: string,
+  topic: 'praise' | 'motivate' | 'sponsor_hunt'
+): { state: GameState; feedback: string } {
+  const player = state.players.find((p) => p.id === playerId && p.isClient);
+  if (!player || player.talkedThisWeek) {
+    return { state, feedback: 'Você já conversou com este atleta nesta semana.' };
+  }
+
+  let feedback = '';
+  let players = [...state.players];
+  let cashDelta = 0;
+
+  if (topic === 'praise') {
+    players = players.map((p) =>
+      p.id === playerId
+        ? {
+            ...p,
+            loyalty: clamp(p.loyalty + 9, 0, 100),
+            morale: clamp(p.morale + 5, 0, 100),
+            talkedThisWeek: true,
+          }
+        : p
+    );
+    feedback = `${player.name} sorriu com o apoio: +9 Lealdade e +5 Moral!`;
+  } else if (topic === 'motivate') {
+    players = players.map((p) =>
+      p.id === playerId
+        ? {
+            ...p,
+            form: clamp(p.form + 7, 0, 100),
+            morale: clamp(p.morale + 7, 0, 100),
+            loyalty: clamp(p.loyalty + 3, 0, 100),
+            talkedThisWeek: true,
+          }
+        : p
+    );
+    feedback = `Conversa motivacional deu gás a ${player.name}: +7 Forma e +7 Moral!`;
+  } else {
+    // sponsor_hunt
+    const chance = 0.35 + state.agent.skills.influence * 0.06 + state.agent.reputation * 0.004;
+    if (Math.random() < chance) {
+      const monthlyDeal = Math.max(6_000, Math.round((player.ovr * 240) / 2_000) * 2_000);
+      const upfront = Math.round(monthlyDeal * 0.8);
+      cashDelta += upfront;
+      players = players.map((p) =>
+        p.id === playerId
+          ? {
+              ...p,
+              monthlySponsor: p.monthlySponsor + monthlyDeal,
+              loyalty: clamp(p.loyalty + 7, 0, 100),
+              talkedThisWeek: true,
+            }
+          : p
+      );
+      feedback = `Patrocínio fechado para ${player.name}! +${formatMoney(monthlyDeal)}/mês e ${formatMoney(upfront)} de bônus agora!`;
+    } else {
+      players = players.map((p) =>
+        p.id === playerId ? { ...p, talkedThisWeek: true } : p
+      );
+      feedback = `As marcas gostaram do perfil de ${player.name}, mas pediram mais destaque em campo antes de fechar.`;
+    }
+  }
+
+  let nextState: GameState = {
+    ...state,
+    agent: {
+      ...state.agent,
+      cash: state.agent.cash + cashDelta,
+    },
+    players,
+  };
+  nextState = addXp(nextState, 12);
+  return { state: nextState, feedback };
+}
+
+export function offerClientToMarketAction(
+  state: GameState,
+  playerId: string
+): { state: GameState; feedback: string } {
+  const player = state.players.find((p) => p.id === playerId && p.isClient);
+  if (!player || player.offeredThisWeek) {
+    return { state, feedback: 'Você já ofereceu este atleta ao mercado esta semana.' };
+  }
+
+  const phase = getSeasonPhase(state.week);
+  const candidates = state.clubs.filter((c) => {
+    if (c.id === player.clubId || c.id === state.ownedClubId) return false;
+    if (player.ovr >= 74 && c.division !== 1) return false;
+    if (player.ovr <= 63 && c.division === 1 && player.pot < 82) return false;
+    if (player.clubId && c.cash < player.marketValue * 0.7) return false;
+    return true;
+  });
+
+  const chance =
+    (phase.isWindowOpen ? 0.78 : 0.45) + state.agent.skills.influence * 0.04;
+
+  const updatedPlayers = state.players.map((p) =>
+    p.id === playerId ? { ...p, offeredThisWeek: true } : p
+  );
+
+  if (candidates.length === 0 || Math.random() > chance) {
+    return {
+      state: { ...state, players: updatedPlayers },
+      feedback: `Você ligou para vários diretores, mas nenhum clube apresentou proposta formal por ${player.name} agora.`,
+    };
+  }
+
+  const buyer = pick(candidates);
+  const fee = player.clubId
+    ? Math.round((player.marketValue * (0.95 + Math.random() * 0.22)) / 50_000) * 50_000
+    : 0;
+  const newOffer: Offer = {
+    id: uid('off'),
+    kind: player.clubId ? 'transfer' : 'free_agent',
+    playerId: player.id,
+    fromClubId: player.clubId,
+    toClubId: buyer.id,
+    transferFee: fee,
+    monthlyWage: calculateMonthlyWage(Math.max(player.ovr + 1, 60), buyer.division),
+    contractSeasons: randInt(2, 4),
+    signOnBonus: Math.max(
+      15_000,
+      Math.round((Math.max(fee, player.marketValue) * 0.04) / 10_000) * 10_000
+    ),
+    commissionPct: player.commissionPct,
+    expiresWeek: state.week + 3,
+    createdWeek: state.week,
+  };
+
+  return {
+    state: {
+      ...state,
+      players: updatedPlayers,
+      offers: [newOffer, ...state.offers],
+    },
+    feedback: `${buyer.name} mordeu a isca e enviou proposta oficial por ${player.name}! Veja na aba Mercado.`,
+  };
+}
+
+export function releaseClientAction(state: GameState, playerId: string): GameState {
+  return {
+    ...state,
+    players: state.players.map((p) =>
+      p.id === playerId ? { ...p, isClient: false } : p
+    ),
+    offers: state.offers.filter((o) => o.playerId !== playerId),
+  };
+}
+
+export function upgradeOfficeAction(state: GameState): GameState {
+  const current = OFFICE_CONFIG[state.agent.officeLevel];
+  if (!current || state.agent.officeLevel >= 5) return state;
+  if (state.agent.cash < current.upgradeCost) return state;
+
+  const nextLevel = state.agent.officeLevel + 1;
+  const nextCfg = OFFICE_CONFIG[nextLevel];
+
+  return addXp(
+    {
+      ...state,
+      agent: {
+        ...state.agent,
+        cash: state.agent.cash - current.upgradeCost,
+        officeLevel: nextLevel,
+        reputation: clamp(state.agent.reputation + 6, 0, 100),
+        milestones: [
+          {
+            season: state.season,
+            week: state.week,
+            text: `Expandiu a agência para "${nextCfg.name}" (até ${nextCfg.maxClients} atletas).`,
+          },
+          ...state.agent.milestones,
+        ].slice(0, 25),
+      },
+      scoutsRemaining: nextCfg.scoutsPerWeek,
+      financeLogs: [
+        {
+          id: uid('fin'),
+          season: state.season,
+          week: state.week,
+          label: `Upgrade escritório: ${nextCfg.name}`,
+          amount: -current.upgradeCost,
+          scope: 'agency' as const,
+        },
+        ...state.financeLogs,
+      ].slice(0, 60),
+    },
+    50
+  );
+}
+
+export function upgradeAgentSkillAction(
+  state: GameState,
+  skill: keyof AgentSkills
+): GameState {
+  if (state.agent.skillPoints <= 0) return state;
+  if (state.agent.skills[skill] >= 10) return state;
+
+  return {
+    ...state,
+    agent: {
+      ...state.agent,
+      skillPoints: state.agent.skillPoints - 1,
+      skills: {
+        ...state.agent.skills,
+        [skill]: state.agent.skills[skill] + 1,
+      },
+    },
+  };
+}
+
+// ===== CLUB OWNERSHIP & PRESIDENT ACTIONS =====
+
+export function buyClubSharesAction(
+  state: GameState,
+  clubId: string,
+  pctToBuy: number
+): { state: GameState; feedback: string } {
+  const club = state.clubs.find((c) => c.id === clubId);
+  if (!club) return { state, feedback: 'Clube não encontrado.' };
+
+  const actualPct = Math.min(pctToBuy, 100 - club.sharesOwned);
+  if (actualPct <= 0) return { state, feedback: 'Você já possui 100% deste clube.' };
+
+  const willBecomeOwner = club.sharesOwned + actualPct >= 100;
+  if (willBecomeOwner && state.ownedClubId && state.ownedClubId !== club.id) {
+    return {
+      state,
+      feedback:
+        'Você já preside outro clube! Venda parte das ações do clube atual antes de assumir 100% de um novo.',
+    };
+  }
+
+  const cost = Math.round((club.valuation * (actualPct / 100)) / 10_000) * 10_000;
+  if (state.agent.cash < cost) {
+    return {
+      state,
+      feedback: `Caixa insuficiente! Você precisa de ${formatMoney(cost)}.`,
+    };
+  }
+
+  const nextClubs = state.clubs.map((c) =>
+    c.id === clubId ? { ...c, sharesOwned: c.sharesOwned + actualPct } : c
+  );
+
+  const milestones = willBecomeOwner
+    ? [
+        {
+          season: state.season,
+          week: state.week,
+          text: `COMPROU 100% DO ${club.name} e assumiu como Presidente!`,
+        },
+        ...state.agent.milestones,
+      ]
+    : state.agent.milestones;
+
+  const news = willBecomeOwner
+    ? [
+        {
+          id: uid('news'),
+          season: state.season,
+          week: state.week,
+          category: 'clube' as const,
+          highlight: true,
+          headline: `HISTÓRICO! ${state.agent.name} compra o ${club.name}!`,
+          body: `O empresário adquiriu o controle total do ${club.name} e assume imediatamente a presidência do clube!`,
+        },
+        ...state.news,
+      ]
+    : state.news;
+
+  const nextState = addXp(
+    {
+      ...state,
+      agent: {
+        ...state.agent,
+        cash: state.agent.cash - cost,
+        reputation: clamp(state.agent.reputation + (willBecomeOwner ? 12 : 2), 0, 100),
+        milestones: milestones.slice(0, 25),
+      },
+      clubs: nextClubs,
+      ownedClubId: willBecomeOwner ? club.id : state.ownedClubId,
+      news: news.slice(0, 40),
+      financeLogs: [
+        {
+          id: uid('fin'),
+          season: state.season,
+          week: state.week,
+          label: willBecomeOwner
+            ? `Aquisição total do clube: ${club.name}`
+            : `Compra de ${actualPct}% ações: ${club.shortName}`,
+          amount: -cost,
+          scope: 'agency' as const,
+        },
+        ...state.financeLogs,
+      ].slice(0, 60),
+    },
+    willBecomeOwner ? 120 : 25
+  );
+
+  return {
+    state: nextState,
+    feedback: willBecomeOwner
+      ? `Parabéns, Presidente! Você agora é dono de 100% do ${club.name}!`
+      : `Você comprou ${actualPct}% do ${club.name} por ${formatMoney(cost)} e já recebe dividendos semanais!`,
+  };
+}
+
+export function sellClubSharesAction(
+  state: GameState,
+  clubId: string,
+  pctToSell: number
+): { state: GameState; feedback: string } {
+  const club = state.clubs.find((c) => c.id === clubId);
+  if (!club || club.sharesOwned <= 0) {
+    return { state, feedback: 'Sem ações para vender.' };
+  }
+
+  const actualPct = Math.min(pctToSell, club.sharesOwned);
+  // 5% transaction discount when liquidating shares
+  const proceeds = Math.round((club.valuation * (actualPct / 100) * 0.95) / 10_000) * 10_000;
+  const remaining = club.sharesOwned - actualPct;
+
+  const nextState: GameState = {
+    ...state,
+    agent: {
+      ...state.agent,
+      cash: state.agent.cash + proceeds,
+    },
+    clubs: state.clubs.map((c) =>
+      c.id === clubId ? { ...c, sharesOwned: remaining } : c
+    ),
+    ownedClubId: state.ownedClubId === clubId && remaining < 100 ? null : state.ownedClubId,
+    financeLogs: [
+      {
+        id: uid('fin'),
+        season: state.season,
+        week: state.week,
+        label: `Venda de ${actualPct}% ações: ${club.shortName}`,
+        amount: proceeds,
+        scope: 'agency' as const,
+      },
+      ...state.financeLogs,
+    ].slice(0, 60),
+  };
+
+  return {
+    state: nextState,
+    feedback: `Você vendeu ${actualPct}% do ${club.name} e recebeu ${formatMoney(proceeds)}!`,
+  };
+}
+
+export function getFacilityUpgradeCost(level: number): number {
+  const costs: Record<number, number> = {
+    1: 350_000,
+    2: 850_000,
+    3: 1_900_000,
+    4: 4_200_000,
+  };
+  return costs[level] ?? 0;
+}
+
+export function upgradeClubFacilityAction(
+  state: GameState,
+  facility: 'stadium' | 'training' | 'youth'
+): { state: GameState; feedback: string } {
+  if (!state.ownedClubId) return { state, feedback: 'Você não preside um clube.' };
+  const club = state.clubs.find((c) => c.id === state.ownedClubId);
+  if (!club) return { state, feedback: 'Clube não encontrado.' };
+
+  const currentLevel =
+    facility === 'stadium'
+      ? club.stadiumLevel
+      : facility === 'training'
+        ? club.trainingLevel
+        : club.youthLevel;
+
+  if (currentLevel >= 5) return { state, feedback: 'Infraestrutura já está no nível máximo!' };
+  const cost = getFacilityUpgradeCost(currentLevel);
+  if (club.cash < cost) {
+    return {
+      state,
+      feedback: `Caixa do clube insuficiente (${formatMoney(cost)} necessários). Faça um aporte pessoal se quiser!`,
+    };
+  }
+
+  const labels = { stadium: 'Estádio', training: 'Centro de Treinamento', youth: 'Categorias de Base' };
+  const nextClubs = state.clubs.map((c) => {
+    if (c.id !== club.id) return c;
+    return {
+      ...c,
+      cash: c.cash - cost,
+      valuation: c.valuation + Math.round(cost * 0.85),
+      fanSatisfaction: clamp(c.fanSatisfaction + 5, 0, 100),
+      stadiumLevel: facility === 'stadium' ? c.stadiumLevel + 1 : c.stadiumLevel,
+      trainingLevel: facility === 'training' ? c.trainingLevel + 1 : c.trainingLevel,
+      youthLevel: facility === 'youth' ? c.youthLevel + 1 : c.youthLevel,
+    };
+  });
+
+  return {
+    state: addXp(
+      {
+        ...state,
+        clubs: nextClubs,
+        financeLogs: [
+          {
+            id: uid('fin'),
+            season: state.season,
+            week: state.week,
+            label: `Obra no clube: ${labels[facility]} Nv.${currentLevel + 1}`,
+            amount: -cost,
+            scope: 'club' as const,
+          },
+          ...state.financeLogs,
+        ].slice(0, 60),
+      },
+      35
+    ),
+    feedback: `${labels[facility]} do ${club.name} evoluído para o Nível ${currentLevel + 1}!`,
+  };
+}
+
+export function hireClubCoachAction(
+  state: GameState,
+  coachId: string
+): { state: GameState; feedback: string } {
+  if (!state.ownedClubId) return { state, feedback: 'Você não preside um clube.' };
+  const club = state.clubs.find((c) => c.id === state.ownedClubId);
+  const coach = state.coachMarket.find((c) => c.id === coachId);
+  if (!club || !coach) return { state, feedback: 'Técnico indisponível.' };
+
+  const signingFee = coach.monthlyWage * 2;
+  if (club.cash < signingFee) {
+    return { state, feedback: `O clube precisa de ${formatMoney(signingFee)} para multa/luvas do técnico.` };
+  }
+
+  return {
+    state: {
+      ...state,
+      clubs: state.clubs.map((c) =>
+        c.id === club.id
+          ? {
+              ...c,
+              cash: c.cash - signingFee,
+              coach,
+              fanSatisfaction: clamp(c.fanSatisfaction + (coach.rating >= 76 ? 7 : 3), 0, 100),
+            }
+          : c
+      ),
+      coachMarket: state.coachMarket.filter((c) => c.id !== coachId),
+      financeLogs: [
+        {
+          id: uid('fin'),
+          season: state.season,
+          week: state.week,
+          label: `Contratação técnico: ${coach.name}`,
+          amount: -signingFee,
+          scope: 'club' as const,
+        },
+        ...state.financeLogs,
+      ].slice(0, 60),
+    },
+    feedback: `${coach.name} (${coach.rating} OVR • ${coach.style}) é o novo comandante do ${club.name}!`,
+  };
+}
+
+export function transferClubFundsAction(
+  state: GameState,
+  amount: number,
+  direction: 'inject' | 'withdraw'
+): { state: GameState; feedback: string } {
+  if (!state.ownedClubId) return { state, feedback: 'Você não preside um clube.' };
+  const club = state.clubs.find((c) => c.id === state.ownedClubId);
+  if (!club) return { state, feedback: 'Clube não encontrado.' };
+
+  if (direction === 'inject') {
+    if (state.agent.cash < amount) {
+      return { state, feedback: 'Caixa da agência insuficiente para este aporte.' };
+    }
+    return {
+      state: {
+        ...state,
+        agent: { ...state.agent, cash: state.agent.cash - amount },
+        clubs: state.clubs.map((c) =>
+          c.id === club.id ? { ...c, cash: c.cash + amount } : c
+        ),
+        financeLogs: [
+          {
+            id: uid('fin'),
+            season: state.season,
+            week: state.week,
+            label: `Aporte pessoal no ${club.shortName}`,
+            amount: -amount,
+            scope: 'agency' as const,
+          },
+          ...state.financeLogs,
+        ].slice(0, 60),
+      },
+      feedback: `Você injetou ${formatMoney(amount)} da sua agência no caixa do ${club.name}!`,
+    };
+  }
+
+  if (club.cash < amount) {
+    return { state, feedback: 'O caixa do clube não tem esse valor disponível.' };
+  }
+  return {
+    state: {
+      ...state,
+      agent: { ...state.agent, cash: state.agent.cash + amount },
+      clubs: state.clubs.map((c) =>
+        c.id === club.id
+          ? { ...c, cash: c.cash - amount, fanSatisfaction: clamp(c.fanSatisfaction - 4, 0, 100) }
+          : c
+      ),
+      financeLogs: [
+        {
+          id: uid('fin'),
+          season: state.season,
+          week: state.week,
+          label: `Retirada de dividendos do ${club.shortName}`,
+          amount,
+          scope: 'agency' as const,
+        },
+        ...state.financeLogs,
+      ].slice(0, 60),
+    },
+    feedback: `Você retirou ${formatMoney(amount)} de dividendos do ${club.name}.`,
+  };
+}
+
+export function promoteYouthTalentAction(state: GameState): { state: GameState; feedback: string } {
+  if (!state.ownedClubId) return { state, feedback: 'Você não preside um clube.' };
+  const club = state.clubs.find((c) => c.id === state.ownedClubId);
+  if (!club) return { state, feedback: 'Clube não encontrado.' };
+
+  const cost = 90_000;
+  if (club.cash < cost) {
+    return { state, feedback: `Peneira da base custa ${formatMoney(cost)} do caixa do clube.` };
+  }
+
+  const minOvr = 56 + club.youthLevel * 2;
+  const maxOvr = 62 + club.youthLevel * 3;
+  const kid = createYouthProspect(club.id, minOvr, maxOvr);
+  kid.age = 17;
+  kid.pot = clamp(kid.ovr + randInt(12, 18 + club.youthLevel * 2), kid.ovr + 8, 94);
+  kid.scoutLevel = 2;
+  kid.marketValue = calculatePlayerValue(kid.ovr, kid.pot, kid.age);
+
+  return {
+    state: {
+      ...state,
+      clubs: state.clubs.map((c) =>
+        c.id === club.id ? { ...c, cash: c.cash - cost } : c
+      ),
+      players: [kid, ...state.players],
+      news: [
+        {
+          id: uid('news'),
+          season: state.season,
+          week: state.week,
+          category: 'clube' as const,
+          highlight: true,
+          headline: `Base do ${club.name} revela ${kid.name} (17 anos)!`,
+          body: `O jovem ${kid.position} (${kid.ovr} OVR / ${kid.pot} POT) subiu ao profissional e já pode ser agenciado por você!`,
+        },
+        ...state.news,
+      ].slice(0, 40),
+    },
+    feedback: `Joia revelada! ${kid.name} (${kid.position}, ${kid.ovr} OVR / ${kid.pot} POT) subiu para o elenco do ${club.name}!`,
+  };
+}
+
+export function getClubWeeklyNetEstimate(club: Club, players: Player[]): {
+  income: number;
+  expenses: number;
+  net: number;
+  squadOvr: number;
+} {
+  const squad = players.filter((p) => p.clubId === club.id);
+  const wages = Math.round(
+    squad.reduce((s, p) => s + p.monthlyWage / 4, 0) + club.coach.monthlyWage / 4
+  );
+  const avgMatchday = Math.round(
+    (club.division === 1 ? 85_000 : 36_000) * (0.65 + club.stadiumLevel * 0.35)
+  );
+  const income = club.weeklySponsor + avgMatchday;
+  return {
+    income,
+    expenses: wages,
+    net: income - wages,
+    squadOvr: getClubSquadOvr(club.id, players),
+  };
+}

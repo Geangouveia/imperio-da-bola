@@ -1,0 +1,334 @@
+export type Position = 'GOL' | 'ZAG' | 'LAT' | 'MEI' | 'ATA';
+
+export type Personality =
+  | 'Ambicioso'
+  | 'Leal'
+  | 'Polêmico'
+  | 'Profissional'
+  | 'Estrela';
+
+export type Division = 1 | 2;
+
+export type CoachStyle = 'Ofensivo' | 'Equilibrado' | 'Retranca' | 'Formador';
+
+export interface Coach {
+  id: string;
+  name: string;
+  rating: number; // 55..90
+  style: CoachStyle;
+  monthlyWage: number;
+  morale: number;
+}
+
+export interface LeagueTableRow {
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  gf: number;
+  ga: number;
+  points: number;
+}
+
+export interface Club {
+  id: string;
+  name: string;
+  shortName: string;
+  city: string;
+  division: Division;
+  primaryColor: string;
+  secondaryColor: string;
+  prestige: number; // 1..100
+  cash: number;
+  valuation: number;
+  sharesOwned: number; // 0..100 (100 = Presidente/Dono)
+  stadiumLevel: number; // 1..5
+  trainingLevel: number; // 1..5
+  youthLevel: number; // 1..5
+  coach: Coach;
+  fanSatisfaction: number; // 0..100
+  boardGoal: 'Título' | 'G4 / Acesso' | 'Meio de Tabela' | 'Permanência';
+  weeklySponsor: number;
+  table: LeagueTableRow;
+  lastResults: ('V' | 'E' | 'D')[];
+}
+
+export interface SeasonStats {
+  matches: number;
+  goals: number;
+  assists: number;
+  ratingSum: number;
+}
+
+export interface Player {
+  id: string;
+  name: string;
+  age: number;
+  position: Position;
+  ovr: number;
+  pot: number;
+  clubId: string | null;
+  monthlyWage: number;
+  marketValue: number;
+  contractWeeksLeft: number; // 32 weeks = 1 season
+  releaseClause: number;
+  isClient: boolean;
+  commissionPct: number; // 5..20
+  loyalty: number; // 0..100
+  morale: number; // 0..100
+  form: number; // 0..100
+  personality: Personality;
+  injuredWeeks: number;
+  monthlySponsor: number;
+  scoutLevel: 0 | 1 | 2;
+  seasonStats: SeasonStats;
+  careerGoals: number;
+  careerMatches: number;
+  talkedThisWeek: boolean;
+  offeredThisWeek: boolean;
+}
+
+export type OfferKind = 'transfer' | 'renewal' | 'free_agent';
+
+export interface Offer {
+  id: string;
+  kind: OfferKind;
+  playerId: string;
+  fromClubId: string | null;
+  toClubId: string;
+  transferFee: number;
+  monthlyWage: number;
+  contractSeasons: number;
+  signOnBonus: number;
+  commissionPct: number;
+  expiresWeek: number;
+  createdWeek: number;
+}
+
+export type NegotiationMode =
+  | 'sign_client'
+  | 'transfer'
+  | 'renewal'
+  | 'club_buy_player'
+  | 'club_sell_player';
+
+export interface NegotiationTerms {
+  transferFee: number;
+  monthlyWage: number;
+  contractSeasons: number;
+  commissionPct: number;
+  signOnBonus: number;
+  releaseClause: number;
+}
+
+export interface NegotiationMessage {
+  sender: 'counterpart' | 'agent' | 'system';
+  text: string;
+}
+
+export interface NegotiationSession {
+  id: string;
+  mode: NegotiationMode;
+  offerId?: string;
+  playerId: string;
+  clubId: string | null;
+  counterpartName: string;
+  counterpartRole: string;
+  patience: number; // 0..100
+  round: number;
+  tacticUsed: boolean;
+  terms: NegotiationTerms;
+  aiTarget: {
+    transferFee: number;
+    monthlyWage: number;
+    contractSeasons: number;
+    commissionPct: number;
+    signOnBonus: number;
+  };
+  messages: NegotiationMessage[];
+  status: 'active' | 'accepted' | 'rejected';
+  resultSummary?: string;
+}
+
+export type EventCategory =
+  | 'imprensa'
+  | 'atleta'
+  | 'clube'
+  | 'patrocinio'
+  | 'agencia'
+  | 'presidente';
+
+export interface EventChoice {
+  id: string;
+  label: string;
+  hint: string;
+  cost?: number;
+  tone: 'safe' | 'bold' | 'aggressive' | 'money';
+}
+
+export interface EventResolution {
+  choiceLabel: string;
+  outcomeTitle: string;
+  outcomeText: string;
+  tags: { label: string; positive: boolean }[];
+}
+
+export interface ActiveEvent {
+  id: string;
+  templateId: string;
+  category: EventCategory;
+  title: string;
+  speaker: string;
+  speakerRole: string;
+  description: string;
+  playerId?: string;
+  clubId?: string;
+  amount?: number;
+  extraName?: string;
+  choices: EventChoice[];
+  resolved?: EventResolution;
+}
+
+export interface NewsItem {
+  id: string;
+  season: number;
+  week: number;
+  category: 'mercado' | 'rodada' | 'bastidores' | 'clube' | 'premio';
+  headline: string;
+  body: string;
+  highlight?: boolean;
+}
+
+export interface FinanceLog {
+  id: string;
+  season: number;
+  week: number;
+  label: string;
+  amount: number;
+  scope: 'agency' | 'club';
+}
+
+export interface MatchRecord {
+  homeId: string;
+  awayId: string;
+  homeGoals: number;
+  awayGoals: number;
+  division: Division;
+  round: number;
+}
+
+export interface SeasonAwardSummary {
+  season: number;
+  serieAChampionId: string;
+  serieBChampionId: string;
+  promotedIds: string[];
+  relegatedIds: string[];
+  topScorerA: { playerId: string; name: string; clubName: string; goals: number };
+  topScorerB: { playerId: string; name: string; clubName: string; goals: number };
+  mvpA: { playerId: string; name: string; clubName: string; avgRating: number };
+  clientHighlights: {
+    name: string;
+    ovrDelta: number;
+    newOvr: number;
+    goals: number;
+    value: number;
+  }[];
+  ownedClubSummary?: {
+    clubName: string;
+    division: Division;
+    position: number;
+    status: string;
+    dividend: number;
+  };
+}
+
+export interface AgentSkills {
+  negotiation: number; // 1..10
+  scouting: number; // 1..10
+  influence: number; // 1..10
+  management: number; // 1..10
+}
+
+export interface AgentProfile {
+  name: string;
+  agencyName: string;
+  cash: number;
+  reputation: number; // 0..100
+  officeLevel: number; // 1..5
+  skills: AgentSkills;
+  xp: number;
+  level: number;
+  skillPoints: number;
+  totalCommissions: number;
+  dealsClosed: number;
+  clientsLost: number;
+  trophiesAsOwner: number;
+  milestones: { season: number; week: number; text: string }[];
+}
+
+export interface GameState {
+  version: number;
+  started: boolean;
+  season: number;
+  week: number; // 1..32
+  agent: AgentProfile;
+  clubs: Club[];
+  players: Player[];
+  offers: Offer[];
+  activeEvent: ActiveEvent | null;
+  activeNegotiation: NegotiationSession | null;
+  news: NewsItem[];
+  financeLogs: FinanceLog[];
+  recentMatches: MatchRecord[];
+  scheduleA: [string, string][][];
+  scheduleB: [string, string][][];
+  scoutPoolIds: string[];
+  scoutsRemaining: number;
+  ownedClubId: string | null;
+  seasonSummary: SeasonAwardSummary | null;
+  coachMarket: Coach[];
+}
+
+export const WEEKS_PER_SEASON = 32;
+
+export const OFFICE_CONFIG: Record<
+  number,
+  { name: string; maxClients: number; weeklyCost: number; upgradeCost: number; scoutsPerWeek: number }
+> = {
+  1: {
+    name: 'Home Office & Celular',
+    maxClients: 4,
+    weeklyCost: 2500,
+    upgradeCost: 180000,
+    scoutsPerWeek: 2,
+  },
+  2: {
+    name: 'Sala Comercial na Paulista',
+    maxClients: 7,
+    weeklyCost: 7500,
+    upgradeCost: 550000,
+    scoutsPerWeek: 3,
+  },
+  3: {
+    name: 'Agência Boutique FIFA',
+    maxClients: 11,
+    weeklyCost: 18000,
+    upgradeCost: 1400000,
+    scoutsPerWeek: 4,
+  },
+  4: {
+    name: 'Sede Executiva & Depto. Jurídico',
+    maxClients: 16,
+    weeklyCost: 38000,
+    upgradeCost: 3500000,
+    scoutsPerWeek: 5,
+  },
+  5: {
+    name: 'Império Global de Gestão',
+    maxClients: 24,
+    weeklyCost: 75000,
+    upgradeCost: 0,
+    scoutsPerWeek: 7,
+  },
+};
+

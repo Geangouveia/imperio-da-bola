@@ -1,0 +1,864 @@
+import {
+  GameState,
+  NegotiationMode,
+  NegotiationSession,
+  NegotiationTerms,
+  OFFICE_CONFIG,
+  WEEKS_PER_SEASON,
+} from './types';
+import { clamp, formatMoney, uid } from './format';
+import { calculateMonthlyWage, pick } from './worldGen';
+
+const DIRECTOR_NAMES = [
+  'Marcos Brazão',
+  'Alexandre Mattosinho',
+  'Rodrigo Caetano Jr.',
+  'Paulo Bracks',
+  'Rui Costa Filho',
+  'André Mazzuco',
+  'Pedro Martins',
+  'Bruno Spindel',
+  'Edu Gasparini',
+  'Marcelo Paz',
+];
+
+export function addXp(state: GameState, amount: number): GameState {
+  let xp = state.agent.xp + amount;
+  let level = state.agent.level;
+  let skillPoints = state.agent.skillPoints;
+  let threshold = level * 120;
+
+  while (xp >= threshold) {
+    xp -= threshold;
+    level += 1;
+    skillPoints += 1;
+    threshold = level * 120;
+  }
+
+  return {
+    ...state,
+    agent: {
+      ...state.agent,
+      xp,
+      level,
+      skillPoints,
+    },
+  };
+}
+
+export function startNegotiation(
+  state: GameState,
+  mode: NegotiationMode,
+  playerId: string,
+  clubId: string | null = null,
+  offerId?: string
+): GameState {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player) return state;
+
+  const targetClub = clubId
+    ? state.clubs.find((c) => c.id === clubId) ?? null
+    : player.clubId
+      ? state.clubs.find((c) => c.id === player.clubId) ?? null
+      : null;
+  const offer = offerId ? state.offers.find((o) => o.id === offerId) : undefined;
+
+  const negSkill = state.agent.skills.negotiation;
+  const repBonus = state.agent.reputation / 100;
+
+  let counterpartName = player.name;
+  let counterpartRole = `${player.position} • ${player.age} anos`;
+  let openingMsg = '';
+  let terms: NegotiationTerms;
+  let aiTarget: NegotiationSession['aiTarget'];
+  let startPatience = 76 + negSkill * 2;
+
+  if (mode === 'sign_client') {
+    const isYoung = player.age <= 19;
+    counterpartName = isYoung ? `Família de ${player.name}` : player.name;
+    counterpartRole = isYoung ? 'Pai e Representante Legal' : `Atleta (${player.personality})`;
+
+    const expectedBonus = Math.max(
+      15_000,
+      Math.round((player.marketValue * 0.045 * (1.15 - repBonus * 0.35)) / 5_000) * 5_000
+    );
+    const maxComm = clamp(
+      Math.round(10 + negSkill * 0.6 + repBonus * 4 - (player.personality === 'Estrela' ? 3 : 0)),
+      8,
+      18
+    );
+
+    terms = {
+      transferFee: 0,
+      monthlyWage: player.monthlyWage,
+      contractSeasons: 2,
+      commissionPct: Math.min(maxComm, 12),
+      signOnBonus: Math.round((expectedBonus * 0.85) / 5_000) * 5_000,
+      releaseClause: player.releaseClause,
+    };
+    aiTarget = {
+      transferFee: 0,
+      monthlyWage: player.monthlyWage,
+      contractSeasons: 2,
+      commissionPct: maxComm,
+      signOnBonus: expectedBonus,
+    };
+    openingMsg = isYoung
+      ? `Prazer, ${state.agent.name}. O ${player.name} tem muito futuro e já recebemos sondagens. Queremos luvas de assinatura justas e uma comissão honesta para entregar a carreira dele à ${state.agent.agencyName}.`
+      : `Fala, ${state.agent.name}! Ouvi falar do seu trabalho. Se você me apresentar um projeto sério e não pesar a mão na comissão, a gente fecha parceria hoje mesmo.`;
+  } else if (mode === 'transfer') {
+    const clubName = targetClub?.name ?? 'Clube Interessado';
+    counterpartName = pick(DIRECTOR_NAMES);
+    counterpartRole = `Diretor de Futebol • ${clubName}`;
+
+    const baseFee = offer?.transferFee ?? Math.round((player.marketValue * 1.05) / 50_000) * 50_000;
+    const baseWage =
+      offer?.monthlyWage ??
+      calculateMonthlyWage(player.ovr + 2, targetClub?.division ?? 1);
+    const maxFee = Math.round((baseFee * (1.18 + negSkill * 0.02)) / 50_000) * 50_000;
+    const maxWage = Math.round((baseWage * (1.2 + negSkill * 0.015)) / 2_000) * 2_000;
+    const maxBonus = Math.round((baseFee * 0.07) / 10_000) * 10_000;
+    const maxComm = clamp(Math.round(player.commissionPct + 2 + negSkill * 0.4), 10, 20);
+
+    terms = {
+      transferFee: baseFee,
+      monthlyWage: baseWage,
+      contractSeasons: offer?.contractSeasons ?? 3,
+      commissionPct: offer?.commissionPct ?? player.commissionPct,
+      signOnBonus: offer?.signOnBonus ?? Math.round((baseFee * 0.04) / 10_000) * 10_000,
+      releaseClause: Math.round((baseFee * 1.6) / 100_000) * 100_000,
+    };
+    aiTarget = {
+      transferFee: maxFee,
+      monthlyWage: maxWage,
+      contractSeasons: 3,
+      commissionPct: maxComm,
+      signOnBonus: Math.max(20_000, maxBonus),
+    };
+    openingMsg = `Bem-vindo, ${state.agent.name}. O ${clubName} quer muito contar com o ${player.name}. Colocamos nossa proposta inicial na mesa — até onde podemos chegar sem estourar o orçamento?`;
+  } else if (mode === 'renewal') {
+    const clubName = targetClub?.name ?? 'Clube Atual';
+    counterpartName = pick(DIRECTOR_NAMES);
+    counterpartRole = `Executivo de Futebol • ${clubName}`;
+
+    const baseWage = Math.round((player.monthlyWage * 1.15) / 2_000) * 2_000;
+    const maxWage = Math.round((player.monthlyWage * (1.35 + negSkill * 0.02)) / 2_000) * 2_000;
+    const maxBonus = Math.round((player.marketValue * 0.05) / 10_000) * 10_000;
+    const maxComm = clamp(Math.round(player.commissionPct + 1), 8, 18);
+
+    terms = {
+      transferFee: 0,
+      monthlyWage: baseWage,
+      contractSeasons: 3,
+      commissionPct: player.commissionPct,
+      signOnBonus: Math.round((maxBonus * 0.65) / 10_000) * 10_000,
+      releaseClause: Math.round((player.marketValue * 1.65) / 100_000) * 100_000,
+    };
+    aiTarget = {
+      transferFee: 0,
+      monthlyWage: maxWage,
+      contractSeasons: 3,
+      commissionPct: maxComm,
+      signOnBonus: Math.max(20_000, maxBonus),
+    };
+    openingMsg = `Queremos valorizar o ${player.name} e estender o vínculo dele no ${clubName}. Traga seus números para renovarmos logo e blindarmos o atleta.`;
+  } else if (mode === 'club_buy_player') {
+    const sellingClub = player.clubId
+      ? state.clubs.find((c) => c.id === player.clubId)
+      : null;
+    const isOwnClient = player.isClient;
+    counterpartName = sellingClub ? pick(DIRECTOR_NAMES) : player.name;
+    counterpartRole = sellingClub
+      ? `Diretor • ${sellingClub.name}`
+      : 'Atleta Livre no Mercado';
+
+    const askFee = sellingClub
+      ? Math.round((player.marketValue * (isOwnClient ? 0.92 : 1.08)) / 50_000) * 50_000
+      : 0;
+    const minFee = sellingClub
+      ? Math.round((askFee * (0.85 - negSkill * 0.015)) / 50_000) * 50_000
+      : 0;
+    const askWage = Math.round(
+      (calculateMonthlyWage(player.ovr, targetClub?.division ?? 2) * (isOwnClient ? 0.92 : 1.05)) /
+        2_000
+    ) * 2_000;
+
+    if (isOwnClient) startPatience = 92;
+
+    terms = {
+      transferFee: Math.round((askFee * 0.9) / 50_000) * 50_000,
+      monthlyWage: Math.round((askWage * 0.95) / 2_000) * 2_000,
+      contractSeasons: 3,
+      commissionPct: 0,
+      signOnBonus: sellingClub ? 0 : Math.round((player.marketValue * 0.08) / 10_000) * 10_000,
+      releaseClause: Math.round((player.marketValue * 1.7) / 100_000) * 100_000,
+    };
+    aiTarget = {
+      transferFee: minFee,
+      monthlyWage: Math.round((askWage * 0.9) / 2_000) * 2_000,
+      contractSeasons: 2,
+      commissionPct: 0,
+      signOnBonus: sellingClub ? 0 : Math.round((player.marketValue * 0.05) / 10_000) * 10_000,
+    };
+    openingMsg = sellingClub
+      ? `Presidente ${state.agent.name}! O ${player.name} é peça importante aqui no ${sellingClub.name}, mas por um valor justo podemos conversar.${isOwnClient ? ' Como você já agencia o atleta, ele faz força para ir ao seu clube!' : ''}`
+      : `Estou livre no mercado, Presidente! Me apresente um bom salário e projeto que visto a camisa do seu clube hoje.`;
+  } else {
+    // club_sell_player
+    const buyerName = targetClub?.name ?? 'Clube Comprador';
+    counterpartName = pick(DIRECTOR_NAMES);
+    counterpartRole = `Diretor de Futebol • ${buyerName}`;
+
+    const initialOffer = Math.round((player.marketValue * 0.95) / 50_000) * 50_000;
+    const maxFee = Math.round((player.marketValue * (1.22 + negSkill * 0.02)) / 50_000) * 50_000;
+
+    terms = {
+      transferFee: Math.round((player.marketValue * 1.1) / 50_000) * 50_000,
+      monthlyWage: player.monthlyWage,
+      contractSeasons: 3,
+      commissionPct: 0,
+      signOnBonus: 0,
+      releaseClause: player.releaseClause,
+    };
+    aiTarget = {
+      transferFee: maxFee,
+      monthlyWage: player.monthlyWage,
+      contractSeasons: 3,
+      commissionPct: 0,
+      signOnBonus: 0,
+    };
+    openingMsg = `Presidente ${state.agent.name}, queremos comprar o ${player.name} para o ${buyerName}. Começamos na casa de ${formatMoney(initialOffer)}. Qual é o seu preço?`;
+  }
+
+  const session: NegotiationSession = {
+    id: uid('neg'),
+    mode,
+    offerId,
+    playerId,
+    clubId: targetClub?.id ?? clubId,
+    counterpartName,
+    counterpartRole,
+    patience: clamp(startPatience, 60, 96),
+    round: 1,
+    tacticUsed: false,
+    terms,
+    aiTarget,
+    messages: [{ sender: 'counterpart', text: openingMsg }],
+    status: 'active',
+  };
+
+  return {
+    ...state,
+    activeNegotiation: session,
+  };
+}
+
+export function applyNegotiationTactic(
+  state: GameState,
+  tactic: 'leak_rival' | 'sport_project' | 'ultimatum'
+): GameState {
+  const neg = state.activeNegotiation;
+  if (!neg || neg.status !== 'active' || neg.tacticUsed) return state;
+
+  const { influence, negotiation } = state.agent.skills;
+  let patience = neg.patience;
+  const aiTarget = { ...neg.aiTarget };
+  const messages = [...neg.messages];
+
+  if (tactic === 'leak_rival') {
+    const successChance = 0.45 + influence * 0.06;
+    messages.push({
+      sender: 'agent',
+      text: 'Olha, preciso ser transparente: há um concorrente forte sondando essa operação ainda hoje.',
+    });
+    if (Math.random() < successChance) {
+      if (neg.mode === 'club_buy_player') {
+        aiTarget.transferFee = Math.round((aiTarget.transferFee * 0.9) / 50_000) * 50_000;
+        aiTarget.monthlyWage = Math.round((aiTarget.monthlyWage * 0.92) / 2_000) * 2_000;
+      } else {
+        aiTarget.transferFee = Math.round((aiTarget.transferFee * 1.14) / 50_000) * 50_000;
+        aiTarget.monthlyWage = Math.round((aiTarget.monthlyWage * 1.12) / 2_000) * 2_000;
+        aiTarget.signOnBonus = Math.round((aiTarget.signOnBonus * 1.2) / 5_000) * 5_000;
+        aiTarget.commissionPct = Math.min(20, aiTarget.commissionPct + 2);
+      }
+      patience = clamp(patience - 6, 10, 100);
+      messages.push({
+        sender: 'counterpart',
+        text: 'Certo... não queremos perder esse negócio para rival. Vou abrir margem extra no orçamento.',
+      });
+    } else {
+      patience = clamp(patience - 22, 0, 100);
+      messages.push({
+        sender: 'counterpart',
+        text: 'Conheço esse jogo de blefe na imprensa. Isso só desgasta nossa conversa!',
+      });
+    }
+  } else if (tactic === 'sport_project') {
+    const gain = 14 + negotiation * 2;
+    patience = clamp(patience + gain, 15, 100);
+    if (neg.mode === 'sign_client') {
+      aiTarget.signOnBonus = Math.round((aiTarget.signOnBonus * 0.85) / 5_000) * 5_000;
+      aiTarget.commissionPct = Math.min(19, aiTarget.commissionPct + 2);
+    } else if (neg.mode === 'club_buy_player') {
+      aiTarget.monthlyWage = Math.round((aiTarget.monthlyWage * 0.92) / 2_000) * 2_000;
+    } else {
+      aiTarget.monthlyWage = Math.round((aiTarget.monthlyWage * 1.06) / 2_000) * 2_000;
+    }
+    messages.push({
+      sender: 'agent',
+      text: 'Mais do que números, estamos falando de um plano de carreira vitorioso que valoriza todo mundo.',
+    });
+    messages.push({
+      sender: 'counterpart',
+      text: 'Gostei da visão profissional! Você ganhou confiança aqui na mesa — podemos flexibilizar um pouco.',
+    });
+  } else {
+    // ultimatum
+    messages.push({
+      sender: 'agent',
+      text: 'Essa é minha última palavra. Pegar ou largar — vamos apertar as mãos agora?',
+    });
+    const ratio = computeDealScore(neg, neg.terms);
+    if (ratio <= 1.08) {
+      return acceptNegotiation(
+        {
+          ...state,
+          activeNegotiation: {
+            ...neg,
+            tacticUsed: true,
+            messages: [
+              ...messages,
+              {
+                sender: 'counterpart',
+                text: 'Você joga duro, mas fechou! Temos um acordo!',
+              },
+            ],
+          },
+        },
+        neg.terms
+      );
+    }
+    patience = clamp(patience - 35, 0, 100);
+    messages.push({
+      sender: 'counterpart',
+      text: 'Não funciono na base da pressão com números fora da realidade!',
+    });
+  }
+
+  const rejected = patience <= 0;
+  return {
+    ...state,
+    activeNegotiation: {
+      ...neg,
+      tacticUsed: true,
+      patience,
+      aiTarget,
+      messages: rejected
+        ? [
+            ...messages,
+            {
+              sender: 'system',
+              text: 'A outra parte perdeu a paciência e encerrou a reunião.',
+            },
+          ]
+        : messages,
+      status: rejected ? 'rejected' : 'active',
+    },
+  };
+}
+
+function computeDealScore(neg: NegotiationSession, terms: NegotiationTerms): number {
+  // Score <= 1.0 means AI is happy to accept! Higher means agent is asking too much.
+  const t = neg.aiTarget;
+  if (neg.mode === 'sign_client') {
+    const bonusRatio = t.signOnBonus > 0 ? t.signOnBonus / Math.max(5_000, terms.signOnBonus) : 1;
+    const commRatio = terms.commissionPct / Math.max(5, t.commissionPct);
+    return bonusRatio * 0.55 + commRatio * 0.45;
+  }
+  if (neg.mode === 'transfer') {
+    const feeRatio = t.transferFee > 0 ? terms.transferFee / t.transferFee : 1;
+    const wageRatio = terms.monthlyWage / Math.max(10_000, t.monthlyWage);
+    const commRatio = terms.commissionPct / Math.max(8, t.commissionPct);
+    const bonusRatio = t.signOnBonus > 0 ? terms.signOnBonus / t.signOnBonus : 1;
+    return feeRatio * 0.35 + wageRatio * 0.32 + commRatio * 0.2 + bonusRatio * 0.13;
+  }
+  if (neg.mode === 'renewal') {
+    const wageRatio = terms.monthlyWage / Math.max(10_000, t.monthlyWage);
+    const commRatio = terms.commissionPct / Math.max(8, t.commissionPct);
+    const bonusRatio = t.signOnBonus > 0 ? terms.signOnBonus / t.signOnBonus : 1;
+    return wageRatio * 0.52 + commRatio * 0.25 + bonusRatio * 0.23;
+  }
+  if (neg.mode === 'club_buy_player') {
+    // Here agent WANTS LOWER fee & wage, so AI wants terms >= aiTarget
+    const feeRatio = t.transferFee > 0 ? t.transferFee / Math.max(50_000, terms.transferFee) : 1;
+    const wageRatio = t.monthlyWage / Math.max(8_000, terms.monthlyWage);
+    return feeRatio * 0.58 + wageRatio * 0.42;
+  }
+  // club_sell_player
+  return terms.transferFee / Math.max(100_000, t.transferFee);
+}
+
+export function submitNegotiationTerms(
+  state: GameState,
+  terms: NegotiationTerms
+): GameState {
+  const neg = state.activeNegotiation;
+  if (!neg || neg.status !== 'active') return state;
+
+  // Affordability checks before submitting
+  if (neg.mode === 'sign_client') {
+    const clientCount = state.players.filter((p) => p.isClient).length;
+    const maxClients = OFFICE_CONFIG[state.agent.officeLevel].maxClients;
+    if (clientCount >= maxClients) {
+      return {
+        ...state,
+        activeNegotiation: {
+          ...neg,
+          messages: [
+            ...neg.messages,
+            {
+              sender: 'system',
+              text: `Seu escritório atingiu o limite de ${maxClients} atletas. Evolua a agência primeiro!`,
+            },
+          ],
+        },
+      };
+    }
+    if (terms.signOnBonus > state.agent.cash) {
+      return {
+        ...state,
+        activeNegotiation: {
+          ...neg,
+          messages: [
+            ...neg.messages,
+            {
+              sender: 'system',
+              text: `Caixa insuficiente! Você tem ${formatMoney(state.agent.cash)} disponíveis.`,
+            },
+          ],
+        },
+      };
+    }
+  }
+
+  if (neg.mode === 'club_buy_player' && state.ownedClubId) {
+    const myClub = state.clubs.find((c) => c.id === state.ownedClubId);
+    const totalUpfront = terms.transferFee + terms.signOnBonus;
+    if (myClub && totalUpfront > myClub.cash) {
+      return {
+        ...state,
+        activeNegotiation: {
+          ...neg,
+          messages: [
+            ...neg.messages,
+            {
+              sender: 'system',
+              text: `O caixa do ${myClub.name} tem apenas ${formatMoney(myClub.cash)}. Faça um aporte ou baixe o valor!`,
+            },
+          ],
+        },
+      };
+    }
+  }
+
+  const score = computeDealScore(neg, terms);
+  const agentSummary =
+    neg.mode === 'sign_client'
+      ? `Proposta: ${terms.commissionPct}% de comissão e ${formatMoney(terms.signOnBonus)} de luvas.`
+      : neg.mode === 'club_buy_player'
+        ? `Oferta do clube: ${terms.transferFee > 0 ? `${formatMoney(terms.transferFee)} de passe + ` : ''}${formatMoney(terms.monthlyWage)}/mês (${terms.contractSeasons} temp.).`
+        : neg.mode === 'club_sell_player'
+          ? `Pedida pela venda: ${formatMoney(terms.transferFee)}.`
+          : `Contraproposta: ${terms.transferFee > 0 ? `Passe ${formatMoney(terms.transferFee)}, ` : ''}Salário ${formatMoney(terms.monthlyWage)}/mês, Luvas ${formatMoney(terms.signOnBonus)}, Comissão ${terms.commissionPct}%.`;
+
+  const messages = [...neg.messages, { sender: 'agent' as const, text: agentSummary }];
+
+  if (score <= 1.01) {
+    return acceptNegotiation(
+      {
+        ...state,
+        activeNegotiation: {
+          ...neg,
+          terms,
+          messages: [
+            ...messages,
+            {
+              sender: 'counterpart',
+              text: pick([
+                'Excelente! Números justos para todos. Pode mandar redigir o contrato!',
+                'Acordo fechado! É um prazer fazer negócios com você.',
+                'Bateu no nosso teto, mas vale o investimento. Negócio fechado!',
+              ]),
+            },
+          ],
+        },
+      },
+      terms
+    );
+  }
+
+  const overAsk = score - 1.0;
+  const patienceLoss = clamp(Math.round(14 + overAsk * 62), 10, 48);
+  const newPatience = clamp(neg.patience - patienceLoss, 0, 100);
+
+  if (newPatience <= 0) {
+    return {
+      ...state,
+      activeNegotiation: {
+        ...neg,
+        terms,
+        round: neg.round + 1,
+        patience: 0,
+        status: 'rejected',
+        messages: [
+          ...messages,
+          {
+            sender: 'counterpart',
+            text: 'Chega, estamos distantes demais. Encerramos as conversas por aqui!',
+          },
+          {
+            sender: 'system',
+            text: 'Negociação encerrada sem acordo.',
+          },
+        ],
+      },
+    };
+  }
+
+  // Generate helpful, natural hint feedback
+  let feedback = 'Ainda está pesado para a gente. Tente melhorar um pouco as condições.';
+  if (neg.mode === 'sign_client') {
+    if (terms.signOnBonus < neg.aiTarget.signOnBonus * 0.9) {
+      feedback = 'As luvas de assinatura ainda estão baixas para fechar exclusividade.';
+    } else if (terms.commissionPct > neg.aiTarget.commissionPct) {
+      feedback = `Essa comissão de ${terms.commissionPct}% está alta demais. Se reduzir um pouco, fechamos!`;
+    }
+  } else if (neg.mode === 'club_buy_player') {
+    if (neg.aiTarget.transferFee > 0 && terms.transferFee < neg.aiTarget.transferFee) {
+      feedback = 'O valor da transferência ainda está abaixo do que aceitamos liberar o atleta.';
+    } else {
+      feedback = 'O salário mensal precisa subir um pouco para convencer o jogador.';
+    }
+  } else if (neg.mode === 'club_sell_player') {
+    feedback = `Esse valor de ${formatMoney(terms.transferFee)} foge do nosso orçamento. Baixe a pedida!`;
+  } else {
+    if (neg.aiTarget.transferFee > 0 && terms.transferFee > neg.aiTarget.transferFee * 1.04) {
+      feedback = 'O valor do passe passou do nosso limite. Dá para ajustar isso?';
+    } else if (terms.monthlyWage > neg.aiTarget.monthlyWage * 1.04) {
+      feedback = 'Esse salário quebra o vestiário e o teto salarial do clube!';
+    } else if (terms.commissionPct > neg.aiTarget.commissionPct) {
+      feedback = 'A sua comissão está puxada demais! Reduza alguns pontos percentuais.';
+    } else {
+      feedback = 'Estamos muito perto! Um pequeno ajuste nas luvas ou salário e fechamos.';
+    }
+  }
+
+  return {
+    ...state,
+    activeNegotiation: {
+      ...neg,
+      terms,
+      round: neg.round + 1,
+      patience: newPatience,
+      messages: [...messages, { sender: 'counterpart', text: feedback }],
+    },
+  };
+}
+
+function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState {
+  const neg = state.activeNegotiation;
+  if (!neg) return state;
+
+  const player = state.players.find((p) => p.id === neg.playerId);
+  if (!player) return state;
+
+  const targetClub = neg.clubId
+    ? state.clubs.find((c) => c.id === neg.clubId) ?? null
+    : null;
+  const oldClub = player.clubId
+    ? state.clubs.find((c) => c.id === player.clubId) ?? null
+    : null;
+
+  let cashDelta = 0;
+  let repDelta = 2;
+  let xpGain = 35;
+  let resultSummary = '';
+  let newsHeadline = '';
+  let newsBody = '';
+  let financeLogs = [...state.financeLogs];
+  let clubs = [...state.clubs];
+  let players = [...state.players];
+  let offers = neg.offerId
+    ? state.offers.filter((o) => o.id !== neg.offerId)
+    : [...state.offers];
+  let totalCommissions = state.agent.totalCommissions;
+  let milestones = [...state.agent.milestones];
+
+  if (neg.mode === 'sign_client') {
+    cashDelta = -terms.signOnBonus;
+    repDelta = 2;
+    xpGain = 35;
+    players = players.map((p) =>
+      p.id === player.id
+        ? {
+            ...p,
+            isClient: true,
+            commissionPct: terms.commissionPct,
+            loyalty: clamp(p.loyalty + 15, 65, 95),
+            scoutLevel: 2,
+          }
+        : p
+    );
+    resultSummary = `${player.name} agora faz parte da ${state.agent.agencyName} (${terms.commissionPct}% comissão).`;
+    newsHeadline = `${state.agent.agencyName} assina com ${player.name}`;
+    newsBody = `O empresário ${state.agent.name} fechou contrato de agenciamento com ${player.name} (${player.ovr} OVR), pagando ${formatMoney(terms.signOnBonus)} em luvas.`;
+    if (terms.signOnBonus > 0) {
+      financeLogs = [
+        {
+          id: uid('fin'),
+          season: state.season,
+          week: state.week,
+          label: `Luvas de agenciamento: ${player.name}`,
+          amount: -terms.signOnBonus,
+          scope: 'agency',
+        },
+        ...financeLogs,
+      ];
+    }
+  } else if (neg.mode === 'transfer' && targetClub) {
+    const commissionEarned = Math.round(
+      terms.transferFee * (terms.commissionPct / 100) +
+        terms.signOnBonus * 0.25
+    );
+    cashDelta = commissionEarned;
+    totalCommissions += commissionEarned;
+    repDelta = targetClub.division === 1 ? 5 : 3;
+    xpGain = 70;
+
+    players = players.map((p) =>
+      p.id === player.id
+        ? {
+            ...p,
+            clubId: targetClub.id,
+            monthlyWage: terms.monthlyWage,
+            contractWeeksLeft: terms.contractSeasons * WEEKS_PER_SEASON,
+            releaseClause: Math.max(terms.releaseClause, Math.round(terms.transferFee * 1.45)),
+            commissionPct: terms.commissionPct,
+            morale: clamp(p.morale + 14, 0, 100),
+            loyalty: clamp(p.loyalty + 10, 0, 100),
+            marketValue: Math.max(p.marketValue, Math.round(terms.transferFee * 0.95)),
+          }
+        : p
+    );
+
+    // Update clubs cash
+    clubs = clubs.map((c) => {
+      if (c.id === targetClub.id) {
+        return { ...c, cash: Math.max(0, c.cash - terms.transferFee - terms.signOnBonus) };
+      }
+      if (oldClub && c.id === oldClub.id) {
+        return { ...c, cash: c.cash + terms.transferFee };
+      }
+      return c;
+    });
+
+    // Clear other pending offers for this player
+    offers = offers.filter((o) => o.playerId !== player.id);
+
+    resultSummary = `${player.name} transferido para o ${targetClub.name}! Você recebeu ${formatMoney(commissionEarned)} de comissão.`;
+    newsHeadline = `OFICIAL: ${player.name} é o novo reforço do ${targetClub.name}!`;
+    newsBody = `Em negócio conduzido por ${state.agent.name}, o ${targetClub.name} investiu ${formatMoney(terms.transferFee)} e fechou vínculo de ${terms.contractSeasons} temporada(s) com salário de ${formatMoney(terms.monthlyWage)}/mês.`;
+    financeLogs = [
+      {
+        id: uid('fin'),
+        season: state.season,
+        week: state.week,
+        label: `Comissão transferência: ${player.name} → ${targetClub.shortName}`,
+        amount: commissionEarned,
+        scope: 'agency',
+      },
+      ...financeLogs,
+    ];
+    if (terms.transferFee >= 4_000_000) {
+      milestones = [
+        {
+          season: state.season,
+          week: state.week,
+          text: `Fechou transferência milionária de ${player.name} para ${targetClub.name} (${formatMoney(terms.transferFee)}).`,
+        },
+        ...milestones,
+      ];
+    }
+  } else if (neg.mode === 'renewal') {
+    const renewalCommission = Math.round(
+      terms.signOnBonus * (terms.commissionPct / 100) +
+        terms.monthlyWage * 1.5 * (terms.commissionPct / 100)
+    );
+    cashDelta = renewalCommission;
+    totalCommissions += renewalCommission;
+    repDelta = 3;
+    xpGain = 45;
+
+    players = players.map((p) =>
+      p.id === player.id
+        ? {
+            ...p,
+            monthlyWage: terms.monthlyWage,
+            contractWeeksLeft: terms.contractSeasons * WEEKS_PER_SEASON,
+            releaseClause: terms.releaseClause,
+            commissionPct: terms.commissionPct,
+            morale: clamp(p.morale + 10, 0, 100),
+            loyalty: clamp(p.loyalty + 8, 0, 100),
+          }
+        : p
+    );
+
+    resultSummary = `Contrato renovado! Comissão de ${formatMoney(renewalCommission)} na conta.`;
+    newsHeadline = `${player.name} renova contrato com ${oldClub?.name ?? 'seu clube'}`;
+    newsBody = `Agenciado por ${state.agent.name}, o atleta garantiu aumento para ${formatMoney(terms.monthlyWage)}/mês por ${terms.contractSeasons} temporadas.`;
+    financeLogs = [
+      {
+        id: uid('fin'),
+        season: state.season,
+        week: state.week,
+        label: `Comissão renovação: ${player.name}`,
+        amount: renewalCommission,
+        scope: 'agency',
+      },
+      ...financeLogs,
+    ];
+  } else if (neg.mode === 'club_buy_player' && state.ownedClubId) {
+    const myClub = clubs.find((c) => c.id === state.ownedClubId);
+    if (myClub) {
+      const totalCost = terms.transferFee + terms.signOnBonus;
+      clubs = clubs.map((c) => {
+        if (c.id === myClub.id) {
+          return {
+            ...c,
+            cash: c.cash - totalCost,
+            fanSatisfaction: clamp(c.fanSatisfaction + (player.ovr >= 72 ? 8 : 4), 0, 100),
+          };
+        }
+        if (oldClub && c.id === oldClub.id) {
+          return { ...c, cash: c.cash + terms.transferFee };
+        }
+        return c;
+      });
+      players = players.map((p) =>
+        p.id === player.id
+          ? {
+              ...p,
+              clubId: myClub.id,
+              monthlyWage: terms.monthlyWage,
+              contractWeeksLeft: terms.contractSeasons * WEEKS_PER_SEASON,
+              morale: clamp(p.morale + 10, 0, 100),
+            }
+          : p
+      );
+      repDelta = 3;
+      xpGain = 55;
+      resultSummary = `${player.name} contratado para o ${myClub.name} por ${formatMoney(totalCost)}!`;
+      newsHeadline = `${myClub.name} anuncia contratação de ${player.name}!`;
+      newsBody = `Sob comando do presidente ${state.agent.name}, o ${myClub.name} reforça o elenco com ${player.name} (${player.ovr} OVR).`;
+      financeLogs = [
+        {
+          id: uid('fin'),
+          season: state.season,
+          week: state.week,
+          label: `Contratação: ${player.name}`,
+          amount: -totalCost,
+          scope: 'club',
+        },
+        ...financeLogs,
+      ];
+    }
+  } else if (neg.mode === 'club_sell_player' && state.ownedClubId && targetClub) {
+    const myClub = clubs.find((c) => c.id === state.ownedClubId);
+    if (myClub) {
+      clubs = clubs.map((c) => {
+        if (c.id === myClub.id) {
+          return {
+            ...c,
+            cash: c.cash + terms.transferFee,
+            fanSatisfaction: clamp(c.fanSatisfaction - (player.ovr >= 73 ? 5 : 1), 0, 100),
+          };
+        }
+        if (c.id === targetClub.id) {
+          return { ...c, cash: Math.max(0, c.cash - terms.transferFee) };
+        }
+        return c;
+      });
+      players = players.map((p) =>
+        p.id === player.id
+          ? {
+              ...p,
+              clubId: targetClub.id,
+              contractWeeksLeft: 3 * WEEKS_PER_SEASON,
+            }
+          : p
+      );
+      repDelta = 2;
+      xpGain = 45;
+      resultSummary = `${player.name} vendido ao ${targetClub.name} por ${formatMoney(terms.transferFee)}!`;
+      newsHeadline = `${myClub.name} fecha venda de ${player.name} ao ${targetClub.name}`;
+      newsBody = `A negociação rendeu ${formatMoney(terms.transferFee)} aos cofres do ${myClub.name}.`;
+      financeLogs = [
+        {
+          id: uid('fin'),
+          season: state.season,
+          week: state.week,
+          label: `Venda de atleta: ${player.name}`,
+          amount: terms.transferFee,
+          scope: 'club',
+        },
+        ...financeLogs,
+      ];
+    }
+  }
+
+  let nextState: GameState = {
+    ...state,
+    agent: {
+      ...state.agent,
+      cash: state.agent.cash + cashDelta,
+      reputation: clamp(state.agent.reputation + repDelta, 0, 100),
+      totalCommissions,
+      dealsClosed: state.agent.dealsClosed + 1,
+      milestones: milestones.slice(0, 25),
+    },
+    clubs,
+    players,
+    offers,
+    financeLogs: financeLogs.slice(0, 60),
+    news: newsHeadline
+      ? [
+          {
+            id: uid('news'),
+            season: state.season,
+            week: state.week,
+            category: 'mercado' as const,
+            highlight: true,
+            headline: newsHeadline,
+            body: newsBody,
+          },
+          ...state.news,
+        ].slice(0, 40)
+      : state.news,
+    activeNegotiation: {
+      ...neg,
+      terms,
+      status: 'accepted',
+      resultSummary,
+    },
+  };
+
+  nextState = addXp(nextState, xpGain);
+  return nextState;
+}
+
+export function closeNegotiation(state: GameState): GameState {
+  return {
+    ...state,
+    activeNegotiation: null,
+  };
+}

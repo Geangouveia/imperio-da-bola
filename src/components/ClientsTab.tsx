@@ -1,0 +1,333 @@
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  Award,
+  Briefcase,
+  FileSignature,
+  Heart,
+  Megaphone,
+  MessageCircle,
+  Send,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { GameState, OFFICE_CONFIG, Player } from '../engine/types';
+import {
+  formatMoney,
+  getAvgRating,
+  getOvrBadgeStyle,
+  getPositionStyle,
+} from '../engine/format';
+import { ClubBadge } from './ClubBadge';
+
+interface ClientsTabProps {
+  state: GameState;
+  onTalk: (playerId: string, topic: 'praise' | 'motivate' | 'sponsor_hunt') => void;
+  onOfferToMarket: (playerId: string) => void;
+  onStartRenewal: (playerId: string) => void;
+  onReleaseClient: (playerId: string) => void;
+  onGoToScout: () => void;
+}
+
+export const ClientsTab: React.FC<ClientsTabProps> = ({
+  state,
+  onTalk,
+  onOfferToMarket,
+  onStartRenewal,
+  onReleaseClient,
+  onGoToScout,
+}) => {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [confirmReleaseId, setConfirmReleaseId] = useState<string | null>(null);
+
+  const clients = state.players
+    .filter((p) => p.isClient)
+    .sort((a, b) => b.ovr - a.ovr);
+  const maxClients = OFFICE_CONFIG[state.agent.officeLevel].maxClients;
+  const clubMap = new Map(state.clubs.map((c) => [c.id, c]));
+
+  const renderBar = (label: string, value: number, color: string) => (
+    <div>
+      <div className="flex justify-between text-[10px] font-semibold mb-1">
+        <span className="text-slate-400">{label}</span>
+        <span className="text-slate-200 tabular-nums">{value}%</span>
+      </div>
+      <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+        <div
+          className={`h-full rounded-full transition-all duration-300 ${color}`}
+          style={{ width: `${value}%` }}
+        />
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-3.5 pb-6 animate-fade-in">
+      {/* Header */}
+      <div className="flex items-center justify-between bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5">
+        <div>
+          <h2 className="text-sm font-extrabold text-white">Meus Atletas</h2>
+          <p className="text-xs text-slate-400">
+            Carteira: <strong className="text-emerald-400">{clients.length}</strong> /{' '}
+            {maxClients} vagas
+          </p>
+        </div>
+        <button
+          onClick={onGoToScout}
+          className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold transition cursor-pointer"
+        >
+          + Garimpar Promessas
+        </button>
+      </div>
+
+      {clients.length === 0 ? (
+        <div className="text-center bg-[#101927] border border-slate-800 rounded-3xl p-8">
+          <Briefcase className="w-10 h-10 text-slate-600 mx-auto mb-2" />
+          <div className="text-sm font-bold text-slate-300">Sua carteira está vazia</div>
+          <p className="text-xs text-slate-500 mt-1 mb-4">
+            Vá na aba Mercado → Olheiros para descobrir jovens craques e assinar contrato de agenciamento!
+          </p>
+          <button
+            onClick={onGoToScout}
+            className="px-4 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs cursor-pointer"
+          >
+            Ir para Olheiros
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {clients.map((player: Player) => {
+            const club = player.clubId ? clubMap.get(player.clubId) ?? null : null;
+            const isOpen = expandedId === player.id;
+            const pendingOffers = state.offers.filter((o) => o.playerId === player.id).length;
+            const avg = getAvgRating(player);
+            const contractSeasonsLeft = (player.contractWeeksLeft / 32).toFixed(1).replace('.', ',');
+
+            return (
+              <div
+                key={player.id}
+                className="bg-[#101927] border border-slate-800/90 rounded-2xl overflow-hidden transition"
+              >
+                {/* Main tappable summary */}
+                <button
+                  onClick={() => setExpandedId(isOpen ? null : player.id)}
+                  className="w-full text-left p-3.5 cursor-pointer"
+                >
+                  <div className="flex items-start gap-3">
+                    {/* OVR Badge */}
+                    <div className="flex flex-col items-center gap-1 shrink-0">
+                      <div
+                        className={`w-11 h-11 rounded-2xl flex items-center justify-center font-black text-base shadow-md tabular-nums ${getOvrBadgeStyle(
+                          player.ovr
+                        )}`}
+                      >
+                        {player.ovr}
+                      </div>
+                      <span className="text-[10px] font-bold text-sky-300 tabular-nums">
+                        POT {player.pot}
+                      </span>
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${getPositionStyle(
+                            player.position
+                          )}`}
+                        >
+                          {player.position}
+                        </span>
+                        <span className="text-sm font-extrabold text-white truncate">
+                          {player.name}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 mt-1 text-xs text-slate-400">
+                        <ClubBadge club={club} size="xs" />
+                        <span className="truncate font-medium text-slate-300">
+                          {club ? club.name : 'Livre no Mercado'}
+                        </span>
+                        <span>• {player.age}a</span>
+                      </div>
+
+                      {/* Pills row */}
+                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                        <span className="text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded-lg tabular-nums">
+                          {formatMoney(player.marketValue)}
+                        </span>
+                        <span className="text-[11px] font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-lg tabular-nums">
+                          Comissão {player.commissionPct}%
+                        </span>
+                        <span className="text-[10px] font-medium text-slate-300 bg-slate-800 px-2 py-0.5 rounded-lg">
+                          {player.personality}
+                        </span>
+                        {pendingOffers > 0 && (
+                          <span className="text-[10px] font-bold text-amber-950 bg-amber-400 px-2 py-0.5 rounded-lg">
+                            {pendingOffers} oferta(s)
+                          </span>
+                        )}
+                        {player.injuredWeeks > 0 && (
+                          <span className="text-[10px] font-bold text-rose-200 bg-rose-600/40 px-2 py-0.5 rounded-lg">
+                            Lesionado ({player.injuredWeeks}s)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Mini Loyalty warning */}
+                  {player.loyalty < 40 && (
+                    <div className="mt-2.5 flex items-center gap-1.5 text-[11px] font-semibold text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl px-2.5 py-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      Lealdade baixa ({player.loyalty}%)! Converse com ele para não perdê-lo.
+                    </div>
+                  )}
+
+                  {/* Quick stat row */}
+                  <div className="grid grid-cols-3 gap-2.5 mt-3 pt-2.5 border-t border-slate-800/80">
+                    {renderBar(
+                      'Lealdade',
+                      player.loyalty,
+                      player.loyalty < 40 ? 'bg-rose-500' : 'bg-emerald-500'
+                    )}
+                    {renderBar('Moral', player.morale, 'bg-sky-400')}
+                    {renderBar('Forma', player.form, 'bg-amber-400')}
+                  </div>
+                </button>
+
+                {/* Expanded RPG & Management Actions */}
+                {isOpen && (
+                  <div className="px-3.5 pb-3.5 pt-2 bg-slate-900/60 border-t border-slate-800/90 space-y-3 animate-fade-in">
+                    {/* Details grid */}
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="bg-slate-900 rounded-xl p-2.5 border border-slate-800">
+                        <div className="text-[10px] text-slate-400 uppercase font-semibold">
+                          Salário / Contrato
+                        </div>
+                        <div className="font-bold text-white mt-0.5 tabular-nums">
+                          {club ? `${formatMoney(player.monthlyWage)}/mês` : 'Sem clube'}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {club ? `${contractSeasonsLeft} temp. restantes` : 'Ofereça ao mercado!'}
+                        </div>
+                      </div>
+                      <div className="bg-slate-900 rounded-xl p-2.5 border border-slate-800">
+                        <div className="text-[10px] text-slate-400 uppercase font-semibold">
+                          Temporada & Patrocínio
+                        </div>
+                        <div className="font-bold text-white mt-0.5 tabular-nums">
+                          {player.seasonStats.matches}J • {player.seasonStats.goals}G •{' '}
+                          {player.seasonStats.assists}A {avg > 0 ? `(★${avg})` : ''}
+                        </div>
+                        <div className="text-[10px] text-emerald-400">
+                          Patrocínio: {formatMoney(player.monthlySponsor)}/mês
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* RPG Conversations */}
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1">
+                        <MessageCircle className="w-3 h-3 text-sky-400" />
+                        Interação Semanal com Atleta{' '}
+                        {player.talkedThisWeek && (
+                          <span className="text-slate-500 normal-case">(feito esta semana)</span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button
+                          disabled={player.talkedThisWeek}
+                          onClick={() => onTalk(player.id, 'praise')}
+                          className="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-[11px] font-bold text-emerald-300 flex flex-col items-center gap-0.5 transition cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <Heart className="w-3.5 h-3.5" />
+                          Elogiar
+                        </button>
+                        <button
+                          disabled={player.talkedThisWeek}
+                          onClick={() => onTalk(player.id, 'motivate')}
+                          className="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-[11px] font-bold text-amber-300 flex flex-col items-center gap-0.5 transition cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          Motivar
+                        </button>
+                        <button
+                          disabled={player.talkedThisWeek}
+                          onClick={() => onTalk(player.id, 'sponsor_hunt')}
+                          className="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-[11px] font-bold text-sky-300 flex flex-col items-center gap-0.5 transition cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <Megaphone className="w-3.5 h-3.5" />
+                          Patrocínio
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Market Actions */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        disabled={player.offeredThisWeek || player.injuredWeeks > 0}
+                        onClick={() => onOfferToMarket(player.id)}
+                        className="py-2.5 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 border border-emerald-500/35 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        {player.offeredThisWeek ? 'Oferecido' : 'Oferecer a Clubes'}
+                      </button>
+
+                      {club ? (
+                        <button
+                          onClick={() => onStartRenewal(player.id)}
+                          className="py-2.5 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        >
+                          <FileSignature className="w-3.5 h-3.5" />
+                          Renovar Contrato
+                        </button>
+                      ) : (
+                        <div className="py-2.5 px-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-[11px] font-semibold flex items-center justify-center gap-1">
+                          <Award className="w-3.5 h-3.5" />
+                          Sem clube (Livre)
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Release Client */}
+                    <div className="flex justify-end pt-1">
+                      {confirmReleaseId === player.id ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-rose-300">Dispensar da agência?</span>
+                          <button
+                            onClick={() => {
+                              onReleaseClient(player.id);
+                              setConfirmReleaseId(null);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Confirmar
+                          </button>
+                          <button
+                            onClick={() => setConfirmReleaseId(null)}
+                            className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px] cursor-pointer"
+                          >
+                            Não
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmReleaseId(player.id)}
+                          className="text-[11px] text-slate-500 hover:text-rose-400 flex items-center gap-1 transition cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Encerrar agenciamento
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+

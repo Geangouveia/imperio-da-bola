@@ -1,0 +1,18 @@
+{
+  "name": "Império da Bola — Empresário & Presidente FC",
+  "short_name": "Império da Bola",
+  "description": "Simulador mobile-first de empresário de futebol com eventos RPG e modo dono/presidente de clube.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#060a10",
+  "theme_color": "#080d14",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
