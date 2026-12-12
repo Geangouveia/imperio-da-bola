@@ -760,3 +760,4 @@ export function maybeBuildRivalRetaliationEvent(state: GameState): ActiveEvent |
     ],
   };
 }
+

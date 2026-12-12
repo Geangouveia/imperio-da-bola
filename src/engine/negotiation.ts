@@ -98,13 +98,17 @@ export function startNegotiation(
   const sponsorsTargetClub = Boolean(
     targetClub && state.clubSponsorships.some((sp) => sp.clubId === targetClub.id)
   );
+  const bettingSponsorsPlayer = Boolean(
+    state.bettingCompany?.owned &&
+      state.bettingCompany.sponsoredPlayerIds.includes(playerId)
+  );
 
   let counterpartName = player.name;
   let counterpartRole = `${player.position} • ${player.age} anos`;
   let openingMsg = '';
   let terms: NegotiationTerms;
   let aiTarget: NegotiationSession['aiTarget'];
-  let startPatience = 76 + negSkill * 2 + (sponsorsTargetClub ? 14 : 0);
+  let startPatience = 66 + negSkill * 2 + (sponsorsTargetClub ? 12 : 0) + (bettingSponsorsPlayer ? 12 : 0);
 
   if (mode === 'sign_client') {
     const isYoung = player.age <= 19;
@@ -119,33 +123,34 @@ export function startNegotiation(
         ? 'Pai e Representante Legal'
         : `Atleta Livre de Agência (${player.personality})`;
 
-    // Poaching from a rival agency costs buyout premium (+45%+) and starts with lower patience!
-    const poachMult = rivalAgency ? 1.48 + (rivalAgency.rivalry / 220) : 1.0;
-    if (rivalAgency) startPatience = Math.max(58, startPatience - 10);
+    // Poaching from a rival agency costs buyout premium (+55%+), reduced -35% if your betting company already sponsors him!
+    const rawPoachMult = rivalAgency ? 1.58 + rivalAgency.rivalry / 180 : 1.0;
+    const poachMult = bettingSponsorsPlayer ? Math.max(0.75, rawPoachMult * 0.65) : rawPoachMult;
+    if (rivalAgency && !bettingSponsorsPlayer) startPatience = Math.max(50, startPatience - 12);
 
     const expectedBonus = Math.max(
-      15_000,
+      25_000,
       Math.round(
-        (player.marketValue * 0.045 * poachMult * (1.15 - repBonus * 0.35)) / 5_000
+        (player.marketValue * 0.055 * poachMult * (1.2 - repBonus * 0.32)) / 5_000
       ) * 5_000
     );
     const maxComm = clamp(
       Math.round(
-        10 +
-          negSkill * 0.6 +
-          repBonus * 4 -
-          (player.personality === 'Estrela' ? 3 : 0) -
-          (rivalAgency ? 2 : 0)
+        8 +
+          negSkill * 0.45 +
+          repBonus * 3 -
+          (player.personality === 'Estrela' ? 2 : 0) -
+          (rivalAgency ? 1 : 0)
       ),
-      7,
-      18
+      5,
+      13
     );
 
     terms = {
       transferFee: 0,
       monthlyWage: player.monthlyWage,
       contractSeasons: 2,
-      commissionPct: Math.min(maxComm, 12),
+      commissionPct: Math.min(maxComm, 9),
       signOnBonus: Math.round((expectedBonus * 0.85) / 5_000) * 5_000,
       releaseClause: player.releaseClause,
     };
@@ -157,10 +162,10 @@ export function startNegotiation(
       signOnBonus: expectedBonus,
     };
     openingMsg = rivalAgency
-      ? `Olha, ${state.agent.name}, eu já sou representado pela ${rivalAgency.name} (${rivalAgency.bossName})! Para eu romper com eles e comprar essa briga nos bastidores, vou precisar de luvas bem fortes e uma comissão justa.`
+      ? `${bettingSponsorsPlayer ? `Como a sua casa de apostas (${state.bettingCompany.name}) já me patrocina, aceito te ouvir! ` : ''}Eu tenho contrato com a ${rivalAgency.name} (${rivalAgency.bossName}). Para quebrar a exclusividade, preciso de luvas fortes e comissão enxuta.`
       : isYoung
-        ? `Prazer, ${state.agent.name}. O ${player.name} tem muito futuro e já recebemos sondagens. Queremos luvas de assinatura justas e uma comissão honesta para entregar a carreira dele à ${state.agent.agencyName}.`
-        : `Fala, ${state.agent.name}! Ouvi falar do seu trabalho. Se você me apresentar um projeto sério e não pesar a mão na comissão, a gente fecha parceria hoje mesmo.`;
+        ? `Prazer, ${state.agent.name}. O ${player.name} tem muito futuro e já recebemos sondagens. Queremos luvas de assinatura justas e uma comissão dentro da realidade para entregar a carreira dele à ${state.agent.agencyName}.`
+        : `Fala, ${state.agent.name}. Ouvi falar da sua agência. Mostre números realistas na mesa que a gente fecha parceria.`;
   } else if (mode === 'transfer') {
     const clubName = targetClub?.name ?? 'Clube Interessado';
     counterpartName = isTargetEurope ? 'Diretor Esportivo Europeu' : pick(DIRECTOR_NAMES);
@@ -173,10 +178,10 @@ export function startNegotiation(
     const baseWage =
       offer?.monthlyWage ??
       calculateMonthlyWage(player.ovr + 2, targetDiv);
-    const maxFee = Math.round((baseFee * (1.18 + negSkill * 0.02)) / 50_000) * 50_000;
-    const maxWage = Math.round((baseWage * (1.2 + negSkill * 0.015)) / 2_000) * 2_000;
-    const maxBonus = Math.round((baseFee * 0.07) / 10_000) * 10_000;
-    const maxComm = clamp(Math.round(player.commissionPct + 2 + negSkill * 0.4), 10, 20);
+    const maxFee = Math.round((baseFee * (1.07 + negSkill * 0.013)) / 50_000) * 50_000;
+    const maxWage = Math.round((baseWage * (1.09 + negSkill * 0.012)) / 2_000) * 2_000;
+    const maxBonus = Math.round((baseFee * 0.045) / 10_000) * 10_000;
+    const maxComm = clamp(Math.round(player.commissionPct + 1 + negSkill * 0.2), 6, 13);
 
     terms = {
       transferFee: baseFee,
@@ -201,10 +206,10 @@ export function startNegotiation(
     counterpartName = pick(DIRECTOR_NAMES);
     counterpartRole = `Executivo de Futebol • ${clubName}`;
 
-    const baseWage = Math.round((player.monthlyWage * 1.15) / 2_000) * 2_000;
-    const maxWage = Math.round((player.monthlyWage * (1.35 + negSkill * 0.02)) / 2_000) * 2_000;
-    const maxBonus = Math.round((player.marketValue * 0.05) / 10_000) * 10_000;
-    const maxComm = clamp(Math.round(player.commissionPct + 1), 8, 18);
+    const baseWage = Math.round((player.monthlyWage * 1.08) / 2_000) * 2_000;
+    const maxWage = Math.round((player.monthlyWage * (1.18 + negSkill * 0.014)) / 2_000) * 2_000;
+    const maxBonus = Math.round((player.marketValue * 0.03) / 10_000) * 10_000;
+    const maxComm = clamp(Math.round(player.commissionPct), 5, 12);
 
     terms = {
       transferFee: 0,
@@ -613,7 +618,8 @@ export function submitNegotiationTerms(
   }
 
   const overAsk = score - 1.0;
-  const patienceLoss = clamp(Math.round(14 + overAsk * 62), 10, 48);
+  // Tighter real-world negotiation patience decay!
+  const patienceLoss = clamp(Math.round(18 + overAsk * 82), 14, 54);
   const newPatience = clamp(neg.patience - patienceLoss, 0, 100);
 
   if (newPatience <= 0) {
@@ -756,10 +762,12 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
       ];
     }
   } else if (neg.mode === 'transfer' && targetClub) {
-    const commissionEarned = Math.round(
-      terms.transferFee * (terms.commissionPct / 100) +
-        terms.signOnBonus * 0.25
+    // Realistic FIFA agency commission + 25% taxes/legal fees!
+    const grossCommission = Math.round(
+      terms.transferFee * (Math.min(12, terms.commissionPct) / 100) * 0.65 +
+        terms.signOnBonus * 0.15
     );
+    const commissionEarned = Math.round(grossCommission * 0.78); // after taxes & legal fees
     let loanPaidOffNote = '';
     let netCommission = commissionEarned;
 
@@ -856,8 +864,9 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
     }
   } else if (neg.mode === 'renewal') {
     const renewalCommission = Math.round(
-      terms.signOnBonus * (terms.commissionPct / 100) +
-        terms.monthlyWage * 1.5 * (terms.commissionPct / 100)
+      (terms.signOnBonus * (terms.commissionPct / 100) +
+        terms.monthlyWage * 0.85 * (terms.commissionPct / 100)) *
+        0.78
     );
     cashDelta = renewalCommission;
     totalCommissions += renewalCommission;

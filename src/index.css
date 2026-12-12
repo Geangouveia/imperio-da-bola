@@ -6,6 +6,10 @@
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
 
+  html.light {
+    color-scheme: light;
+  }
+
   html,
   body,
   #root {
@@ -21,7 +25,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom thin dark scrollbars */
+/* Custom thin scrollbars */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -32,12 +36,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.2);
+  background: rgba(148, 163, 184, 0.22);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.38);
+  background: rgba(148, 163, 184, 0.42);
 }
 
 @keyframes slideUp {
@@ -69,22 +73,261 @@
   }
 }
 
+@keyframes badgePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) rotate(-10deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.12) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes purchaseRing {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+@keyframes confettiFall {
+  0% {
+    transform: translateY(-20px) rotate(0deg);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(105vh) rotate(520deg);
+    opacity: 0;
+  }
+}
+
 .animate-slide-up {
-  animation: slideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.18s ease-out forwards;
+  animation: fadeIn 0.16s ease-out forwards;
 }
 
 .animate-pulse-soft {
   animation: pulseSoft 2s ease-in-out infinite;
 }
 
-.pitch-bg {
-  background-color: #060a10;
-  background-image:
-    radial-gradient(ellipse 65% 40% at 50% 0%, rgba(16, 185, 129, 0.14), transparent 70%),
-    radial-gradient(ellipse 50% 35% at 50% 100%, rgba(245, 158, 11, 0.08), transparent 70%);
+.purchase-badge-pop {
+  animation: badgePop 0.55s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
 }
 
+.purchase-ring {
+  animation: purchaseRing 1.7s ease-out infinite;
+}
+
+.purchase-ring-delayed {
+  animation: purchaseRing 1.7s ease-out 0.65s infinite;
+}
+
+.purchase-confetti {
+  animation: confettiFall 2.6s linear infinite;
+}
+
+/* Grounded Sports Matte Dark Mode */
+.pitch-bg {
+  background-color: #0b0f14;
+  background-image: linear-gradient(180deg, #0e141c 0%, #090d12 100%);
+}
+
+/* =========================================================================
+   MODO CLARO — VISUAL EDITORIAL ESPORTIVO (ALTO CONTRASTE)
+   ========================================================================= */
+html.light .pitch-bg {
+  background-color: #e6ebf0;
+  background-image: linear-gradient(180deg, #eef2f6 0%, #dde4ec 100%);
+}
+
+/* App Frame & Surfaces */
+html.light .bg-\[\#080e17\],
+html.light .bg-\[\#090f18\] {
+  background-color: #f3f5f8 !important;
+}
+
+html.light .bg-\[\#0b1320\]\/95 {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+}
+
+html.light .bg-\[\#0d1520\],
+html.light .bg-\[\#0d1520\]\/95,
+html.light .bg-\[\#101824\],
+html.light .bg-\[\#101927\],
+html.light .bg-\[\#111b2a\],
+html.light .bg-\[\#12161f\],
+html.light .bg-\[\#0f1826\] {
+  background-color: #ffffff !important;
+}
+
+html.light .bg-\[\#0e1623\],
+html.light .bg-\[\#0e1724\] {
+  background-color: #e8edf3 !important;
+}
+
+/* Hero / Feature Cards with dark gradients -> clean tinted paper cards */
+html.light .bg-gradient-to-br,
+html.light .bg-gradient-to-r {
+  --tw-gradient-from-position: 0%;
+  --tw-gradient-to-position: 100%;
+}
+
+html.light .from-\[\#121f30\],
+html.light .from-\[\#132234\],
+html.light .from-\[\#142336\],
+html.light .from-\[\#16253a\] {
+  --tw-gradient-from: #ffffff !important;
+  --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-from), var(--tw-gradient-to)) !important;
+}
+
+html.light .via-\[\#0e1726\],
+html.light .via-\[\#101927\],
+html.light .via-\[\#131d2d\],
+html.light .via-\[\#131e2e\],
+html.light .via-\[\#131e32\],
+html.light .via-\[\#131f30\],
+html.light .via-\[\#13202d\],
+html.light .via-\[\#132032\],
+html.light .via-\[\#151a2e\],
+html.light .via-\[\#151c2c\],
+html.light .via-\[\#152236\],
+html.light .via-\[\#171c2c\] {
+  --tw-gradient-via: #f8fafc !important;
+}
+
+html.light .to-\[\#0a111c\],
+html.light .to-\[\#0d1624\],
+html.light .to-\[\#0e1624\],
+html.light .to-\[\#0e1724\],
+html.light .to-\[\#0e1726\],
+html.light .to-\[\#0f1826\],
+html.light .to-\[\#101927\] {
+  --tw-gradient-to: #f1f5f9 !important;
+}
+
+/* Nested Slate Cards & Inputs */
+html.light .bg-slate-950,
+html.light .bg-slate-900,
+html.light .bg-slate-900\/95,
+html.light .bg-slate-900\/90,
+html.light .bg-slate-900\/80,
+html.light .bg-slate-900\/70 {
+  background-color: #f1f5f9 !important;
+}
+
+html.light .bg-slate-800,
+html.light .bg-slate-800\/90 {
+  background-color: #e2e8f0 !important;
+}
+
+html.light .hover\:bg-slate-800:hover,
+html.light .hover\:bg-slate-700:hover {
+  background-color: #cbd5e1 !important;
+}
+
+/* Borders */
+html.light .border-slate-800,
+html.light .border-slate-800\/90,
+html.light .border-slate-800\/80,
+html.light .border-slate-800\/70,
+html.light .border-slate-800\/60,
+html.light .border-slate-700,
+html.light .border-slate-700\/80 {
+  border-color: #cbd5e1 !important;
+}
+
+/* Shadows softer in Light Mode */
+html.light .shadow-black\/80,
+html.light .shadow-black\/70 {
+  --tw-shadow-color: rgba(15, 23, 42, 0.14) !important;
+}
+
+/* Typography in Light Mode */
+html.light .text-white {
+  color: #0f172a !important;
+}
+
+html.light .text-slate-100,
+html.light .text-slate-200 {
+  color: #1e293b !important;
+}
+
+html.light .text-slate-300 {
+  color: #334155 !important;
+}
+
+html.light .text-slate-400 {
+  color: #475569 !important;
+}
+
+html.light .text-slate-500 {
+  color: #64748b !important;
+}
+
+/* Saturated Accent Text Darkened for Crisp Readability on Light Cards */
+html.light .text-emerald-100,
+html.light .text-emerald-200,
+html.light .text-emerald-300,
+html.light .text-emerald-400 {
+  color: #047857 !important;
+}
+
+html.light .text-amber-200,
+html.light .text-amber-300,
+html.light .text-amber-400 {
+  color: #b45309 !important;
+}
+
+html.light .text-sky-200,
+html.light .text-sky-300,
+html.light .text-sky-400 {
+  color: #0369a1 !important;
+}
+
+html.light .text-rose-100,
+html.light .text-rose-200,
+html.light .text-rose-300,
+html.light .text-rose-400 {
+  color: #be123c !important;
+}
+
+html.light .text-purple-200,
+html.light .text-purple-300,
+html.light .text-purple-400 {
+  color: #6d28d9 !important;
+}
+
+html.light .text-indigo-300 {
+  color: #4338ca !important;
+}
+
+/* Keep solid colored buttons & badges with legible high-contrast text */
+html.light .club-badge-text,
+html.light .bg-rose-600,
+html.light .bg-rose-600\/80,
+html.light .bg-purple-500,
+html.light .bg-emerald-600,
+html.light .bg-sky-600,
+html.light .bg-slate-700.text-white,
+html.light .from-rose-500.text-white {
+  color: #ffffff !important;
+}
+
+html.light .bg-rose-950\/35 {
+  background-color: #fff1f2 !important;
+}

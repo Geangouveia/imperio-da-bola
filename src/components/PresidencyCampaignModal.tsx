@@ -152,3 +152,4 @@ export const PresidencyCampaignModal: React.FC<PresidencyCampaignModalProps> = (
     </div>
   );
 };
+

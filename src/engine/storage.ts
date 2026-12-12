@@ -15,6 +15,7 @@ import {
   generateRoundRobinSchedule,
 } from './worldGen';
 import { assignRivalAgenciesToPlayers, createRivalAgencies } from './v5Systems';
+import { getDefaultVices } from './v6Systems';
 
 const SAVE_KEY = 'imperio_da_bola_save_v1';
 
@@ -126,17 +127,28 @@ export function migrateGameState(raw: unknown): GameState | null {
       : createRivalAgencies();
   players = assignRivalAgenciesToPlayers(players, rivalAgencies);
 
+  const ownedClubIds =
+    Array.isArray(obj.ownedClubIds) && obj.ownedClubIds.length > 0
+      ? obj.ownedClubIds
+      : obj.ownedClubId
+        ? [obj.ownedClubId]
+        : [];
+
   const migrated: GameState = {
-    version: 5,
+    version: 6,
     started: obj.started ?? true,
     season: obj.season ?? 2026,
     week: obj.week ?? 1,
     agent: {
       ...obj.agent,
+      age: obj.agent.age ?? 28,
       divorces: obj.agent.divorces ?? 0,
       agencyResigned: obj.agent.agencyResigned ?? false,
       corruptionRisk: obj.agent.corruptionRisk ?? 0,
       staff: Array.isArray(obj.agent.staff) ? obj.agent.staff : [],
+      children: Array.isArray(obj.agent.children) ? obj.agent.children : [],
+      vices: obj.agent.vices ?? getDefaultVices(),
+      generation: obj.agent.generation ?? 1,
     },
     clubs,
     europeClubs,
@@ -166,6 +178,7 @@ export function migrateGameState(raw: unknown): GameState | null {
     scoutsRemaining:
       obj.scoutsRemaining ?? OFFICE_CONFIG[obj.agent.officeLevel || 1].scoutsPerWeek,
     ownedClubId: obj.ownedClubId ?? null,
+    ownedClubIds,
     executivePresidency: obj.executivePresidency ?? null,
     presidentInvites: createPresidentInvites(),
     clubEventUsedThisWeek: obj.clubEventUsedThisWeek ?? false,
@@ -204,6 +217,31 @@ export function migrateGameState(raw: unknown): GameState | null {
       obj.failedElections && typeof obj.failedElections === 'object'
         ? obj.failedElections
         : {},
+    bettingCompany: obj.bettingCompany ?? {
+      owned: false,
+      name: '',
+      level: 0,
+      weeklyProfit: 0,
+      sponsoredPlayerIds: [],
+    },
+    agencyHistory:
+      Array.isArray(obj.agencyHistory) && obj.agencyHistory.length > 0
+        ? obj.agencyHistory
+        : [
+            {
+              generation: 1,
+              ownerName: obj.agent.name,
+              startSeason: 2026,
+              ageStart: obj.agent.age ?? 28,
+              outcome: 'No comando da empresa',
+              dealsClosed: obj.agent.dealsClosed ?? 0,
+              trophies: obj.agent.trophiesAsOwner ?? 0,
+            },
+          ],
+    lotteryPlayedThisWeek: obj.lotteryPlayedThisWeek ?? false,
+    lastPurchasedClubId: null,
+    bankrupt: obj.bankrupt ?? false,
+    bankruptReason: obj.bankruptReason,
   };
 
   if (migrated.sponsorOffers.length === 0 && migrated.agencySponsors.length < 3) {

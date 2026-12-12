@@ -55,6 +55,10 @@ import {
   generateRichWeeklyPressNews,
   runNationalTeamCallup,
 } from './v5Systems';
+import {
+  getClubOwnershipMinRep,
+  processWeeklyVicesAndBankruptcy,
+} from './v6Systems';
 
 function simulateMatch(
   home: Club,
@@ -547,16 +551,16 @@ export function advanceWeek(state: GameState): GameState {
     return p;
   });
 
-  // 3. Weekly Agency Finances (Commissions + Dividends - Office Cost)
+  // 3. Weekly Agency Finances (Harder & More Realistic Economy!)
   const clients = players.filter((p) => p.isClient);
   const salaryCommWeekly = Math.round(
     clients.reduce(
-      (sum, c) => sum + (c.clubId ? (c.monthlyWage * (c.commissionPct / 100)) / 4 : 0),
+      (sum, c) => sum + (c.clubId ? (c.monthlyWage * (Math.min(12, c.commissionPct) / 100)) / 5 : 0),
       0
     )
   );
   const sponsorCommWeekly = Math.round(
-    clients.reduce((sum, c) => sum + (c.monthlySponsor * (c.commissionPct / 100)) / 4, 0)
+    clients.reduce((sum, c) => sum + (c.monthlySponsor * (Math.min(12, c.commissionPct) / 100)) / 5, 0)
   );
 
   // Minority share dividends
@@ -580,6 +584,7 @@ export function advanceWeek(state: GameState): GameState {
   const assetRent = state.assets.reduce((s, a) => s + a.weeklyRent, 0);
   const assetUpkeep = state.assets.reduce((s, a) => s + a.weeklyUpkeep, 0);
   const harasUpkeep = state.haras.owned ? state.haras.weeklyUpkeep : 0;
+  const bettingCoProfit = state.bettingCompany?.owned ? state.bettingCompany.weeklyProfit : 0;
   const staffWages = (state.agent.staff ?? []).reduce((s, st) => s + st.weeklySalary, 0);
   const extraStaffScouts = (state.agent.staff ?? []).filter(
     (st) => st.role === 'Olheiro Ex-Atleta'
@@ -621,6 +626,7 @@ export function advanceWeek(state: GameState): GameState {
     salaryCommWeekly +
     sponsorCommWeekly +
     sponsorAgencyIncome +
+    bettingCoProfit +
     shareDividends +
     assetRent -
     finalOfficeCost -
@@ -643,10 +649,13 @@ export function advanceWeek(state: GameState): GameState {
     ];
   }
 
-  // 4. Owned Club Weekly Finances
-  if (state.ownedClubId) {
+  // 4. Owned Club(s) Weekly Finances (Multi-Club Holding!)
+  const ownedSet = new Set(
+    state.ownedClubIds?.length ? state.ownedClubIds : state.ownedClubId ? [state.ownedClubId] : []
+  );
+  if (ownedSet.size > 0) {
     clubs = clubs.map((c) => {
-      if (c.id !== state.ownedClubId) return c;
+      if (!ownedSet.has(c.id)) return c;
       const squad = players.filter((p) => p.clubId === c.id);
       const weeklyWages = Math.round(
         squad.reduce((s, p) => s + p.monthlyWage / 4, 0) + c.coach.monthlyWage / 4
@@ -813,7 +822,14 @@ export function advanceWeek(state: GameState): GameState {
     clubEventUsedThisWeek: false,
     horseBetDoneThisWeek: false,
     partyHostedThisWeek: false,
+    lotteryPlayedThisWeek: false,
   };
+
+  // V6: Process personal vices (alcohol/smoking) & bankruptcy check!
+  nextState = processWeeklyVicesAndBankruptcy(nextState);
+  if (nextState.bankrupt) {
+    return nextState;
+  }
 
   // Settle ImpérioBet Football Bets from simulated round!
   nextState = settleFootballBets(nextState, recentMatches);
@@ -1105,6 +1121,8 @@ export function startNextSeason(state: GameState): GameState {
     week: 1,
     agent: {
       ...state.agent,
+      age: (state.agent.age ?? 28) + 1,
+      children: (state.agent.children ?? []).map((ch) => ({ ...ch, age: ch.age + 1 })),
       cash: agentCash,
       reputation: clamp(state.agent.reputation + repDelta, 0, 100),
       trophiesAsOwner,
@@ -1435,12 +1453,15 @@ export function buyClubSharesAction(
   if (actualPct <= 0) return { state, feedback: 'Você já possui 100% deste clube.' };
 
   const willBecomeOwner = club.sharesOwned + actualPct >= 100;
-  if (willBecomeOwner && state.ownedClubId && state.ownedClubId !== club.id) {
-    return {
-      state,
-      feedback:
-        'Você já preside outro clube! Venda parte das ações do clube atual antes de assumir 100% de um novo.',
-    };
+  // V6 MULTI-CLUB HOLDING: Can buy as many clubs as desired as long as you meet reputation & cash!
+  if (willBecomeOwner) {
+    const minRep = getClubOwnershipMinRep(club.division);
+    if (state.agent.reputation < minRep) {
+      return {
+        state,
+        feedback: `Para assumir 100% de um clube da Série ${getDivisionLetter(club.division)}, sua empresa precisa de Reputação mínima ${minRep} (sua: ${state.agent.reputation}).`,
+      };
+    }
   }
 
   const cost = Math.round((club.valuation * (actualPct / 100)) / 10_000) * 10_000;
@@ -1492,7 +1513,11 @@ export function buyClubSharesAction(
       },
       clubs: nextClubs,
       ownedClubId: willBecomeOwner ? club.id : state.ownedClubId,
-      news: news.slice(0, 40),
+      ownedClubIds: willBecomeOwner
+        ? Array.from(new Set([...(state.ownedClubIds ?? []), club.id]))
+        : state.ownedClubIds ?? [],
+      lastPurchasedClubId: willBecomeOwner ? club.id : state.lastPurchasedClubId,
+      news: news.slice(0, 45),
       financeLogs: [
         {
           id: uid('fin'),
@@ -1533,6 +1558,11 @@ export function sellClubSharesAction(
   const proceeds = Math.round((club.valuation * (actualPct / 100) * 0.95) / 10_000) * 10_000;
   const remaining = club.sharesOwned - actualPct;
 
+  const nextOwnedIds =
+    remaining < 100
+      ? (state.ownedClubIds ?? []).filter((id) => id !== clubId)
+      : state.ownedClubIds ?? [];
+
   const nextState: GameState = {
     ...state,
     agent: {
@@ -1542,7 +1572,11 @@ export function sellClubSharesAction(
     clubs: state.clubs.map((c) =>
       c.id === clubId ? { ...c, sharesOwned: remaining } : c
     ),
-    ownedClubId: state.ownedClubId === clubId && remaining < 100 ? null : state.ownedClubId,
+    ownedClubIds: nextOwnedIds,
+    ownedClubId:
+      state.ownedClubId === clubId && remaining < 100
+        ? nextOwnedIds[0] ?? null
+        : state.ownedClubId,
     financeLogs: [
       {
         id: uid('fin'),

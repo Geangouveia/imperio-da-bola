@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Award,
+  BadgeDollarSign,
+  Baby,
   Building2,
   Car,
+  Cigarette,
   Copy,
   Download,
   Eye,
@@ -12,6 +16,7 @@ import {
   Handshake,
   Heart,
   HeartCrack,
+  History,
   Home as HomeIcon,
   Landmark,
   Megaphone,
@@ -20,12 +25,14 @@ import {
   RotateCcw,
   ShieldCheck,
   Smartphone,
-  Sparkles,
+  Ticket,
   Trees,
   TrendingUp,
   Trophy,
   Upload,
+  UserCheck,
   Wallet,
+  Wine,
 } from 'lucide-react';
 import { AgentSkills, AssetKind, Division, GameState, OFFICE_CONFIG } from '../engine/types';
 import { formatMoney, getLifestylePrestige } from '../engine/format';
@@ -35,6 +42,11 @@ import {
   HORSE_RACE_CARD,
   getNextRoundFixturesForBetting,
 } from '../engine/v3Systems';
+import {
+  AGENCY_BUYER_PROFILES,
+  BETTING_CO_TIERS,
+  getDefaultVices,
+} from '../engine/v6Systems';
 import { exportSaveJson } from '../engine/storage';
 
 interface EmpireTabProps {
@@ -62,6 +74,14 @@ interface EmpireTabProps {
   onBetHorseRace: (horseIdx: number, stake: number) => void;
   onOrderSabotage: (playerId: string) => void;
   onHostParty: (scale: 'balada' | 'festa_mansao') => void;
+  onOpenOrUpgradeBettingCo: (customName?: string) => void;
+  onSponsorPlayerWithBettingCo: (playerId: string) => void;
+  onBuyLotteryTicket: () => void;
+  onDrinkAlcohol: () => void;
+  onSmokeCigarette: () => void;
+  onTreatVice: (kind: 'alcohol' | 'smoking') => void;
+  onHaveChild: () => void;
+  onSucceedCompany: (mode: 'child' | 'sell_buyer', targetId: string) => void;
   onImportSaveText: (jsonText: string) => void;
   onToast: (msg: string) => void;
 }
@@ -91,6 +111,14 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
   onBetHorseRace,
   onOrderSabotage,
   onHostParty,
+  onOpenOrUpgradeBettingCo,
+  onSponsorPlayerWithBettingCo,
+  onBuyLotteryTicket,
+  onDrinkAlcohol,
+  onSmokeCigarette,
+  onTreatVice,
+  onHaveChild,
+  onSucceedCompany,
   onImportSaveText,
   onToast,
 }) => {
@@ -103,8 +131,14 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
   const [importText, setImportText] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmCheat, setConfirmCheat] = useState(false);
+  const [betCoNameInput, setBetCoNameInput] = useState('');
+  const [showBuyers, setShowBuyers] = useState(false);
+  const [confirmSellId, setConfirmSellId] = useState<string | null>(null);
 
   const { agent } = state;
+  const vices = agent.vices ?? getDefaultVices();
+  const children = agent.children ?? [];
+  const hasAddiction = vices.alcoholAddicted || vices.smokingAddicted;
   const clients = state.players.filter((p) => p.isClient);
   const office = OFFICE_CONFIG[agent.officeLevel];
   const nextOffice = OFFICE_CONFIG[agent.officeLevel + 1];
@@ -169,10 +203,10 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
           [
             { id: 'agency', label: 'Agência', badge: agent.skillPoints || undefined },
             { id: 'bank', label: 'Banco', badge: state.loans.length || undefined },
-            { id: 'bets', label: '🎰 Apostas', badge: state.activeBets.length || undefined },
-            { id: 'assets', label: 'Bens & 📱' },
-            { id: 'haras', label: '🐎 Haras' },
-            { id: 'love', label: '❤️ Amor' },
+            { id: 'bets', label: 'Apostas & Loteria', badge: state.activeBets.length || undefined },
+            { id: 'assets', label: 'Bens & Luxo' },
+            { id: 'haras', label: 'Haras' },
+            { id: 'love', label: 'Vida & Família', badge: hasAddiction ? 1 : undefined },
           ] as const
         ).map((t) => (
           <button
@@ -182,7 +216,7 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
               subTab === t.id
                 ? t.id === 'bets'
                   ? 'bg-purple-500 text-white shadow'
-                  : 'bg-emerald-500 text-slate-950 shadow'
+                  : 'bg-emerald-600 text-white shadow'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -208,7 +242,7 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
                 </div>
                 <h2 className="text-xl font-black text-white">{agent.name}</h2>
                 <div className="text-xs text-slate-400 mt-0.5">
-                  Nv.{agent.level} • Rep <strong className="text-amber-300">{agent.reputation}</strong> • Luxo{' '}
+                  <strong className="text-slate-200">{agent.age} anos</strong> • Ger. {agent.generation ?? 1} • Nv.{agent.level} • Rep <strong className="text-amber-300">{agent.reputation}</strong> • Luxo{' '}
                   <strong className="text-sky-300">{lifestylePrestige}</strong>
                 </div>
               </div>
@@ -288,11 +322,102 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
             </div>
           )}
 
+          {/* SUA CASA DE APOSTAS PRÓPRIA (PATROCINAR & ALICIAR ATLETAS) */}
+          {(() => {
+            const betCo = state.bettingCompany;
+            const nextTier = BETTING_CO_TIERS[(betCo?.level ?? 0) + 1];
+            const currTier = betCo?.owned ? BETTING_CO_TIERS[betCo.level] : null;
+            const rivalStarsToSponsor = state.players
+              .filter(
+                (p) =>
+                  !p.retired &&
+                  !p.isClient &&
+                  p.rivalAgencyId &&
+                  !betCo?.sponsoredPlayerIds.includes(p.id)
+              )
+              .sort((a, b) => b.ovr - a.ovr)
+              .slice(0, 4);
+
+            return (
+              <div className="bg-[#101927] border border-amber-500/35 rounded-2xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <BadgeDollarSign className="w-4 h-4" />
+                    {betCo?.owned ? `Sua Bet: ${betCo.name} (Nv.${betCo.level}/3)` : 'Abrir Sua Casa de Apostas'}
+                  </h3>
+                  {betCo?.owned && (
+                    <span className="text-[11px] font-black text-emerald-400 tabular-nums">
+                      +{formatMoney(betCo.weeklyProfit)}/sem
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {betCo?.owned
+                    ? `Patrocinados ativos: ${betCo.sponsoredPlayerIds.length}/${currTier?.maxSponsored ?? 3}. Jogadores patrocinados pela sua bet aceitam aliciamento com -35% luvas e +12 paciência!`
+                    : 'Abra sua própria plataforma de apostas esportivas para lucrar toda semana e patrocinar jogadores de outras agências para aliciá-los com mais facilidade.'}
+                </p>
+
+                {!betCo?.owned && (
+                  <input
+                    type="text"
+                    maxLength={22}
+                    value={betCoNameInput}
+                    onChange={(e) => setBetCoNameInput(e.target.value)}
+                    placeholder={`Nome da marca (ex.: ${agent.agencyName.split(' ')[0]}Bet)`}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
+                  />
+                )}
+
+                {nextTier && (
+                  <button
+                    disabled={agent.cash < nextTier.cost || agent.reputation < nextTier.minRep}
+                    onClick={() => onOpenOrUpgradeBettingCo(betCoNameInput || undefined)}
+                    className="w-full py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black text-xs flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <span>
+                      {agent.reputation < nextTier.minRep
+                        ? `Requer Rep ${nextTier.minRep} • ${nextTier.name}`
+                        : betCo?.owned
+                          ? `Expandir: ${nextTier.name}`
+                          : `Fundar: ${nextTier.name}`}
+                    </span>
+                    <span className="tabular-nums">{formatMoney(nextTier.cost)}</span>
+                  </button>
+                )}
+
+                {betCo?.owned && rivalStarsToSponsor.length > 0 && (
+                  <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">
+                      Patrocinar alvos de agências rivais (R$ 30k • facilita aliciamento):
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {rivalStarsToSponsor.map((p) => (
+                        <button
+                          key={p.id}
+                          disabled={
+                            agent.cash < 30_000 ||
+                            betCo.sponsoredPlayerIds.length >= (currTier?.maxSponsored ?? 3)
+                          }
+                          onClick={() => onSponsorPlayerWithBettingCo(p.id)}
+                          className="text-left px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-amber-500/15 disabled:opacity-35 border border-slate-800 cursor-pointer"
+                        >
+                          <div className="text-[11px] font-bold text-white truncate">{p.name}</div>
+                          <div className="text-[10px] text-amber-300 font-bold">OVR {p.ovr} • 30k</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* Parcerias & Patrocínios da Agência */}
           <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4" />
+                <Handshake className="w-4 h-4" />
                 Parcerias & Patrocínios da Agência
               </h3>
               <span className="text-[10px] text-slate-400">{state.agencySponsors.length}/3 ativos</span>
@@ -506,6 +631,137 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
                         style={{ width: `${r.rivalry}%` }}
                       />
                     </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* SUCESSÃO, APOSENTADORIA & VENDA DA EMPRESA */}
+          <div className="bg-[#101927] border border-slate-800 rounded-2xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
+                <UserCheck className="w-4 h-4" />
+                Sucessão & Venda da Empresa
+              </h3>
+              <span className="text-[10px] font-bold text-slate-400">
+                Ger. {agent.generation ?? 1}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Quando quiser se aposentar, passe a empresa para um <strong>filho maior de 18 anos</strong> ou <strong>venda o controle</strong> para outro empresário e continue jogando na pele do novo dono!
+            </p>
+
+            {/* Eligible adult children */}
+            {children.filter((c) => c.age >= 18).length > 0 && (
+              <div className="space-y-1.5">
+                {children
+                  .filter((c) => c.age >= 18)
+                  .map((c) => (
+                    <div
+                      key={c.id}
+                      className="flex items-center justify-between bg-emerald-500/10 border border-emerald-500/35 rounded-xl px-3 py-2"
+                    >
+                      <div>
+                        <div className="text-xs font-extrabold text-white">{c.name} ({c.age}a)</div>
+                        <div className="text-[10px] text-emerald-300">Herdeiro pronto • Talento {c.talent}/10</div>
+                      </div>
+                      <button
+                        onClick={() => onSucceedCompany('child', c.id)}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black cursor-pointer"
+                      >
+                        Passar Comando
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            )}
+
+            <button
+              onClick={() => setShowBuyers((v) => !v)}
+              className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+            >
+              {showBuyers ? 'Ocultar Compradores da Empresa' : 'Aposentar / Vender Empresa a Outro Empresário'}
+            </button>
+
+            {showBuyers && (
+              <div className="space-y-2 pt-1 animate-fade-in">
+                {AGENCY_BUYER_PROFILES.map((buyer) => (
+                  <div
+                    key={buyer.id}
+                    className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-extrabold text-white">
+                          {buyer.name} ({buyer.age} anos)
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">{buyer.bio}</div>
+                      </div>
+                      <span className="text-[10px] font-black text-emerald-400 shrink-0 tabular-nums">
+                        +{formatMoney(buyer.cashInjection)}
+                      </span>
+                    </div>
+                    {confirmSellId === buyer.id ? (
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => {
+                            onSucceedCompany('sell_buyer', buyer.id);
+                            setConfirmSellId(null);
+                            setShowBuyers(false);
+                          }}
+                          className="flex-1 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer"
+                        >
+                          Confirmar e Jogar como {buyer.name.split(' ')[0]}
+                        </button>
+                        <button
+                          onClick={() => setConfirmSellId(null)}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-bold cursor-pointer"
+                        >
+                          Voltar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmSellId(buyer.id)}
+                        className="w-full py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[11px] font-extrabold cursor-pointer"
+                      >
+                        Vender para {buyer.name} e Assumir Carreira Dele
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* HISTÓRICO DE GERAÇÕES DA EMPRESA */}
+          {state.agencyHistory && state.agencyHistory.length > 0 && (
+            <div className="bg-[#101927] border border-slate-800 rounded-2xl p-4 space-y-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <History className="w-4 h-4 text-amber-400" />
+                Histórico da {agent.agencyName} ({state.agencyHistory.length} {state.agencyHistory.length === 1 ? 'era' : 'eras'})
+              </h3>
+              <div className="space-y-2">
+                {state.agencyHistory.map((h) => (
+                  <div
+                    key={`${h.generation}-${h.ownerName}`}
+                    className="bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-extrabold text-white">
+                        {h.generation}ª Ger. • {h.ownerName}
+                      </span>
+                      <span className="text-[10px] font-bold text-amber-300 tabular-nums">
+                        {h.startSeason}–{h.endSeason ?? 'Atual'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">{h.outcome}</div>
+                    {h.endSeason && (
+                      <div className="text-[10px] text-slate-500 mt-1 tabular-nums">
+                        {h.dealsClosed} negócios fechados • {h.trophies} título(s)
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -736,9 +992,34 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
 
         return (
           <div className="space-y-3.5">
-            <div className="rounded-3xl bg-gradient-to-br from-purple-500/20 via-[#151a2e] to-[#0e1726] border border-purple-500/40 p-4">
+            {/* LOTERIA MEGA DA BOLA — PRÊMIO DE R$ 10 MILHÕES */}
+            <div className="rounded-2xl bg-[#101927] border-2 border-amber-500/50 p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-amber-300">
+                  <Ticket className="w-4 h-4" />
+                  Mega da Bola — Bilhete da Sorte
+                </div>
+                <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-400 text-slate-950">
+                  PRÊMIO R$ 10M
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-300 leading-relaxed">
+                Tente a sorte semanal com um bilhete de <strong>R$ 1.500</strong>: Quadra paga R$ 15 mil, Quina R$ 220 mil e a Sena paga <strong>R$ 10 MILHÕES</strong> na hora — pode mudar sua vida já na 1ª temporada!
+              </p>
+              <button
+                disabled={state.lotteryPlayedThisWeek || agent.cash < 1_500}
+                onClick={onBuyLotteryTicket}
+                className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black text-xs cursor-pointer disabled:cursor-not-allowed"
+              >
+                {state.lotteryPlayedThisWeek
+                  ? 'Bilhete desta semana já sorteado — volte semana que vem'
+                  : 'Comprar Bilhete Mega da Bola (R$ 1.500)'}
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-[#101927] border border-purple-500/40 p-4">
               <div className="text-xs font-black uppercase tracking-wider text-purple-300">
-                🎰 ImpérioBet — Casa de Apostas & Hipódromo
+                ImpérioBet — Apostas Esportivas & Hipódromo
               </div>
               <p className="text-[11px] text-slate-300 mt-1">
                 Aposte nos jogos reais da próxima rodada do Brasileirão, no páreo ao vivo de cavalos — ou arrisque no submundo!
@@ -1157,9 +1438,190 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
         </div>
       )}
 
-      {/* ================= 5. RELACIONAMENTOS (AMOR, CASAMENTO & TRAIÇÃO) ================= */}
+      {/* ================= 5. VIDA PESSOAL (VÍCIOS, FAMÍLIA, RELACIONAMENTO & FESTAS) ================= */}
       {subTab === 'love' && (
         <div className="space-y-3.5">
+          {/* SAÚDE & VÍCIOS DO EMPRESÁRIO (ÁLCOOL & CIGARRO + RISCO DE FALÊNCIA!) */}
+          <div
+            className={`bg-[#101927] border rounded-2xl p-4 space-y-3 ${
+              hasAddiction ? 'border-rose-500/60' : 'border-slate-800'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
+                <Activity className="w-4 h-4 text-emerald-400" />
+                Saúde, Rotina & Vícios ({agent.age} anos)
+              </div>
+              {hasAddiction && (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded bg-rose-600 text-white">
+                  VÍCIO ATIVO
+                </span>
+              )}
+            </div>
+
+            {/* Health & Stress bars */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className="flex justify-between text-[10px] font-bold mb-1">
+                  <span className="text-emerald-400">Saúde</span>
+                  <span className="text-white tabular-nums">{vices.health}%</span>
+                </div>
+                <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all ${vices.health < 40 ? 'bg-rose-500' : 'bg-emerald-500'}`}
+                    style={{ width: `${vices.health}%` }}
+                  />
+                </div>
+              </div>
+              <div>
+                <div className="flex justify-between text-[10px] font-bold mb-1">
+                  <span className="text-amber-300">Estresse</span>
+                  <span className="text-white tabular-nums">{vices.stress}%</span>
+                </div>
+                <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all ${vices.stress >= 70 ? 'bg-rose-500' : 'bg-amber-400'}`}
+                    style={{ width: `${vices.stress}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Addiction risk meters */}
+            <div className="grid grid-cols-2 gap-2 text-[10px]">
+              <div className="bg-slate-900 border border-slate-800 rounded-xl p-2">
+                <div className="flex justify-between font-bold">
+                  <span className="text-slate-400">Risco Álcool</span>
+                  <span className={vices.alcoholAddicted ? 'text-rose-400 font-black' : 'text-amber-300'}>
+                    {vices.alcoholAddicted ? 'VICIADO' : `${vices.alcoholRisk}%`}
+                  </span>
+                </div>
+                <div className="text-[9px] text-slate-500 mt-0.5">Consumos: {vices.drinkCount}x</div>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 rounded-xl p-2">
+                <div className="flex justify-between font-bold">
+                  <span className="text-slate-400">Risco Cigarro</span>
+                  <span className={vices.smokingAddicted ? 'text-rose-400 font-black' : 'text-amber-300'}>
+                    {vices.smokingAddicted ? 'VICIADO' : `${vices.smokingRisk}%`}
+                  </span>
+                </div>
+                <div className="text-[9px] text-slate-500 mt-0.5">Consumos: {vices.smokeCount}x</div>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Beber ou fumar alivia o estresse momentaneamente, mas cada uso eleva a chance de desenvolver <strong>dependência química</strong>. Viciado, você perde dinheiro toda semana e pode <strong>falir todo o patrimônio</strong>!
+            </p>
+
+            {/* Drink & Smoke buttons */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                disabled={agent.cash < 1_200}
+                onClick={onDrinkAlcohol}
+                className="py-2.5 px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-35 border border-amber-500/35 text-amber-200 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Wine className="w-4 h-4 text-amber-400" />
+                Beber (R$ 1,2k)
+              </button>
+              <button
+                disabled={agent.cash < 350}
+                onClick={onSmokeCigarette}
+                className="py-2.5 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 border border-slate-700 text-slate-200 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Cigarette className="w-4 h-4 text-slate-300" />
+                Fumar (R$ 350)
+              </button>
+            </div>
+
+            {/* Rehab buttons when addicted */}
+            {hasAddiction && (
+              <div className="pt-2 border-t border-rose-500/30 space-y-1.5">
+                <div className="text-[10px] font-black uppercase text-rose-400 flex items-center gap-1">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  Tratamento Médico / Clínica de Reabilitação (evite a falência!)
+                </div>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {vices.alcoholAddicted && (
+                    <button
+                      disabled={agent.cash < 240_000}
+                      onClick={() => onTreatVice('alcohol')}
+                      className="w-full py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-black cursor-pointer"
+                    >
+                      Internação p/ Álcool — R$ 240 mil (68% cura)
+                    </button>
+                  )}
+                  {vices.smokingAddicted && (
+                    <button
+                      disabled={agent.cash < 110_000}
+                      onClick={() => onTreatVice('smoking')}
+                      className="w-full py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-black cursor-pointer"
+                    >
+                      Tratamento p/ Tabagismo — R$ 110 mil (75% cura)
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* FAMÍLIA & FILHOS (HERDEIROS DA EMPRESA) */}
+          <div className="bg-[#101927] border border-slate-800 rounded-2xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
+                <Baby className="w-4 h-4" />
+                Filhos & Herdeiros ({children.length}/4)
+              </div>
+              <span className="text-[10px] text-slate-400">Assumem aos 18 anos</span>
+            </div>
+
+            {children.length > 0 ? (
+              <div className="space-y-1.5">
+                {children.map((ch) => (
+                  <div
+                    key={ch.id}
+                    className="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <div className="font-extrabold text-white">{ch.name}</div>
+                      <div className="text-[10px] text-slate-400">
+                        {ch.age} {ch.age === 1 ? 'ano' : 'anos'} • Talento Empresarial {ch.talent}/10
+                      </div>
+                    </div>
+                    {ch.age >= 18 ? (
+                      <button
+                        onClick={() => onSucceedCompany('child', ch.id)}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black cursor-pointer"
+                      >
+                        Passar Empresa
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-bold text-slate-500">
+                        -{18 - ch.age}a p/ assumir
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-[11px] text-slate-400">
+                Você ainda não tem filhos. Case ou chegue a 10 semanas de namoro para formar família e criar seu sucessor!
+              </div>
+            )}
+
+            <button
+              disabled={
+                !state.partner ||
+                (state.partner.status !== 'casada' && state.partner.weeksTogether < 10) ||
+                children.length >= 4 ||
+                agent.cash < 35_000
+              }
+              onClick={onHaveChild}
+              className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-black text-xs cursor-pointer disabled:cursor-not-allowed"
+            >
+              Ter Filho (R$ 35 mil)
+            </button>
+          </div>
+
           {state.partner ? (
             <div className="space-y-3">
               {/* Partner Profile */}

@@ -50,7 +50,7 @@ export const ClubBadge: React.FC<ClubBadgeProps> = ({ club, size = 'md' }) => {
           strokeWidth="2"
         />
       </svg>
-      <span className="absolute font-black tracking-tight text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+      <span className="club-badge-text absolute font-black tracking-tight text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
         {club.shortName}
       </span>
     </div>

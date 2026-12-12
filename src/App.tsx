@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import {
   Briefcase,
+  CheckCircle2,
   Crown,
   Gem,
   Home,
-  Sparkles,
-  Store,
+  Moon,
   Star,
+  Store,
+  Sun,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -70,6 +72,18 @@ import {
   closePresidencyCampaign,
   startPresidencyCampaignAction,
 } from './engine/v5Systems';
+import {
+  buyLotteryTicketAction,
+  clearPurchaseAnimation,
+  drinkAlcoholAction,
+  haveChildAction,
+  openOrUpgradeBettingCompanyAction,
+  selectActiveOwnedClubAction,
+  smokeCigaretteAction,
+  sponsorPlayerWithBettingCoAction,
+  succeedCompanyAction,
+  treatViceAction,
+} from './engine/v6Systems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -82,8 +96,11 @@ import { EventModal } from './components/EventModal';
 import { SeasonSummaryModal } from './components/SeasonSummaryModal';
 import { ClubSquadModal } from './components/ClubSquadModal';
 import { PresidencyCampaignModal } from './components/PresidencyCampaignModal';
+import { ClubPurchaseOverlay } from './components/ClubPurchaseOverlay';
+import { BankruptcyModal } from './components/BankruptcyModal';
 
 type TabId = 'home' | 'clients' | 'market' | 'club' | 'agency';
+const THEME_KEY = 'imperio_da_bola_theme';
 
 export function App() {
   const [savedExists, setSavedExists] = useState<boolean>(() => Boolean(loadGame()));
@@ -92,6 +109,30 @@ export function App() {
   const [marketSubTabHint, setMarketSubTabHint] = useState<'offers' | 'scout' | 'brasil' | 'europa'>('offers');
   const [inspectSquadClubId, setInspectSquadClubId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      return saved === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'light') {
+      root.classList.add('light');
+    } else {
+      root.classList.remove('light');
+    }
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -99,7 +140,7 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
+    const t = setTimeout(() => setToast(null), 3800);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -122,7 +163,7 @@ export function App() {
     const fresh = createNewGame(agentName, agencyName);
     setState(fresh);
     setActiveTab('home');
-    showToast(`Bem-vindo à ${fresh.agent.agencyName}! Boa sorte na carreira!`);
+    showToast(`Bem-vindo à ${fresh.agent.agencyName}! Boa sorte na carreira.`);
   };
 
   const handleResetGame = () => {
@@ -146,6 +187,8 @@ export function App() {
     return (
       <StartScreen
         hasSavedGame={savedExists}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onContinue={handleContinue}
         onStartNew={handleStartNew}
         onImportSaveText={handleImportSaveText}
@@ -252,8 +295,10 @@ export function App() {
     setState((prev) => (prev ? applyNegotiationTactic(prev, tactic) : prev));
   };
 
+  const hasAddiction =
+    Boolean(state.agent.vices?.alcoholAddicted) || Boolean(state.agent.vices?.smokingAddicted);
   const empireBadgeCount =
-    state.agent.skillPoints + (state.loans.length > 0 ? 1 : 0);
+    state.agent.skillPoints + (state.loans.length > 0 ? 1 : 0) + (hasAddiction ? 1 : 0);
 
   const navItems: {
     id: TabId;
@@ -280,7 +325,12 @@ export function App() {
     },
     {
       id: 'club',
-      label: state.ownedClubId || state.executivePresidency ? 'Meu Clube' : 'Clubes',
+      label:
+        (state.ownedClubIds?.length ?? 0) > 1
+          ? `Clubes (${state.ownedClubIds.length})`
+          : state.ownedClubId || state.executivePresidency
+            ? 'Meu Clube'
+            : 'Clubes',
       icon: <Crown className="w-5 h-5" />,
       highlight: Boolean(state.ownedClubId || state.executivePresidency),
     },
@@ -297,11 +347,11 @@ export function App() {
       {/* Mobile-first App Frame */}
       <div className="w-full max-w-[460px] min-h-[100dvh] bg-[#080e17] sm:border-x border-slate-800/80 flex flex-col relative shadow-2xl shadow-black/80">
         {/* Sticky Top HUD */}
-        <header className="sticky top-0 z-30 bg-[#0b1320]/95 backdrop-blur-md border-b border-slate-800/90 px-3.5 py-2.5">
+        <header className="sticky top-0 z-30 bg-[#0b1320]/95 backdrop-blur-md border-b border-slate-800/90 px-3 py-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-slate-950 shrink-0 shadow">
-                <Briefcase className="w-4 h-4 stroke-[2.5]" />
+              <div className="w-8 h-8 rounded-xl bg-emerald-600 flex items-center justify-center text-white shrink-0">
+                <Briefcase className="w-4 h-4 stroke-[2.3]" />
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-black text-white truncate leading-tight">
@@ -312,16 +362,26 @@ export function App() {
                     <Star className="w-2.5 h-2.5 fill-amber-300" />
                     {state.agent.reputation}
                   </span>
+                  <span>• {state.agent.age}a</span>
                   <span>• Nv.{state.agent.level}</span>
-                  {state.partner && (
-                    <span>• {state.partner.status === 'casada' ? '💍' : '❤️'}</span>
-                  )}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                title={theme === 'dark' ? 'Modo Claro' : 'Modo Escuro'}
+                className="p-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white cursor-pointer"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="w-3.5 h-3.5 text-amber-400" />
+                ) : (
+                  <Moon className="w-3.5 h-3.5 text-sky-400" />
+                )}
+              </button>
+              <div className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center gap-1.5">
                 <Wallet className="w-3.5 h-3.5 text-emerald-400" />
                 <span
                   className={`text-xs font-black tabular-nums ${
@@ -338,8 +398,8 @@ export function App() {
         {/* Floating Toast */}
         {toast && (
           <div className="fixed top-16 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-[420px] pointer-events-none">
-            <div className="bg-slate-900/95 border border-emerald-500/45 text-emerald-100 text-xs font-bold px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-2 animate-slide-up">
-              <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
+            <div className="bg-[#0d1520] border border-emerald-500/50 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-slide-up">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="leading-snug">{toast}</span>
             </div>
           </div>
@@ -402,6 +462,9 @@ export function App() {
               onHostClubEvent={(evType) => runFeedbackAction((p) => hostClubEventAction(p, evType))}
               onSponsorClub={(cid) => runFeedbackAction((p) => sponsorClubAction(p, cid))}
               onInspectClubSquad={(cid) => setInspectSquadClubId(cid)}
+              onSelectOwnedClub={(cid) =>
+                setState((prev) => (prev ? selectActiveOwnedClubAction(prev, cid) : prev))
+              }
             />
           )}
 
@@ -431,6 +494,14 @@ export function App() {
               onBetHorseRace={(idx, stake) => runFeedbackAction((p) => betOnHorseRaceAction(p, idx, stake))}
               onOrderSabotage={(pid) => runFeedbackAction((p) => orderPlayerSabotageAction(p, pid))}
               onHostParty={(scale) => runFeedbackAction((p) => hostPlayerPartyAction(p, scale))}
+              onOpenOrUpgradeBettingCo={(name) => runFeedbackAction((p) => openOrUpgradeBettingCompanyAction(p, name))}
+              onSponsorPlayerWithBettingCo={(pid) => runFeedbackAction((p) => sponsorPlayerWithBettingCoAction(p, pid))}
+              onBuyLotteryTicket={() => runFeedbackAction((p) => buyLotteryTicketAction(p))}
+              onDrinkAlcohol={() => runFeedbackAction((p) => drinkAlcoholAction(p))}
+              onSmokeCigarette={() => runFeedbackAction((p) => smokeCigaretteAction(p))}
+              onTreatVice={(kind) => runFeedbackAction((p) => treatViceAction(p, kind))}
+              onHaveChild={() => runFeedbackAction((p) => haveChildAction(p))}
+              onSucceedCompany={(mode, tid) => runFeedbackAction((p) => succeedCompanyAction(p, mode, tid))}
               onImportSaveText={handleImportSaveText}
               onToast={showToast}
             />
@@ -449,7 +520,7 @@ export function App() {
                     if (item.id === 'market') setMarketSubTabHint('offers');
                     setActiveTab(item.id);
                   }}
-                  className={`relative flex flex-col items-center justify-center py-1.5 rounded-2xl transition cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl transition cursor-pointer ${
                     isActive
                       ? item.highlight
                         ? 'text-amber-300 bg-amber-500/12'
@@ -474,8 +545,19 @@ export function App() {
           </div>
         </nav>
 
-        {/* Modals */}
-        {state.activeNegotiation && (
+        {/* Modals & Overlays */}
+        {state.lastPurchasedClubId && (
+          <ClubPurchaseOverlay
+            state={state}
+            onDismiss={() => setState((prev) => (prev ? clearPurchaseAnimation(prev) : prev))}
+          />
+        )}
+
+        {state.bankrupt && (
+          <BankruptcyModal state={state} onCreateNewSave={handleResetGame} />
+        )}
+
+        {state.activeNegotiation && !state.bankrupt && (
           <NegotiationModal
             state={state}
             onSubmitTerms={handleSubmitTerms}
@@ -486,7 +568,7 @@ export function App() {
           />
         )}
 
-        {state.activeEvent && !state.activeNegotiation && (
+        {state.activeEvent && !state.activeNegotiation && !state.bankrupt && (
           <EventModal
             state={state}
             onChoose={(choiceId) =>
@@ -498,17 +580,21 @@ export function App() {
           />
         )}
 
-        {state.seasonSummary && !state.activeEvent && !state.activeNegotiation && !state.activeCampaign && (
-          <SeasonSummaryModal
-            state={state}
-            onStartNextSeason={() => {
-              setState((prev) => (prev ? startNextSeason(prev) : prev));
-              showToast('Nova temporada iniciada! Copa do Brasil e Ligas prontas!');
-            }}
-          />
-        )}
+        {state.seasonSummary &&
+          !state.activeEvent &&
+          !state.activeNegotiation &&
+          !state.activeCampaign &&
+          !state.bankrupt && (
+            <SeasonSummaryModal
+              state={state}
+              onStartNextSeason={() => {
+                setState((prev) => (prev ? startNextSeason(prev) : prev));
+                showToast('Nova temporada iniciada! O tempo avançou (+1 ano de idade).');
+              }}
+            />
+          )}
 
-        {state.activeCampaign && (
+        {state.activeCampaign && !state.bankrupt && (
           <PresidencyCampaignModal
             state={state}
             onAnswerInterview={(optId) =>
@@ -520,14 +606,20 @@ export function App() {
           />
         )}
 
-        {inspectSquadClubId && !state.activeNegotiation && !state.activeCampaign && (
-          <ClubSquadModal
-            state={state}
-            clubId={inspectSquadClubId}
-            onClose={() => setInspectSquadClubId(null)}
-            onAttemptSignPlayer={handleSignProspect}
-          />
-        )}
+        {inspectSquadClubId &&
+          !state.activeNegotiation &&
+          !state.activeCampaign &&
+          !state.bankrupt && (
+            <ClubSquadModal
+              state={state}
+              clubId={inspectSquadClubId}
+              onClose={() => setInspectSquadClubId(null)}
+              onAttemptSignPlayer={handleSignProspect}
+              onSponsorPlayerWithBettingCo={(pid) =>
+                runFeedbackAction((p) => sponsorPlayerWithBettingCoAction(p, pid))
+              }
+            />
+          )}
       </div>
     </div>
   );

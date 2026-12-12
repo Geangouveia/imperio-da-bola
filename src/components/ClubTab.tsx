@@ -10,8 +10,8 @@ import {
   Handshake,
   LogOut,
   Music,
+  Plus,
   Search,
-  Sparkles,
   Ticket,
   TrendingUp,
   UserCog,
@@ -29,6 +29,7 @@ import {
   sortLeagueTable,
 } from '../engine/format';
 import { getClubSponsorshipCost } from '../engine/v3Systems';
+import { getClubOwnershipMinRep } from '../engine/v6Systems';
 import { getNegotiationBlockKey } from '../engine/negotiation';
 import {
   getClubWeeklyNetEstimate,
@@ -52,6 +53,7 @@ interface ClubTabProps {
   onHostClubEvent: (eventType: 'promo_tickets' | 'mega_show' | 'fan_fest' | 'stadium_tour') => void;
   onSponsorClub: (clubId: string) => void;
   onInspectClubSquad: (clubId: string) => void;
+  onSelectOwnedClub: (clubId: string) => void;
 }
 
 const STADIUM_CAPACITIES: Record<number, string> = {
@@ -78,6 +80,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   onHostClubEvent,
   onSponsorClub,
   onInspectClubSquad,
+  onSelectOwnedClub,
 }) => {
   const ownedClub = state.ownedClubId
     ? state.clubs.find((c) => c.id === state.ownedClubId) ?? null
@@ -150,7 +153,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         >
           <div>
             <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              <Users className="w-3.5 h-3.5 text-amber-300" />
               Fan Fest & Campanha Sócio-Torcedor
             </div>
             <div className="text-[10px] text-slate-400">
@@ -295,7 +298,8 @@ export const ClubTab: React.FC<ClubTabProps> = ({
     ownedClub ?? (exec && !exec.isEurope ? state.clubs.find((c) => c.id === exec.clubId) ?? null : null);
 
   const renderClubsMarket = () => {
-    const investedClubs = state.clubs.filter((c) => c.sharesOwned > 0 && c.id !== state.ownedClubId);
+    const investedClubs = state.clubs.filter((c) => c.sharesOwned > 0 && c.sharesOwned < 100);
+    const controlledClubs = state.clubs.filter((c) => state.ownedClubIds.includes(c.id));
     const list =
       clubDivFilter === 'giants'
         ? []
@@ -306,15 +310,45 @@ export const ClubTab: React.FC<ClubTabProps> = ({
     return (
       <div className="space-y-3.5">
         {/* Banner */}
-        <div className="rounded-3xl bg-gradient-to-br from-amber-500/15 via-[#131f30] to-[#0e1726] border border-amber-500/30 p-4">
+        <div className="rounded-2xl bg-[#101927] border border-amber-500/35 p-4">
           <div className="flex items-center gap-2 text-amber-300 text-xs font-black uppercase tracking-wider mb-1">
             <Crown className="w-4 h-4" />
-            Clubes Reais (Séries A, B, C e D) & Gigantes
+            Mercado de Clubes (Multi-Clubes SAF) & Eleições
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">
-            Compre cotas/100% de clubes reais (a partir de R$ 900 mil na <strong>Série D</strong>!) ou aceite convite de <strong>Gigantes (Manchester City, Real Madrid, Flamengo)</strong> renunciando à sua agência!
+            Compre <strong>quantos clubes quiser</strong> tendo caixa e reputação exigida por divisão (Séries D, C, B e A), ou dispute eleições para presidir gigantes mundiais.
           </p>
         </div>
+
+        {/* Controlled Clubs (Multi-Club Holding) */}
+        {controlledClubs.length > 0 && (
+          <div className="bg-[#101927] border border-amber-500/35 rounded-2xl p-3.5 space-y-2">
+            <div className="text-[11px] font-extrabold text-amber-300 uppercase tracking-wider flex items-center justify-between">
+              <span>Seu Grupo Esportivo ({controlledClubs.length} {controlledClubs.length === 1 ? 'clube' : 'clubes'})</span>
+              <span className="text-slate-400 font-semibold">100% SAF</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {controlledClubs.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => {
+                    onSelectOwnedClub(c.id);
+                    setPresidentSubTab('overview');
+                  }}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                    c.id === state.ownedClubId
+                      ? 'bg-amber-400 text-slate-950 border-amber-300'
+                      : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-amber-400/50'
+                  }`}
+                >
+                  <ClubBadge club={c} size="xs" />
+                  <span>{c.shortName}</span>
+                  <span className="text-[10px] opacity-75">({getDivisionLetter(c.division)})</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Minority Portfolio */}
         {investedClubs.length > 0 && (
@@ -485,7 +519,9 @@ export const ClubTab: React.FC<ClubTabProps> = ({
               const remainingPct = 100 - club.sharesOwned;
               const buyAllCost = Math.round((club.valuation * (remainingPct / 100)) / 10_000) * 10_000;
               const squadOvr = getClubSquadOvr(club.id, state.players);
-              const isOwned = club.id === state.ownedClubId;
+              const isOwned = state.ownedClubIds.includes(club.id);
+              const minRep = getClubOwnershipMinRep(club.division);
+              const repOk = state.agent.reputation >= minRep;
               const isSponsored = state.clubSponsorships.some((s) => s.clubId === club.id);
               const sponsorInfo = getClubSponsorshipCost(club.division);
 
@@ -526,7 +562,10 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                         </button>
                       </div>
                       <div className="text-[11px] text-slate-400">
-                        {club.city} • OVR <strong className="text-slate-200">{squadOvr}</strong> • Estádio Nv.{club.stadiumLevel}
+                        {club.city} • OVR <strong className="text-slate-200">{squadOvr}</strong> • Estádio Nv.{club.stadiumLevel} •{' '}
+                        <span className={repOk ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
+                          Rep {minRep}+
+                        </span>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
@@ -548,12 +587,12 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                           +10% ({formatMoney(tenPct)})
                         </button>
                         <button
-                          disabled={state.agent.cash < buyAllCost || Boolean(state.ownedClubId)}
+                          disabled={!repOk || state.agent.cash < buyAllCost}
                           onClick={() => onBuyShares(club.id, remainingPct)}
-                          className="py-2 px-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black transition cursor-pointer disabled:cursor-not-allowed"
+                          className="py-2 px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black transition cursor-pointer disabled:cursor-not-allowed"
                         >
-                          {state.ownedClubId
-                            ? 'Já preside clube'
+                          {!repOk
+                            ? `Requer Rep ${minRep}`
                             : `Comprar 100% (${formatMoney(buyAllCost)})`}
                         </button>
                       </div>
@@ -563,16 +602,19 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                           onClick={() => onSponsorClub(club.id)}
                           className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-35 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold transition cursor-pointer disabled:cursor-not-allowed"
                         >
-                          💼 Patrocinar Clube ({formatMoney(sponsorInfo.cost)} • +{sponsorInfo.repGain} Rep & +14 Paciência)
+                          Patrocinar Clube ({formatMoney(sponsorInfo.cost)} • +{sponsorInfo.repGain} Rep & +14 Paciência)
                         </button>
                       )}
                     </div>
                   ) : (
                     <button
-                      onClick={() => setPresidentSubTab('overview')}
+                      onClick={() => {
+                        onSelectOwnedClub(club.id);
+                        setPresidentSubTab('overview');
+                      }}
                       className="w-full py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/35 text-xs font-extrabold cursor-pointer"
                     >
-                      Voltar ao Painel do Presidente
+                      Gerenciar {club.name}
                     </button>
                   )}
                 </div>
@@ -617,6 +659,46 @@ export const ClubTab: React.FC<ClubTabProps> = ({
 
   return (
     <div className="space-y-3.5 pb-6 animate-fade-in">
+      {/* Multi-Club Holding Switcher */}
+      {!exec && state.ownedClubIds.length >= 1 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {state.ownedClubIds.map((cid) => {
+            const c = state.clubs.find((x) => x.id === cid);
+            if (!c) return null;
+            const active = c.id === managedDomesticClub.id && presidentSubTab !== 'market_clubs';
+            return (
+              <button
+                key={c.id}
+                onClick={() => {
+                  onSelectOwnedClub(c.id);
+                  if (presidentSubTab === 'market_clubs') setPresidentSubTab('overview');
+                }}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-extrabold whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                    : 'bg-[#101927] text-slate-300 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                <ClubBadge club={c} size="xs" />
+                <span>{c.shortName}</span>
+                <span className="text-[10px] opacity-75">S{getDivisionLetter(c.division)}</span>
+              </button>
+            );
+          })}
+          <button
+            onClick={() => setPresidentSubTab('market_clubs')}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-extrabold whitespace-nowrap cursor-pointer ${
+              presidentSubTab === 'market_clubs'
+                ? 'bg-emerald-600 text-white border-emerald-500'
+                : 'bg-[#101927] text-emerald-400 border-emerald-500/35 hover:bg-emerald-500/15'
+            }`}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Comprar Outro
+          </button>
+        </div>
+      )}
+
       {/* President Hero Header */}
       <div className="rounded-3xl bg-gradient-to-br from-amber-500/20 via-[#152236] to-[#0e1624] border border-amber-500/40 p-4 space-y-3">
         <div className="flex items-center gap-3">
@@ -801,7 +883,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
               onClick={onPromoteYouth}
               className="w-full py-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-35 border border-sky-500/35 text-sky-300 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Sparkles className="w-4 h-4" />
+              <GraduationCap className="w-4 h-4" />
               Promover Joia da Base (R$ 90 mil do clube)
             </button>
           </div>

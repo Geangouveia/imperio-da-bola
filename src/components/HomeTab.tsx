@@ -1,16 +1,23 @@
 import React from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
+  Award,
   Calendar,
   Crown,
   Flame,
   Newspaper,
-  Sparkles,
   TrendingUp,
   Users,
 } from 'lucide-react';
 import { GameState, OFFICE_CONFIG, WEEKS_PER_SEASON } from '../engine/types';
-import { findAnyClub, formatMoney, getDivisionLetter, getSeasonPhase, sortLeagueTable } from '../engine/format';
+import {
+  findAnyClub,
+  formatMoney,
+  getDivisionLetter,
+  getSeasonPhase,
+  sortLeagueTable,
+} from '../engine/format';
 import { ClubBadge } from './ClubBadge';
 
 interface HomeTabProps {
@@ -35,17 +42,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
   const salaryComm = Math.round(
     clients.reduce(
-      (sum, c) => sum + (c.clubId ? (c.monthlyWage * (c.commissionPct / 100)) / 4 : 0),
+      (sum, c) => sum + (c.clubId ? (c.monthlyWage * (Math.min(12, c.commissionPct) / 100)) / 5 : 0),
       0
     )
   );
   const sponsorComm = Math.round(
-    clients.reduce((sum, c) => sum + (c.monthlySponsor * (c.commissionPct / 100)) / 4, 0)
+    clients.reduce((sum, c) => sum + (c.monthlySponsor * (Math.min(12, c.commissionPct) / 100)) / 5, 0)
   );
   const shareDividends = Math.round(
     state.clubs.reduce((sum, c) => {
       if (c.sharesOwned > 0 && c.sharesOwned < 100) {
-        const profit = c.division === 1 ? 45_000 + c.prestige * 550 : 18_000 + c.prestige * 250;
+        const profit = c.division === 1 ? 35_000 + c.prestige * 420 : 12_000 + c.prestige * 180;
         return sum + profit * (c.sharesOwned / 100);
       }
       return sum;
@@ -60,7 +67,12 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const assetRent = state.assets.reduce((s, a) => s + a.weeklyRent, 0);
   const assetUpkeep = state.assets.reduce((s, a) => s + a.weeklyUpkeep, 0);
   const harasUpkeep = state.haras.owned ? state.haras.weeklyUpkeep : 0;
+  const staffCost = (state.agent.staff ?? []).reduce((s, st) => s + st.weeklySalary, 0);
   const sponsorAgency = state.agencySponsors.reduce((s, sp) => s + sp.weeklyIncome, 0);
+  const bettingCoProfit = state.bettingCompany?.owned ? state.bettingCompany.weeklyProfit : 0;
+  const viceEst =
+    (state.agent.vices?.alcoholAddicted ? 50_000 : 0) +
+    (state.agent.vices?.smokingAddicted ? 18_000 : 0);
   const loanEst = state.loans.reduce(
     (s, l) => s + Math.round(l.principal / l.totalWeeks + l.remainingBalance * l.weeklyInterestRate),
     0
@@ -69,21 +81,27 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     salaryComm +
     sponsorComm +
     sponsorAgency +
+    bettingCoProfit +
     shareDividends +
     assetRent +
     execSalary -
     officeCost -
+    staffCost -
     assetUpkeep -
     harasUpkeep -
+    viceEst -
     loanEst;
 
   const clubMap = new Map(state.clubs.map((c) => [c.id, c]));
+  const ownedSet = new Set(state.ownedClubIds ?? []);
 
-  // Highlighted matches (owned club or client clubs)
+  // Highlighted matches (owned clubs or client clubs)
   const clientClubIds = new Set(clients.map((c) => c.clubId).filter(Boolean));
   const highlightedMatches = state.recentMatches
     .filter(
       (m) =>
+        ownedSet.has(m.homeId) ||
+        ownedSet.has(m.awayId) ||
         m.homeId === state.ownedClubId ||
         m.awayId === state.ownedClubId ||
         clientClubIds.has(m.homeId) ||
@@ -99,83 +117,96 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     ownedRank = divTable.findIndex((c) => c.id === ownedClub.id) + 1;
   }
 
-  // Cheapest club target if not owning one yet
   const cheapestClub = [...state.clubs].sort((a, b) => a.valuation - b.valuation)[0];
   const progressPct = Math.min(100, Math.round((state.week / WEEKS_PER_SEASON) * 100));
+  const hasAddiction =
+    Boolean(state.agent.vices?.alcoholAddicted) || Boolean(state.agent.vices?.smokingAddicted);
 
   return (
-    <div className="space-y-4 pb-6 animate-fade-in">
-      {/* Season & Advance Hero Card */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#121f30] via-[#0e1726] to-[#0a111c] border border-slate-800/90 p-4 shadow-xl">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-300">
-              <Calendar className="w-3.5 h-3.5 text-emerald-400" />
+    <div className="space-y-3.5 pb-6 animate-fade-in">
+      {/* Season & Advance Card */}
+      <div className="rounded-2xl bg-[#101927] border border-slate-800 p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-2 mb-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <Calendar className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="text-xs font-extrabold text-white truncate">
               Temp. {state.season} • Sem {state.week}/{WEEKS_PER_SEASON}
+            </span>
+            <span className="text-[10px] font-bold text-slate-400 hidden xs:inline">
+              • {state.agent.age} anos
             </span>
           </div>
           <span
-            className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${phase.badgeColor}`}
+            className={`text-[10px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${phase.badgeColor}`}
           >
             {phase.label}
           </span>
         </div>
 
         {/* Season progress bar */}
-        <div className="h-1.5 w-full bg-slate-800/90 rounded-full overflow-hidden mb-4">
+        <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden mb-3.5">
           <div
-            className="h-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-300"
+            className="h-full bg-emerald-500 transition-all duration-300"
             style={{ width: `${progressPct}%` }}
           />
         </div>
 
         <button
           onClick={onAdvanceWeek}
-          className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-400 hover:brightness-105 text-slate-950 font-black text-base flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 active:scale-[0.98] transition cursor-pointer"
+          className="w-full py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition cursor-pointer"
         >
           <span>
             {state.week >= WEEKS_PER_SEASON
               ? `Encerrar Temporada ${state.season}`
               : 'Avançar Semana'}
           </span>
-          <ArrowRight className="w-5 h-5 stroke-[2.5]" />
+          <ArrowRight className="w-4 h-4 stroke-[2.5]" />
         </button>
 
         {/* Action alerts below CTA */}
-        <div className="flex flex-wrap gap-2 mt-3">
+        <div className="flex flex-wrap gap-1.5 mt-3">
           {state.offers.length > 0 && (
             <button
               onClick={() => onGoToTab('market')}
-              className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition cursor-pointer"
+              className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition cursor-pointer"
             >
               <Flame className="w-3.5 h-3.5" />
               {state.offers.length}{' '}
-              {state.offers.length === 1 ? 'proposta pendente!' : 'propostas pendentes!'}
+              {state.offers.length === 1 ? 'proposta pendente' : 'propostas pendentes'}
+            </button>
+          )}
+          {hasAddiction && (
+            <button
+              onClick={() => onGoToTab('agency')}
+              className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/40 cursor-pointer"
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              Vício ativo (-{formatMoney(viceEst)}/s)
             </button>
           )}
           {state.activeBets.length > 0 && (
             <button
               onClick={() => onGoToTab('agency')}
-              className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-purple-500/15 text-purple-300 border border-purple-500/35 hover:bg-purple-500/25 transition cursor-pointer"
+              className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-300 border border-purple-500/35 hover:bg-purple-500/25 transition cursor-pointer"
             >
-              🎰 {state.activeBets.length} aposta(s) ativa(s)
+              {state.activeBets.length} bilhete(s) ativo(s)
             </button>
           )}
           {(state.agent.corruptionRisk ?? 0) >= 35 && (
             <button
               onClick={() => onGoToTab('agency')}
-              className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 cursor-pointer"
+              className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/40 cursor-pointer"
             >
-              🚔 Risco PF: {state.agent.corruptionRisk}%
+              Risco PF: {state.agent.corruptionRisk}%
             </button>
           )}
           {state.agent.skillPoints > 0 && (
             <button
               onClick={() => onGoToTab('agency')}
-              className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 transition cursor-pointer"
+              className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 transition cursor-pointer"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              +{state.agent.skillPoints} pt de habilidade
+              <Award className="w-3.5 h-3.5" />
+              +{state.agent.skillPoints} pt de atributo
             </button>
           )}
         </div>
@@ -185,9 +216,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       <div className="grid grid-cols-2 gap-2.5">
         <button
           onClick={() => onGoToTab('clients')}
-          className="text-left bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5 hover:border-slate-700 transition cursor-pointer"
+          className="text-left bg-[#101927] border border-slate-800 rounded-2xl p-3.5 hover:border-slate-700 transition cursor-pointer"
         >
-          <div className="flex items-center justify-between text-slate-400 text-[11px] font-semibold uppercase tracking-wide">
+          <div className="flex items-center justify-between text-slate-400 text-[10px] font-bold uppercase tracking-wider">
             <span>Carteira</span>
             <Users className="w-3.5 h-3.5 text-emerald-400" />
           </div>
@@ -202,9 +233,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
         <button
           onClick={() => onGoToTab('agency')}
-          className="text-left bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5 hover:border-slate-700 transition cursor-pointer"
+          className="text-left bg-[#101927] border border-slate-800 rounded-2xl p-3.5 hover:border-slate-700 transition cursor-pointer"
         >
-          <div className="flex items-center justify-between text-slate-400 text-[11px] font-semibold uppercase tracking-wide">
+          <div className="flex items-center justify-between text-slate-400 text-[10px] font-bold uppercase tracking-wider">
             <span>Fluxo / Sem</span>
             <TrendingUp
               className={`w-3.5 h-3.5 ${netWeekly >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}
@@ -218,60 +249,67 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             {netWeekly >= 0 ? '+' : ''}
             {formatMoney(netWeekly)}
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
-            comissões - escritório
+          <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+            {state.bettingCompany?.owned
+              ? `inclui ${state.bettingCompany.name}`
+              : 'receitas - custos'}
           </div>
         </button>
       </div>
 
-      {/* Hybrid Goal Banner: Executive President OR Owned Club OR Next Club Target */}
+      {/* Hybrid Goal Banner: Executive President OR Owned Club(s) OR Next Club Target */}
       {execClub && state.executivePresidency ? (
         <button
           onClick={() => onGoToTab('club')}
-          className="w-full text-left rounded-2xl bg-gradient-to-r from-sky-500/20 via-[#131d2d] to-[#101927] border border-sky-400/45 p-3.5 flex items-center gap-3 hover:border-sky-300 transition cursor-pointer"
+          className="w-full text-left rounded-2xl bg-[#101927] border border-sky-500/45 p-3.5 flex items-center gap-3 hover:border-sky-400 transition cursor-pointer"
         >
           <ClubBadge club={execClub} size="md" />
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-sky-300 uppercase tracking-wider">
+            <div className="flex items-center gap-1.5 text-[10px] font-extrabold text-sky-400 uppercase tracking-wider">
               <Crown className="w-3.5 h-3.5" />
               Presidente Executivo • Confiança {state.executivePresidency.boardConfidence}%
             </div>
             <div className="font-extrabold text-white truncate">{execClub.name}</div>
-            <div className="text-xs text-slate-300 mt-0.5 tabular-nums">
-              Salário: <span className="text-emerald-300 font-bold">{formatMoney(state.executivePresidency.weeklySalary)}/sem</span>
+            <div className="text-xs text-slate-400 mt-0.5 tabular-nums">
+              Salário:{' '}
+              <span className="text-emerald-400 font-bold">
+                {formatMoney(state.executivePresidency.weeklySalary)}/sem
+              </span>
             </div>
           </div>
-          <ArrowRight className="w-4 h-4 text-sky-300 shrink-0" />
+          <ArrowRight className="w-4 h-4 text-sky-400 shrink-0" />
         </button>
       ) : ownedClub ? (
         <button
           onClick={() => onGoToTab('club')}
-          className="w-full text-left rounded-2xl bg-gradient-to-r from-amber-500/15 via-[#131d2d] to-[#101927] border border-amber-500/35 p-3.5 flex items-center gap-3 hover:border-amber-400/50 transition cursor-pointer"
+          className="w-full text-left rounded-2xl bg-[#101927] border border-amber-500/45 p-3.5 flex items-center gap-3 hover:border-amber-400 transition cursor-pointer"
         >
           <ClubBadge club={ownedClub} size="md" />
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300 uppercase tracking-wider">
+            <div className="flex items-center gap-1.5 text-[10px] font-extrabold text-amber-400 uppercase tracking-wider">
               <Crown className="w-3.5 h-3.5" />
-              Presidente • Série {getDivisionLetter(ownedClub.division)}
+              {state.ownedClubIds.length > 1
+                ? `Grupo (${state.ownedClubIds.length} clubes) • Série ${getDivisionLetter(ownedClub.division)}`
+                : `Proprietário • Série ${getDivisionLetter(ownedClub.division)}`}
             </div>
             <div className="font-extrabold text-white truncate">{ownedClub.name}</div>
-            <div className="text-xs text-slate-300 mt-0.5 tabular-nums">
+            <div className="text-xs text-slate-400 mt-0.5 tabular-nums">
               {ownedRank}º lugar ({ownedClub.table.points} pts) • Caixa:{' '}
-              <span className="text-emerald-300 font-bold">{formatMoney(ownedClub.cash)}</span>
+              <span className="text-emerald-400 font-bold">{formatMoney(ownedClub.cash)}</span>
             </div>
           </div>
-          <ArrowRight className="w-4 h-4 text-amber-300 shrink-0" />
+          <ArrowRight className="w-4 h-4 text-amber-400 shrink-0" />
         </button>
       ) : (
         cheapestClub && (
           <button
             onClick={() => onGoToTab('club')}
-            className="w-full text-left rounded-2xl bg-[#101927] border border-slate-800/90 p-3.5 hover:border-amber-500/40 transition cursor-pointer"
+            className="w-full text-left rounded-2xl bg-[#101927] border border-slate-800 p-3.5 hover:border-amber-500/40 transition cursor-pointer"
           >
             <div className="flex items-center justify-between mb-1.5">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-300 uppercase tracking-wider">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold text-amber-400 uppercase tracking-wider">
                 <Crown className="w-3.5 h-3.5" />
-                Meta Império: Comprar Clube
+                Meta SAF: Comprar Clube
               </span>
               <span className="text-[11px] text-slate-400 tabular-nums">
                 10% desde {formatMoney(cheapestClub.valuation * 0.1)}
@@ -279,15 +317,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             </div>
             <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all"
+                className="h-full bg-amber-400 transition-all"
                 style={{
-                  width: `${Math.min(100, Math.round((state.agent.cash / cheapestClub.valuation) * 100))}%`,
+                  width: `${Math.min(100, Math.round((Math.max(0, state.agent.cash) / cheapestClub.valuation) * 100))}%`,
                 }}
               />
             </div>
             <div className="flex justify-between text-[11px] text-slate-400 mt-1.5">
-              <span>{cheapestClub.name} (Série {getDivisionLetter(cheapestClub.division)})</span>
-              <span className="font-semibold text-slate-200 tabular-nums">
+              <span>
+                {cheapestClub.name} (Série {getDivisionLetter(cheapestClub.division)})
+              </span>
+              <span className="font-bold text-slate-200 tabular-nums">
                 {formatMoney(state.agent.cash)} / {formatMoney(cheapestClub.valuation)}
               </span>
             </div>
@@ -297,30 +337,30 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
       {/* Recent Highlighted Matches */}
       {highlightedMatches.length > 0 && (
-        <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
-            Última Rodada (Seus Atletas / Clube)
+        <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5">
+          <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2.5">
+            Última Rodada (Seus Atletas e Clubes)
           </h3>
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {highlightedMatches.map((m, idx) => {
               const h = clubMap.get(m.homeId);
               const a = clubMap.get(m.awayId);
               return (
                 <div
                   key={idx}
-                  className="flex items-center justify-between bg-slate-900/70 rounded-xl px-3 py-2 border border-slate-800/70"
+                  className="flex items-center justify-between bg-slate-900 rounded-xl px-3 py-2 border border-slate-800"
                 >
                   <div className="flex items-center gap-2 flex-1 min-w-0">
                     <ClubBadge club={h} size="xs" />
-                    <span className="text-xs font-semibold text-slate-200 truncate">
+                    <span className="text-xs font-bold text-slate-200 truncate">
                       {h?.shortName}
                     </span>
                   </div>
-                  <div className="px-2.5 py-0.5 rounded-lg bg-slate-800 text-xs font-black text-white tabular-nums mx-2">
+                  <div className="px-2.5 py-0.5 rounded-md bg-slate-800 text-xs font-black text-white tabular-nums mx-2">
                     {m.homeGoals} - {m.awayGoals}
                   </div>
                   <div className="flex items-center justify-end gap-2 flex-1 min-w-0">
-                    <span className="text-xs font-semibold text-slate-200 truncate">
+                    <span className="text-xs font-bold text-slate-200 truncate">
                       {a?.shortName}
                     </span>
                     <ClubBadge club={a} size="xs" />
@@ -333,13 +373,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       )}
 
       {/* News Feed */}
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+          <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
             <Newspaper className="w-3.5 h-3.5 text-emerald-400" />
-            Feed de Bastidores & Imprensa
+            Noticiário & Bastidores
           </h3>
-          <span className="text-[11px] text-slate-500">{state.news.length} notícias</span>
+          <span className="text-[11px] text-slate-500">{state.news.length} matérias</span>
         </div>
 
         <div className="space-y-2">
@@ -348,13 +388,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               key={item.id}
               className={`rounded-2xl p-3.5 border transition ${
                 item.highlight
-                  ? 'bg-gradient-to-br from-[#132234] to-[#0f1826] border-emerald-500/30'
-                  : 'bg-[#101927] border-slate-800/80'
+                  ? 'bg-[#101927] border-emerald-500/45'
+                  : 'bg-[#101927] border-slate-800'
               }`}
             >
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span
-                  className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                  className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
                     item.category === 'mercado'
                       ? 'bg-amber-500/15 text-amber-300'
                       : item.category === 'clube'
@@ -387,4 +427,3 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     </div>
   );
 };
-

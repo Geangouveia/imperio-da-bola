@@ -399,10 +399,10 @@ export function acceptGiantPresidencyAction(
     p.isClient ? { ...p, isClient: false } : p
   );
 
-  // If owned a smaller club, liquidate shares cleanly at 95%
+  // If owned one or more domestic clubs, liquidate shares cleanly at 95%
   let liquidationCash = 0;
   const clubs = state.clubs.map((c) => {
-    if (c.id === state.ownedClubId && c.sharesOwned > 0) {
+    if ((c.id === state.ownedClubId || state.ownedClubIds.includes(c.id)) && c.sharesOwned > 0) {
       liquidationCash += Math.round(c.valuation * (c.sharesOwned / 100) * 0.95);
       return { ...c, sharesOwned: 0 };
     }
@@ -431,6 +431,7 @@ export function acceptGiantPresidencyAction(
         players: releasedPlayers,
         offers: [],
         ownedClubId: null,
+        ownedClubIds: [],
         executivePresidency: {
           clubId: invite.clubId,
           isEurope: invite.isEurope,

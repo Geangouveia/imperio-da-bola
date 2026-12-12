@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Briefcase, Crown, MessageSquare, Play, Sparkles, Trophy, Upload } from 'lucide-react';
+import { Briefcase, Crown, MessageSquare, Moon, Play, Sun, Trophy, Upload } from 'lucide-react';
 
 interface StartScreenProps {
   hasSavedGame: boolean;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
   onContinue: () => void;
   onStartNew: (agentName: string, agencyName: string) => void;
   onImportSaveText: (jsonText: string) => void;
@@ -10,6 +12,8 @@ interface StartScreenProps {
 
 export const StartScreen: React.FC<StartScreenProps> = ({
   hasSavedGame,
+  theme,
+  onToggleTheme,
   onContinue,
   onStartNew,
   onImportSaveText,
@@ -26,57 +30,67 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
   return (
     <div className="min-h-[100dvh] pitch-bg flex items-center justify-center p-4">
-      <div className="w-full max-w-[440px] bg-[#0d1520]/95 border border-slate-800/90 rounded-3xl p-6 shadow-2xl shadow-black/70 animate-slide-up">
+      <div className="relative w-full max-w-[440px] bg-[#0d1520] border border-slate-800 rounded-2xl p-6 shadow-xl animate-slide-up">
+        {/* Theme Toggle */}
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          title={theme === 'dark' ? 'Mudar para Modo Claro' : 'Mudar para Modo Escuro'}
+          className="absolute top-4 right-4 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+        >
+          {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-sky-400" />}
+          {theme === 'dark' ? 'Claro' : 'Escuro'}
+        </button>
+
         {/* Hero */}
-        <div className="text-center mb-6">
-          <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-emerald-400 via-emerald-600 to-teal-900 flex items-center justify-center shadow-lg shadow-emerald-500/25 border border-emerald-300/30">
-            <Trophy className="w-8 h-8 text-slate-950 stroke-[2.4]" />
+        <div className="text-center mb-6 pt-2">
+          <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-emerald-600 flex items-center justify-center border border-emerald-400/30 shadow">
+            <Trophy className="w-7 h-7 text-white stroke-[2.2]" />
           </div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold uppercase tracking-wider mb-2">
-            <Sparkles className="w-3 h-3" />
-            Empresário & Presidente FC
+          <div className="inline-block px-2.5 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-emerald-400 text-[10px] font-extrabold uppercase tracking-widest mb-2">
+            Simulador de Carreira • Futebol Brasileiro & Mundial
           </div>
           <h1 className="text-3xl font-black tracking-tight text-white">
             Império da Bola
           </h1>
-          <p className="text-sm text-slate-400 mt-1.5 leading-relaxed">
-            Comece descobrindo promessas no futebol brasileiro, domine os bastidores e compre seu próprio clube.
+          <p className="text-xs text-slate-400 mt-1.5 leading-relaxed max-w-[340px] mx-auto">
+            Agencie craques, enfrente rivais nos bastidores, abra sua casa de apostas, construa uma dinastia familiar e compre clubes.
           </p>
         </div>
 
         {/* Highlights */}
-        <div className="grid grid-cols-3 gap-2 mb-6">
-          <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-2.5 text-center">
+        <div className="grid grid-cols-3 gap-2 mb-5">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-center">
             <Briefcase className="w-4 h-4 text-emerald-400 mx-auto mb-1" />
             <div className="text-[11px] font-bold text-slate-200">Agência</div>
-            <div className="text-[10px] text-slate-400">Olheiros & Passe</div>
+            <div className="text-[10px] text-slate-400">Passe & Olheiros</div>
           </div>
-          <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-2.5 text-center">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-center">
             <MessageSquare className="w-4 h-4 text-sky-400 mx-auto mb-1" />
-            <div className="text-[11px] font-bold text-slate-200">RPG</div>
-            <div className="text-[10px] text-slate-400">Negociação & Mídia</div>
+            <div className="text-[11px] font-bold text-slate-200">Bastidores</div>
+            <div className="text-[10px] text-slate-400">Mesa & Imprensa</div>
           </div>
-          <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-2.5 text-center">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-center">
             <Crown className="w-4 h-4 text-amber-400 mx-auto mb-1" />
-            <div className="text-[11px] font-bold text-slate-200">Presidente</div>
-            <div className="text-[10px] text-slate-400">Compre Clubes</div>
+            <div className="text-[11px] font-bold text-slate-200">Multi-Clubes</div>
+            <div className="text-[10px] text-slate-400">SAF & Eleições</div>
           </div>
         </div>
 
         {hasSavedGame && (
           <button
             onClick={onContinue}
-            className="w-full mb-5 py-3.5 px-4 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 active:scale-[0.98] transition cursor-pointer"
+            className="w-full mb-4 py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition cursor-pointer"
           >
             <Play className="w-4 h-4 fill-current" />
             Continuar Carreira Salva
           </button>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">
-              Seu Nome (Empresário)
+            <label className="block text-[11px] font-bold text-slate-400 mb-1 uppercase tracking-wider">
+              Nome do Empresário
             </label>
             <input
               type="text"
@@ -84,13 +98,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               onChange={(e) => setAgentName(e.target.value)}
               maxLength={28}
               placeholder="Ex.: Gean Silva"
-              className="w-full px-3.5 py-3 rounded-xl bg-slate-900 border border-slate-700/80 text-white text-sm font-medium focus:outline-none focus:border-emerald-500 transition"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm font-medium focus:outline-none focus:border-emerald-500 transition"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">
-              Nome da Agência
+            <label className="block text-[11px] font-bold text-slate-400 mb-1 uppercase tracking-wider">
+              Nome da Empresa
             </label>
             <input
               type="text"
@@ -98,27 +112,26 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               onChange={(e) => setAgencyName(e.target.value)}
               maxLength={28}
               placeholder="Ex.: Império Sports"
-              className="w-full px-3.5 py-3 rounded-xl bg-slate-900 border border-slate-700/80 text-white text-sm font-medium focus:outline-none focus:border-emerald-500 transition"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm font-medium focus:outline-none focus:border-emerald-500 transition"
             />
           </div>
 
           <button
             type="submit"
-            className="w-full mt-2 py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 active:scale-[0.98] transition cursor-pointer"
+            className="w-full mt-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition cursor-pointer"
           >
-            <Sparkles className="w-4 h-4" />
-            {hasSavedGame ? 'Começar Nova Carreira' : 'Iniciar Carreira'}
+            {hasSavedGame ? 'Iniciar Nova Carreira' : 'Começar Carreira'}
           </button>
         </form>
 
-        <div className="mt-4 pt-3 border-t border-slate-800/80 text-center">
+        <div className="mt-4 pt-3 border-t border-slate-800 text-center">
           <button
             type="button"
             onClick={() => setShowImport((v) => !v)}
             className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400 hover:text-sky-300 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
-            Importar Save de outro aparelho (PC ↔ Celular)
+            Importar Save de outro aparelho (PC / Celular)
           </button>
 
           {showImport && (
@@ -134,7 +147,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => onImportSaveText(importText)}
-                  className="flex-1 py-2 rounded-xl bg-sky-500 text-slate-950 font-black text-xs cursor-pointer"
+                  className="flex-1 py-2 rounded-xl bg-sky-600 text-white font-black text-xs cursor-pointer"
                 >
                   Carregar Save
                 </button>
@@ -162,11 +175,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({
           )}
         </div>
 
-        <p className="text-[11px] text-center text-slate-500 mt-3">
-          Brasil (Séries A/B + Copa BR) • Ligas Europeias • Vida & Haras
+        <p className="text-[10px] text-center text-slate-500 mt-3">
+          Séries A/B/C/D + Copa BR • Premier, La Liga & Serie A • Sucessão & Dinastia
         </p>
       </div>
     </div>
   );
 };
-

@@ -508,15 +508,57 @@ export interface AgencyStaffMember {
   hiredSeason: number;
 }
 
+export interface AgentChild {
+  id: string;
+  name: string;
+  age: number;
+  talent: number; // 1..10 starting skill potential when succeeding!
+}
+
+export interface AgentVices {
+  drinkCount: number;
+  smokeCount: number;
+  alcoholRisk: number; // 0..100
+  smokingRisk: number; // 0..100
+  alcoholAddicted: boolean;
+  smokingAddicted: boolean;
+  health: number; // 0..100
+  stress: number; // 0..100
+}
+
+export interface AgencyGenerationRecord {
+  generation: number;
+  ownerName: string;
+  startSeason: number;
+  endSeason?: number;
+  ageStart: number;
+  ageEnd?: number;
+  outcome: string;
+  dealsClosed: number;
+  trophies: number;
+}
+
+export interface BettingCompanyState {
+  owned: boolean;
+  name: string;
+  level: number; // 0..3
+  weeklyProfit: number;
+  sponsoredPlayerIds: string[];
+}
+
 export interface AgentProfile {
   name: string;
   agencyName: string;
+  age: number; // starts at 28, ages +1/season
   cash: number;
   reputation: number; // 0..100
   officeLevel: number; // 1..5
-  agencyResigned?: boolean; // true while serving as hired CEO/President of a giant club!
-  corruptionRisk?: number; // 0..100 investigation heat!
+  agencyResigned?: boolean;
+  corruptionRisk?: number; // 0..100
   staff?: AgencyStaffMember[];
+  children?: AgentChild[];
+  vices?: AgentVices;
+  generation?: number;
   skills: AgentSkills;
   xp: number;
   level: number;
@@ -551,7 +593,8 @@ export interface GameState {
   scheduleD: [string, string][][];
   scoutPoolIds: string[];
   scoutsRemaining: number;
-  ownedClubId: string | null;
+  ownedClubId: string | null; // Currently selected owned club
+  ownedClubIds: string[]; // V6 Multi-Club Holding: own as many clubs as you can afford!
   executivePresidency: ExecutivePresidency | null;
   presidentInvites: PresidentInvite[];
   clubEventUsedThisWeek: boolean;
@@ -577,6 +620,13 @@ export interface GameState {
   rivalAgencies: RivalAgency[];
   activeCampaign: PresidencyCampaignState | null;
   failedElections: Record<string, number>; // clubId -> blockedUntilSeason
+  // V6 Systems:
+  bettingCompany: BettingCompanyState;
+  agencyHistory: AgencyGenerationRecord[];
+  lotteryPlayedThisWeek: boolean;
+  lastPurchasedClubId: string | null; // triggers club acquisition celebration animation!
+  bankrupt: boolean;
+  bankruptReason?: string;
 }
 
 export const WEEKS_PER_SEASON = 32;
