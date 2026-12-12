@@ -18,6 +18,14 @@ export function getLifestylePrestige(state: GameState): number {
   return assetsPts + harasPts + horsesPts;
 }
 
+export function getDivisionLetter(div: 1 | 2 | 3 | 4): string {
+  return div === 1 ? 'A' : div === 2 ? 'B' : div === 3 ? 'C' : 'D';
+}
+
+export function hasEncryptedPhone(state: GameState): boolean {
+  return state.assets.some((a) => a.catalogId === 'phone_vertu');
+}
+
 export function formatMoney(value: number, compact = true): string {
   const neg = value < 0;
   const abs = Math.abs(Math.round(value));

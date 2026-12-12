@@ -1,5 +1,5 @@
 import { ActiveEvent, GameState, OFFICE_CONFIG, Offer } from './types';
-import { clamp, findAnyClub, formatMoney, uid } from './format';
+import { clamp, findAnyClub, formatMoney, hasEncryptedPhone, uid } from './format';
 import { createYouthProspect, pick, randInt } from './worldGen';
 import { addXp } from './negotiation';
 import { generateDatingPool } from './lifestyle';
@@ -16,9 +16,119 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
 
   const pool: (() => ActiveEvent)[] = [];
 
+  // Priority: Operação da Polícia Federal se o risco de corrupção estiver alto!
+  const corrRisk = state.agent.corruptionRisk ?? 0;
+  if (corrRisk >= 45 && Math.random() < (corrRisk - 30) / 100) {
+    return {
+      id: uid('evt'),
+      templateId: 'federal_police_raid',
+      category: 'imprensa',
+      title: '🚔 Operação Penalidade Máxima (PF)!',
+      speaker: 'Delegado da Polícia Federal',
+      speakerRole: 'Mandado de Busca e Apreensão',
+      amount: 320_000,
+      description: `Investigadores do Ministério Público e da Polícia Federal bateram na sua agência investigando indícios de manipulação de jogos ("corpo mole"). Como você reage?`,
+      choices: [
+        {
+          id: 'top_lawyers',
+          label: 'Contratar banca de advogados milionária (R$ 320 mil)',
+          hint: 'Arquiva o inquérito e zera o risco, mas dói no bolso!',
+          cost: 320_000,
+          tone: 'money',
+        },
+        {
+          id: 'plea_deal',
+          label: 'Fazer acordo de delação e pagar multa leve (R$ 90 mil)',
+          hint: 'Zera risco, mas -12 Reputação no mercado da bola',
+          cost: 90_000,
+          tone: 'safe',
+        },
+        {
+          id: 'deny_all',
+          label: 'Negar tudo e enfrentar o processo no STJD',
+          hint: 'Arriscado: pode levar multa pesada e perder muita reputação',
+          tone: 'aggressive',
+        },
+      ],
+    };
+  }
+
   if (clients.length > 0) {
     const client = pick(clients);
     const clientClub = findAnyClub(state, client.clubId);
+
+    // 0-V3-A. COLETIVA DE IMPRENSA — JOGADOR NÃO SABE O QUE FALAR!
+    const questions = [
+      `"Você começou no banco nos últimos jogos e a torcida chiou. O clima com o técnico do ${clientClub?.name ?? 'clube'} azedou?"`,
+      `"Surgiram rumores de que você quer forçar saída para o maior rival. Isso é verdade?"`,
+      `"A torcida vaiou o elenco na saída de campo hoje. Você acha a cobrança exagerada?"`,
+    ];
+    const pressQuestion = pick(questions);
+    pool.push(() => ({
+      id: uid('evt'),
+      templateId: 'press_conference_coach',
+      category: 'imprensa',
+      title: '🎙️ Coletiva ao Vivo: Ajude seu Atleta!',
+      speaker: client.name,
+      speakerRole: `Na Coletiva de Imprensa • ${clientClub?.name ?? 'Clube'}`,
+      playerId: client.id,
+      description: `Repórter perguntou ao vivo: ${pressQuestion} — ${client.name} travou, olhou desesperado para você nos bastidores e pediu ajuda sobre o que responder! Escolha a fala dele:`,
+      choices: [
+        {
+          id: 'diplomatic',
+          label: '"Respeito o treinador, a torcida e foco 100% em ajudar em campo!"',
+          hint: 'Resposta madura: elogiada por todos (+Moral, +Reputação)',
+          tone: 'safe',
+        },
+        {
+          id: 'arrogant_bad',
+          label: '"Quem não vê meu valor não entende de bola — clubes maiores me querem!"',
+          hint: 'CUIDADO: palavras mal escolhidas podem complicar muito o jogador!',
+          tone: 'aggressive',
+        },
+        {
+          id: 'romario_bold',
+          label: '"Quem manda aqui é a bola na rede — aguardem o próximo jogo!"',
+          hint: 'Estilo ousado: pode viralizar (+15% valor) ou virar polêmica!',
+          tone: 'bold',
+        },
+      ],
+    }));
+
+    // 0-V3-B. CORRUPÇÃO PESADA — PAGAR PARA O TIME PERDER ("CORPO MOLE")!
+    if (client.clubId && !client.isInEurope) {
+      pool.push(() => ({
+        id: uid('evt'),
+        templateId: 'match_fixing_throw',
+        category: 'imprensa',
+        title: '🕶️ Suborno: Fazer "Corpo Mole" para Perder!',
+        speaker: 'Emissário do Submundo',
+        speakerRole: 'Proposta de Corrupção',
+        playerId: client.id,
+        amount: 380_000,
+        description: `Um grupo de apostadores ilegais oferece R$ 380 mil à vista para você instruir ${client.name} a fazer "corpo mole" no próximo jogo e prejudicar o ${clientClub?.name ?? 'time dele'}. O que você faz?`,
+        choices: [
+          {
+            id: 'accept_throw',
+            label: 'Aceitar R$ 380 mil e mandar fazer corpo mole',
+            hint: 'Time dele enfraquece na próxima rodada, mas sobe muito o risco da PF!',
+            tone: 'aggressive',
+          },
+          {
+            id: 'demand_more',
+            label: 'Exigir R$ 580 mil pelo risco dobrado',
+            hint: 'Mais dinheiro sujo, altíssimo risco de exposição e investigação!',
+            tone: 'money',
+          },
+          {
+            id: 'refuse_clean',
+            label: 'Recusar e denunciar o esquema ao Ministério Público',
+            hint: '+7 Reputação e reduz risco de investigação!',
+            tone: 'safe',
+          },
+        ],
+      }));
+    }
 
     // 0A. CRISE DE ALCOOLISMO (Evento aleatório profundo!)
     if ((client.alcoholStatus ?? 'none') === 'none' || client.alcoholStatus === 'early') {
@@ -674,6 +784,7 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
   let partner = state.partner;
   let datingPool = state.datingPool;
   let divorcesDelta = 0;
+  let corruptionDelta = 0;
   let financeLogs = [...state.financeLogs];
   let news = [...state.news];
   let outcomeTitle = 'Decisão Tomada';
@@ -1446,6 +1557,153 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       }
       break;
     }
+
+    case 'press_conference_coach': {
+      if (player) {
+        if (choiceId === 'diplomatic') {
+          repDelta += 3;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            morale: clamp(p.morale + 10, 0, 100),
+            loyalty: clamp(p.loyalty + 8, 0, 100),
+            marketValue: Math.round(p.marketValue * 1.06),
+          }));
+          outcomeTitle = 'Coletiva Impecável!';
+          outcomeText = `${player.name} repetiu exatamente o que você orientou! Os comentaristas aplaudiram a maturidade e a torcida abraçou o jogador!`;
+          tags.push({ label: '+10 Moral', positive: true }, { label: '+3 Reputação', positive: true }, { label: '+6% Valor', positive: true });
+        } else if (choiceId === 'arrogant_bad') {
+          repDelta -= 4;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            morale: clamp(p.morale - 18, 10, 100),
+            form: clamp(p.form - 10, 20, 100),
+            loyalty: clamp(p.loyalty - 14, 5, 100),
+            marketValue: Math.round(p.marketValue * 0.88),
+          }));
+          outcomeTitle = '💥 O Jogador se Complicou ao Vivo!';
+          outcomeText = `A fala pegou MUITO mal! A diretoria multou ${player.name}, a torcida vaiou nas redes e ele te culpou pelo conselho desastroso!`;
+          tags.push(
+            { label: '-18 Moral', positive: false },
+            { label: '-12% Valor', positive: false },
+            { label: '-14 Lealdade', positive: false },
+            { label: '-4 Reputação', positive: false }
+          );
+          news = [
+            {
+              id: uid('news'),
+              season: state.season,
+              week: state.week,
+              category: 'bastidores' as const,
+              highlight: true,
+              headline: `🎙️ POLÊMICA! ${player.name} dispara na coletiva e irrita diretoria`,
+              body: `Declaração infeliz mal assessorada derrubou o clima do atleta no clube e gerou multa interna.`,
+            },
+            ...news,
+          ];
+        } else {
+          if (Math.random() < 0.54 + state.agent.skills.influence * 0.03) {
+            repDelta += 4;
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              form: clamp(p.form + 12, 0, 100),
+              morale: clamp(p.morale + 12, 0, 100),
+              marketValue: Math.round(p.marketValue * 1.15),
+            }));
+            outcomeTitle = '🔥 Viralizou como Mito!';
+            outcomeText = `A frase ousada de ${player.name} bateu 5 milhões de views! Torcida foi à loucura e o passe valorizou +15%!`;
+            tags.push({ label: '+15% Valor', positive: true }, { label: '+12 Forma', positive: true }, { label: '+4 Reputação', positive: true });
+          } else {
+            repDelta -= 3;
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              morale: clamp(p.morale - 12, 10, 100),
+              loyalty: clamp(p.loyalty - 8, 10, 100),
+            }));
+            outcomeTitle = 'Virou Meme Negativo!';
+            outcomeText = `A imprensa detonou a marra de ${player.name} e a pressão em cima dele triplicou!`;
+            tags.push({ label: '-12 Moral', positive: false }, { label: '-3 Reputação', positive: false });
+          }
+        }
+      }
+      break;
+    }
+
+    case 'match_fixing_throw': {
+      if (player) {
+        const encrypted = hasEncryptedPhone(state);
+        if (choiceId === 'accept_throw' || choiceId === 'demand_more') {
+          const payout = choiceId === 'demand_more' ? 580_000 : 380_000;
+          const heat = (choiceId === 'demand_more' ? 40 : 28) * (encrypted ? 0.65 : 1);
+          const playerAgrees = player.personality !== 'Profissional' || Math.random() < 0.4;
+
+          if (playerAgrees) {
+            cashDelta += payout;
+            corruptionDelta += Math.round(heat);
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              sabotageNextMatch: true,
+              morale: clamp(p.morale - 10, 10, 100),
+            }));
+            outcomeTitle = '🕶️ Esquema de "Corpo Mole" Fechado!';
+            outcomeText = `${formatMoney(payout)} caíram via conta laranja. ${player.name} vai fazer corpo mole na próxima partida para prejudicar o time! Cuidado com a Polícia Federal!`;
+            tags.push(
+              { label: `+${formatMoney(payout)}`, positive: true },
+              { label: `+${Math.round(heat)}% Risco PF`, positive: false }
+            );
+          } else {
+            repDelta -= 5;
+            corruptionDelta += 14;
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              loyalty: clamp(p.loyalty - 35, 5, 100),
+            }));
+            outcomeTitle = 'Atleta Recusou Sujar a Carreira!';
+            outcomeText = `${player.name} ficou indignado com seu pedido de corpo mole e ameaçou te denunciar!`;
+            tags.push({ label: '-35 Lealdade', positive: false }, { label: '-5 Reputação', positive: false });
+          }
+        } else {
+          repDelta += 7;
+          corruptionDelta -= 20;
+          outcomeTitle = 'Denúncia Aplaudida!';
+          outcomeText = `Você entregou o emissário às autoridades. O futebol brasileiro reconheceu sua integridade!`;
+          tags.push({ label: '+7 Reputação', positive: true }, { label: 'Risco PF reduzido', positive: true });
+        }
+      }
+      break;
+    }
+
+    case 'federal_police_raid': {
+      if (choiceId === 'top_lawyers') {
+        cashDelta -= 320_000;
+        corruptionDelta = -(state.agent.corruptionRisk ?? 50);
+        outcomeTitle = 'Inquérito Arquivado!';
+        outcomeText = `Os advogados encontraram nulidades no grampo e encerraram a investigação. Sua ficha voltou a ficar limpa, mas custou caro!`;
+        tags.push({ label: '-R$ 320 mil', positive: false }, { label: 'Risco PF Zerado', positive: true });
+      } else if (choiceId === 'plea_deal') {
+        cashDelta -= 90_000;
+        repDelta -= 12;
+        corruptionDelta = -(state.agent.corruptionRisk ?? 50);
+        outcomeTitle = 'Delação Assinada';
+        outcomeText = `Você evitou punição maior entregando outros contatos, mas sua fama no mercado ficou muito arranhada.`;
+        tags.push({ label: '-R$ 90 mil', positive: false }, { label: '-12 Reputação', positive: false });
+      } else {
+        const fine = 450_000;
+        cashDelta -= fine;
+        repDelta -= 22;
+        corruptionDelta = -(state.agent.corruptionRisk ?? 50);
+        outcomeTitle = '🚨 Condenado no STJD!';
+        outcomeText = `A defesa falhou! Multa pesadíssima de ${formatMoney(fine)} e escândalo em todos os telejornais!`;
+        tags.push({ label: `-${formatMoney(fine)}`, positive: false }, { label: '-22 Reputação', positive: false });
+      }
+      break;
+    }
+
+    case 'fired_from_giant': {
+      outcomeTitle = 'Recomeço do Zero';
+      outcomeText = `Você fechou as portas da diretoria e abriu novamente seu Home Office. Hora de dar a volta por cima no mercado da bola!`;
+      tags.push({ label: 'Agência Reaberta (Nv.1)', positive: true });
+      break;
+    }
   }
 
   if (cashDelta !== 0) {
@@ -1469,6 +1727,7 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       cash: state.agent.cash + cashDelta,
       reputation: clamp(state.agent.reputation + repDelta, 0, 100),
       divorces: state.agent.divorces + divorcesDelta,
+      corruptionRisk: clamp((state.agent.corruptionRisk ?? 0) + corruptionDelta, 0, 100),
     },
     clubs,
     players,

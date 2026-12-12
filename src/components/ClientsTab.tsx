@@ -28,6 +28,8 @@ interface ClientsTabProps {
   onStartRenewal: (playerId: string) => void;
   onReleaseClient: (playerId: string) => void;
   onGoToScout: () => void;
+  onHostParty: (scale: 'balada' | 'festa_mansao') => void;
+  onGoToClub: () => void;
 }
 
 export const ClientsTab: React.FC<ClientsTabProps> = ({
@@ -37,6 +39,8 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
   onStartRenewal,
   onReleaseClient,
   onGoToScout,
+  onHostParty,
+  onGoToClub,
 }) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmReleaseId, setConfirmReleaseId] = useState<string | null>(null);
@@ -62,23 +66,64 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
     </div>
   );
 
+  if (state.agent.agencyResigned && state.executivePresidency) {
+    const execClub = findAnyClub(state, state.executivePresidency.clubId);
+    return (
+      <div className="space-y-4 pb-6 animate-fade-in">
+        <div className="text-center bg-gradient-to-br from-amber-500/15 via-[#132032] to-[#0e1726] border border-amber-400/40 rounded-3xl p-7">
+          <div className="text-3xl mb-2">👑</div>
+          <h2 className="text-lg font-black text-white">Agência Encerrada Temporariamente</h2>
+          <p className="text-xs text-slate-300 mt-2 leading-relaxed">
+            Você renunciou à sua empresa de agenciamento para assumir como <strong>Presidente Executivo do {execClub?.name}</strong>! Se pedir demissão ou for demitido, voltará a construir sua agência do zero aqui.
+          </p>
+          <button
+            onClick={onGoToClub}
+            className="mt-4 px-5 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-black text-xs cursor-pointer"
+          >
+            Ir para o Painel do {execClub?.name}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3.5 pb-6 animate-fade-in">
       {/* Header */}
-      <div className="flex items-center justify-between bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5">
-        <div>
-          <h2 className="text-sm font-extrabold text-white">Meus Atletas</h2>
-          <p className="text-xs text-slate-400">
-            Carteira: <strong className="text-emerald-400">{clients.length}</strong> /{' '}
-            {maxClients} vagas
-          </p>
+      <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-extrabold text-white">Meus Atletas</h2>
+            <p className="text-xs text-slate-400">
+              Carteira: <strong className="text-emerald-400">{clients.length}</strong> /{' '}
+              {maxClients} vagas
+            </p>
+          </div>
+          <button
+            onClick={onGoToScout}
+            className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold transition cursor-pointer"
+          >
+            + Garimpar Promessas
+          </button>
         </div>
-        <button
-          onClick={onGoToScout}
-          className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold transition cursor-pointer"
-        >
-          + Garimpar Promessas
-        </button>
+        {clients.length > 0 && (
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/80">
+            <button
+              disabled={state.partyHostedThisWeek || state.agent.cash < 25_000}
+              onClick={() => onHostParty('balada')}
+              className="py-2 px-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 disabled:opacity-35 border border-purple-500/35 text-purple-200 text-[11px] font-bold cursor-pointer"
+            >
+              🥂 Balada c/ Atletas (25k)
+            </button>
+            <button
+              disabled={state.partyHostedThisWeek || state.agent.cash < 85_000}
+              onClick={() => onHostParty('festa_mansao')}
+              className="py-2 px-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-35 border border-rose-500/35 text-rose-200 text-[11px] font-bold cursor-pointer"
+            >
+              🎉 Mega Festa VIP (85k)
+            </button>
+          </div>
+        )}
       </div>
 
       {clients.length === 0 ? (
@@ -185,6 +230,16 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                         {player.alcoholStatus === 'recovering' && (
                           <span className="text-[10px] font-extrabold text-emerald-200 bg-emerald-600/35 border border-emerald-400/40 px-2 py-0.5 rounded-lg">
                             💚 Em Recuperação
+                          </span>
+                        )}
+                        {player.sabotageNextMatch && (
+                          <span className="text-[10px] font-extrabold text-amber-200 bg-amber-700/50 border border-amber-400/40 px-2 py-0.5 rounded-lg">
+                            🕶️ Corpo Mole Combinado
+                          </span>
+                        )}
+                        {player.isRealPlayer && (
+                          <span className="text-[10px] font-black text-amber-300 bg-amber-400/15 px-1.5 py-0.5 rounded-lg">
+                            ⭐ REAL
                           </span>
                         )}
                       </div>

@@ -444,8 +444,10 @@ export function submitNegotiationTerms(
     }
   }
 
-  if (neg.mode === 'club_buy_player' && state.ownedClubId) {
-    const myClub = state.clubs.find((c) => c.id === state.ownedClubId);
+  const managedClubId =
+    state.ownedClubId ?? (!state.executivePresidency?.isEurope ? state.executivePresidency?.clubId : null);
+  if (neg.mode === 'club_buy_player' && managedClubId) {
+    const myClub = state.clubs.find((c) => c.id === managedClubId);
     const totalUpfront = terms.transferFee + terms.signOnBonus;
     if (myClub && totalUpfront > myClub.cash) {
       return {
@@ -766,8 +768,9 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
       },
       ...financeLogs,
     ];
-  } else if (neg.mode === 'club_buy_player' && state.ownedClubId) {
-    const myClub = clubs.find((c) => c.id === state.ownedClubId);
+  } else if (neg.mode === 'club_buy_player' && (state.ownedClubId || (!state.executivePresidency?.isEurope && state.executivePresidency?.clubId))) {
+    const activeCid = state.ownedClubId ?? state.executivePresidency?.clubId;
+    const myClub = clubs.find((c) => c.id === activeCid);
     if (myClub) {
       const totalCost = terms.transferFee + terms.signOnBonus;
       clubs = clubs.map((c) => {
@@ -811,8 +814,9 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
         ...financeLogs,
       ];
     }
-  } else if (neg.mode === 'club_sell_player' && state.ownedClubId && targetClub) {
-    const myClub = clubs.find((c) => c.id === state.ownedClubId);
+  } else if (neg.mode === 'club_sell_player' && (state.ownedClubId || (!state.executivePresidency?.isEurope && state.executivePresidency?.clubId)) && targetClub) {
+    const activeCid = state.ownedClubId ?? state.executivePresidency?.clubId;
+    const myClub = clubs.find((c) => c.id === activeCid);
     if (myClub) {
       clubs = clubs.map((c) => {
         if (c.id === myClub.id) {

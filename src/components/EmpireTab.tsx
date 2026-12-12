@@ -19,6 +19,7 @@ import {
   Plus,
   RotateCcw,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Trees,
   TrendingUp,
@@ -26,9 +27,14 @@ import {
   Upload,
   Wallet,
 } from 'lucide-react';
-import { AgentSkills, AssetKind, GameState, OFFICE_CONFIG } from '../engine/types';
+import { AgentSkills, AssetKind, Division, GameState, OFFICE_CONFIG } from '../engine/types';
 import { formatMoney, getLifestylePrestige } from '../engine/format';
 import { ASSET_CATALOG, BANK_OFFERS, HARAS_TIERS } from '../engine/lifestyle';
+import {
+  BettingFixture,
+  HORSE_RACE_CARD,
+  getNextRoundFixturesForBetting,
+} from '../engine/v3Systems';
 import { exportSaveJson } from '../engine/storage';
 
 interface EmpireTabProps {
@@ -52,6 +58,10 @@ interface EmpireTabProps {
   onProposeMarriage: () => void;
   onCheatPartner: () => void;
   onBreakupPartner: () => void;
+  onPlaceFootballBet: (fixture: BettingFixture, pickChoice: 'home' | 'draw' | 'away', stake: number) => void;
+  onBetHorseRace: (horseIdx: number, stake: number) => void;
+  onOrderSabotage: (playerId: string) => void;
+  onHostParty: (scale: 'balada' | 'festa_mansao') => void;
   onImportSaveText: (jsonText: string) => void;
   onToast: (msg: string) => void;
 }
@@ -77,11 +87,17 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
   onProposeMarriage,
   onCheatPartner,
   onBreakupPartner,
+  onPlaceFootballBet,
+  onBetHorseRace,
+  onOrderSabotage,
+  onHostParty,
   onImportSaveText,
   onToast,
 }) => {
-  const [subTab, setSubTab] = useState<'agency' | 'bank' | 'assets' | 'haras' | 'love'>('agency');
+  const [subTab, setSubTab] = useState<'agency' | 'bank' | 'bets' | 'assets' | 'haras' | 'love'>('agency');
   const [assetFilter, setAssetFilter] = useState<AssetKind>('casa');
+  const [betDiv, setBetDiv] = useState<Division>(1);
+  const [betStake, setBetStake] = useState<number>(50_000);
   const [collateralByOffer, setCollateralByOffer] = useState<Record<string, string>>({});
   const [showImportBox, setShowImportBox] = useState(false);
   const [importText, setImportText] = useState('');
@@ -147,15 +163,16 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
 
   return (
     <div className="space-y-3.5 pb-6 animate-fade-in">
-      {/* Sub-tabs */}
-      <div className="grid grid-cols-5 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800/90">
+      {/* Sub-tabs (2x3 mobile thumb grid) */}
+      <div className="grid grid-cols-3 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800/90">
         {(
           [
             { id: 'agency', label: 'Agência', badge: agent.skillPoints || undefined },
             { id: 'bank', label: 'Banco', badge: state.loans.length || undefined },
-            { id: 'assets', label: 'Bens' },
-            { id: 'haras', label: 'Haras' },
-            { id: 'love', label: 'Amor' },
+            { id: 'bets', label: '🎰 Apostas', badge: state.activeBets.length || undefined },
+            { id: 'assets', label: 'Bens & 📱' },
+            { id: 'haras', label: '🐎 Haras' },
+            { id: 'love', label: '❤️ Amor' },
           ] as const
         ).map((t) => (
           <button
@@ -163,7 +180,9 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
             onClick={() => setSubTab(t.id)}
             className={`relative py-2 px-1 rounded-xl text-[11px] font-extrabold transition cursor-pointer ${
               subTab === t.id
-                ? 'bg-emerald-500 text-slate-950 shadow'
+                ? t.id === 'bets'
+                  ? 'bg-purple-500 text-white shadow'
+                  : 'bg-emerald-500 text-slate-950 shadow'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -634,7 +653,199 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
         </div>
       )}
 
-      {/* ================= 3. BENS (CASAS, CARROS, TERRENOS) ================= */}
+      {/* ================= 2B. CASA DE APOSTAS (FUTEBOL + CAVALOS + CORRUPÇÃO) ================= */}
+      {subTab === 'bets' && (() => {
+        const fixtures = getNextRoundFixturesForBetting(state, betDiv);
+        const clubMap = new Map(state.clubs.map((c) => [c.id, c]));
+        const corrRisk = agent.corruptionRisk ?? 0;
+
+        return (
+          <div className="space-y-3.5">
+            <div className="rounded-3xl bg-gradient-to-br from-purple-500/20 via-[#151a2e] to-[#0e1726] border border-purple-500/40 p-4">
+              <div className="text-xs font-black uppercase tracking-wider text-purple-300">
+                🎰 ImpérioBet — Casa de Apostas & Hipódromo
+              </div>
+              <p className="text-[11px] text-slate-300 mt-1">
+                Aposte nos jogos reais da próxima rodada do Brasileirão, no páreo ao vivo de cavalos — ou arrisque no submundo!
+              </p>
+
+              {/* Stake Selector */}
+              <div className="grid grid-cols-4 gap-1.5 mt-3">
+                {[10_000, 50_000, 150_000, 500_000].map((val) => (
+                  <button
+                    key={val}
+                    onClick={() => setBetStake(val)}
+                    className={`py-1.5 rounded-xl text-[11px] font-black tabular-nums cursor-pointer ${
+                      betStake === val
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-slate-900/90 text-slate-400 border border-slate-800'
+                    }`}
+                  >
+                    {formatMoney(val)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Active Football Bets */}
+            {state.activeBets.length > 0 && (
+              <div className="bg-[#101927] border border-purple-500/35 rounded-2xl p-3 space-y-1.5">
+                <div className="text-[10px] font-black uppercase text-purple-300">
+                  Bilhetes Ativos ({state.activeBets.length}/4) — Pagos ao Avançar Semana
+                </div>
+                {state.activeBets.map((b) => {
+                  const h = clubMap.get(b.homeId);
+                  const a = clubMap.get(b.awayId);
+                  return (
+                    <div key={b.id} className="flex items-center justify-between text-xs bg-slate-900/80 rounded-xl px-2.5 py-1.5">
+                      <span className="text-slate-200 font-semibold">
+                        {h?.shortName} x {a?.shortName} ({b.pick === 'home' ? h?.shortName : b.pick === 'away' ? a?.shortName : 'Empate'})
+                      </span>
+                      <span className="text-emerald-400 font-black tabular-nums">
+                        {b.odds}x → {formatMoney(Math.round(b.stake * b.odds))}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Football Betting */}
+            <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-white">⚽ Jogos da Próxima Rodada</span>
+                <div className="flex gap-1">
+                  {([1, 2, 3, 4] as Division[]).map((d) => (
+                    <button
+                      key={d}
+                      onClick={() => setBetDiv(d)}
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-black cursor-pointer ${
+                        betDiv === d ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {d === 1 ? 'A' : d === 2 ? 'B' : d === 3 ? 'C' : 'D'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {fixtures.length === 0 ? (
+                <div className="text-xs text-slate-400 text-center py-4">
+                  Sem rodada do Brasileirão na próxima semana (janela de transferências). Avance para abrir as odds!
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {fixtures.map((fx, i) => {
+                    const h = clubMap.get(fx.homeId);
+                    const a = clubMap.get(fx.awayId);
+                    return (
+                      <div key={i} className="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-bold text-white">
+                          <span>{h?.name}</span>
+                          <span className="text-slate-500 text-[10px]">vs</span>
+                          <span>{a?.name}</span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <button
+                            disabled={agent.cash < betStake}
+                            onClick={() => onPlaceFootballBet(fx, 'home', betStake)}
+                            className="py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-500/25 disabled:opacity-35 text-[11px] font-bold text-emerald-300 tabular-nums cursor-pointer"
+                          >
+                            {h?.shortName} {fx.homeOdds}x
+                          </button>
+                          <button
+                            disabled={agent.cash < betStake}
+                            onClick={() => onPlaceFootballBet(fx, 'draw', betStake)}
+                            className="py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500/25 disabled:opacity-35 text-[11px] font-bold text-amber-300 tabular-nums cursor-pointer"
+                          >
+                            Empate {fx.drawOdds}x
+                          </button>
+                          <button
+                            disabled={agent.cash < betStake}
+                            onClick={() => onPlaceFootballBet(fx, 'away', betStake)}
+                            className="py-1.5 rounded-lg bg-slate-800 hover:bg-sky-500/25 disabled:opacity-35 text-[11px] font-bold text-sky-300 tabular-nums cursor-pointer"
+                          >
+                            {a?.shortName} {fx.awayOdds}x
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Horse Race Betting */}
+            <div className="bg-[#101927] border border-amber-500/30 rounded-2xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-amber-300">🐎 Apostas de Cavalos (Páreo ao Vivo)</span>
+                {state.horseBetDoneThisWeek && (
+                  <span className="text-[10px] text-slate-400">Já apostou esta semana</span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {HORSE_RACE_CARD.map((h, idx) => (
+                  <button
+                    key={h.name}
+                    disabled={state.horseBetDoneThisWeek || agent.cash < betStake}
+                    onClick={() => onBetHorseRace(idx, betStake)}
+                    className="p-2.5 rounded-xl bg-slate-900 hover:bg-amber-500/15 disabled:opacity-35 border border-slate-800 text-left cursor-pointer"
+                  >
+                    <div className="text-xs font-extrabold text-white truncate">{h.name}</div>
+                    <div className="text-[11px] font-black text-amber-300 tabular-nums mt-0.5">
+                      Odd {h.odds}x → {formatMoney(Math.round(betStake * h.odds))}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Clandestine Submundo: Corrupção / Corpo Mole */}
+            <div className="bg-[#101927] border border-rose-500/35 rounded-2xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase text-rose-400">
+                  🕶️ Submundo — Manipulação ("Corpo Mole")
+                </span>
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${corrRisk >= 45 ? 'bg-rose-600 text-white' : 'bg-slate-800 text-amber-300'}`}>
+                  Risco PF: {corrRisk}%
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Combine com um atleta seu para fazer <strong>corpo mole</strong> e prejudicar o próprio time na próxima partida em troca de dinheiro sujo. Se o risco passar de 45%, a <strong>Polícia Federal</strong> pode bater na sua porta!
+              </p>
+
+              {clients.filter((c) => c.clubId && !c.isInEurope).length === 0 ? (
+                <div className="text-[11px] text-slate-500">Nenhum atleta agenciado atuando no Brasil agora.</div>
+              ) : (
+                <div className="space-y-1.5">
+                  {clients
+                    .filter((c) => c.clubId && !c.isInEurope)
+                    .map((c) => {
+                      const bribe = Math.max(180_000, Math.round((c.marketValue * 0.14) / 20_000) * 20_000);
+                      return (
+                        <div key={c.id} className="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-white truncate">{c.name}</div>
+                            <div className="text-[10px] text-slate-400">{c.personality}</div>
+                          </div>
+                          <button
+                            disabled={Boolean(c.sabotageNextMatch)}
+                            onClick={() => onOrderSabotage(c.id)}
+                            className="px-2.5 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[10px] font-black shrink-0 cursor-pointer"
+                          >
+                            {c.sabotageNextMatch ? 'Combinado ✓' : `+${formatMoney(bribe)}`}
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ================= 3. BENS (CASAS, CARROS, TERRENOS, CELULARES) ================= */}
       {subTab === 'assets' && (
         <div className="space-y-3.5">
           {/* Summary */}
@@ -686,18 +897,19 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
           )}
 
           {/* Shop Filter */}
-          <div className="grid grid-cols-3 gap-1.5 bg-[#0e1623] p-1 rounded-2xl border border-slate-800">
+          <div className="grid grid-cols-4 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800">
             {(
               [
                 { id: 'casa', label: 'Casas', icon: <HomeIcon className="w-3.5 h-3.5" /> },
                 { id: 'carro', label: 'Carros', icon: <Car className="w-3.5 h-3.5" /> },
                 { id: 'terreno', label: 'Terrenos', icon: <Trees className="w-3.5 h-3.5" /> },
+                { id: 'celular', label: 'Celulares', icon: <Smartphone className="w-3.5 h-3.5" /> },
               ] as const
             ).map((f) => (
               <button
                 key={f.id}
                 onClick={() => setAssetFilter(f.id)}
-                className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`py-2 px-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer ${
                   assetFilter === f.id ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
                 }`}
               >
@@ -1057,8 +1269,35 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
               </div>
             </div>
           )}
+
+          {/* Baladas & Festas VIP com Jogadores */}
+          <div className="bg-[#101927] border border-purple-500/35 rounded-2xl p-4 space-y-2.5">
+            <div className="text-xs font-black uppercase tracking-wider text-purple-300">
+              🥂 Balada & Festas VIP com Jogadores
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Chame seus atletas para a balada ou dê uma festa fechada na mansão para explodir a lealdade — mas cuidado: se estiver namorando ou casado, pode dar problema sério com a mulher!
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                disabled={state.partyHostedThisWeek || agent.cash < 25_000}
+                onClick={() => onHostParty('balada')}
+                className="py-2.5 px-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 disabled:opacity-35 border border-purple-500/35 text-purple-200 text-xs font-extrabold cursor-pointer"
+              >
+                🥂 Balada VIP (25k)
+              </button>
+              <button
+                disabled={state.partyHostedThisWeek || agent.cash < 85_000}
+                onClick={() => onHostParty('festa_mansao')}
+                className="py-2.5 px-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-35 border border-rose-500/35 text-rose-200 text-xs font-extrabold cursor-pointer"
+              >
+                🎉 Mega Festa (85k)
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
   );
 };
+

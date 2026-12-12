@@ -6,8 +6,43 @@ import {
   generateDatingPool,
   generateHorseMarket,
 } from './lifestyle';
+import {
+  CLUB_SEEDS,
+  buildClubFromSeed,
+  createPlayerForClub,
+  createPresidentInvites,
+  createRealPlayersList,
+  generateRoundRobinSchedule,
+} from './worldGen';
 
 const SAVE_KEY = 'imperio_da_bola_save_v1';
+
+const LEGACY_CLUB_RENAME: Record<string, { name: string; shortName: string; city: string }> = {
+  clb_fla: { name: 'Flamengo', shortName: 'FLA', city: 'Rio de Janeiro' },
+  clb_pal: { name: 'Palmeiras', shortName: 'PAL', city: 'São Paulo' },
+  clb_gal: { name: 'Atlético-MG', shortName: 'CAM', city: 'Belo Horizonte' },
+  clb_bot: { name: 'Botafogo', shortName: 'BOT', city: 'Rio de Janeiro' },
+  clb_trp: { name: 'São Paulo', shortName: 'SAO', city: 'São Paulo' },
+  clb_col: { name: 'Internacional', shortName: 'INT', city: 'Porto Alegre' },
+  clb_imo: { name: 'Grêmio', shortName: 'GRE', city: 'Porto Alegre' },
+  clb_tim: { name: 'Corinthians', shortName: 'COR', city: 'São Paulo' },
+  clb_rap: { name: 'Cruzeiro', shortName: 'CRU', city: 'Belo Horizonte' },
+  clb_esq: { name: 'Bahia', shortName: 'BAH', city: 'Salvador' },
+  clb_fur: { name: 'Athletico-PR', shortName: 'CAP', city: 'Curitiba' },
+  clb_lea: { name: 'Fortaleza', shortName: 'FOR', city: 'Fortaleza' },
+  clb_pxe: { name: 'Santos', shortName: 'SAN', city: 'Santos' },
+  clb_colina: { name: 'Vasco da Gama', shortName: 'VAS', city: 'Rio de Janeiro' },
+  clb_ilha: { name: 'Sport Recife', shortName: 'SPT', city: 'Recife' },
+  clb_cox: { name: 'Coritiba', shortName: 'CFC', city: 'Curitiba' },
+  clb_esm: { name: 'Goiás', shortName: 'GOI', city: 'Goiânia' },
+  clb_tig: { name: 'Criciúma', shortName: 'CRI', city: 'Criciúma' },
+  clb_bug: { name: 'Ceará', shortName: 'CEA', city: 'Fortaleza' },
+  clb_dou: { name: 'Vitória', shortName: 'VIT', city: 'Salvador' },
+  clb_tub: { name: 'Juventude', shortName: 'JUV', city: 'Caxias do Sul' },
+  clb_agu: { name: 'América-MG', shortName: 'AMG', city: 'Belo Horizonte' },
+  clb_lob: { name: 'RB Bragantino', shortName: 'RBB', city: 'Bragança Paulista' },
+  clb_int: { name: 'Fluminense', shortName: 'FLU', city: 'Rio de Janeiro' },
+};
 
 export function migrateGameState(raw: unknown): GameState | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -16,29 +51,83 @@ export function migrateGameState(raw: unknown): GameState | null {
     return null;
   }
 
-  const clubs = obj.clubs;
+  let clubs = [...obj.clubs];
+  let players = [...obj.players];
+
+  // Upgrade clubs from v1/v2 to v3 (real names + Séries C and D!)
+  const hasSerieC = clubs.some((c) => c.division === 3);
+  const hasSerieD = clubs.some((c) => c.division === 4);
+  if (!hasSerieC || !hasSerieD) {
+    const existingIds = new Set(clubs.map((c) => c.id));
+    clubs = clubs.map((c) => {
+      const legacy = LEGACY_CLUB_RENAME[c.id];
+      return legacy
+        ? { ...c, name: legacy.name, shortName: legacy.shortName, city: legacy.city }
+        : c;
+    });
+    const usedNames = new Set(clubs.map((c) => c.name));
+    for (const targetDiv of [3, 4] as const) {
+      let countInDiv = clubs.filter((c) => c.division === targetDiv).length;
+      for (const seed of CLUB_SEEDS) {
+        if (countInDiv >= 12) break;
+        if (existingIds.has(seed.id) || usedNames.has(seed.name)) continue;
+        if (seed.division === targetDiv || (seed.division >= 3 && countInDiv < 12)) {
+          const newClub = buildClubFromSeed({ ...seed, division: targetDiv });
+          clubs.push(newClub);
+          existingIds.add(newClub.id);
+          usedNames.add(newClub.name);
+          countInDiv++;
+          (['GOL', 'GOL', 'ZAG', 'ZAG', 'ZAG', 'LAT', 'LAT', 'MEI', 'MEI', 'MEI', 'ATA', 'ATA'] as const).forEach(
+            (pos) => players.push(createPlayerForClub(newClub, pos))
+          );
+        }
+      }
+    }
+  }
+
+  // Upgrade Europe clubs to real club names
+  const realEuroSeed = createEuropeClubs();
+  const euroMap = new Map(realEuroSeed.map((ec) => [ec.id, ec]));
   const europeClubs =
     Array.isArray(obj.europeClubs) && obj.europeClubs.length > 0
-      ? obj.europeClubs
-      : createEuropeClubs();
+      ? obj.europeClubs.map((ec) => {
+          const r = euroMap.get(ec.id);
+          return r ? { ...ec, name: r.name, shortName: r.shortName } : ec;
+        })
+      : realEuroSeed;
+
+  // Inject real players if save doesn't have any yet
+  if (!players.some((p) => p.isRealPlayer)) {
+    const validIds = new Set([...clubs.map((c) => c.id), ...europeClubs.map((e) => e.id)]);
+    const realOnes = createRealPlayersList(clubs, europeClubs).filter(
+      (rp) => rp.clubId && validIds.has(rp.clubId)
+    );
+    players = [...realOnes, ...players];
+  }
+
   const copaDoBrasil =
     obj.copaDoBrasil && Array.isArray(obj.copaDoBrasil.matches)
       ? obj.copaDoBrasil
       : createCopaDoBrasil(obj.season ?? 2026, clubs);
 
+  const serieCIds = clubs.filter((c) => c.division === 3).map((c) => c.id);
+  const serieDIds = clubs.filter((c) => c.division === 4).map((c) => c.id);
+
   const migrated: GameState = {
-    version: 2,
+    version: 3,
     started: obj.started ?? true,
     season: obj.season ?? 2026,
     week: obj.week ?? 1,
     agent: {
       ...obj.agent,
       divorces: obj.agent.divorces ?? 0,
+      agencyResigned: obj.agent.agencyResigned ?? false,
+      corruptionRisk: obj.agent.corruptionRisk ?? 0,
     },
     clubs,
     europeClubs,
     copaDoBrasil,
-    players: obj.players,
+    players,
     offers: Array.isArray(obj.offers) ? obj.offers : [],
     activeEvent: obj.activeEvent ?? null,
     activeNegotiation: obj.activeNegotiation ?? null,
@@ -47,10 +136,28 @@ export function migrateGameState(raw: unknown): GameState | null {
     recentMatches: Array.isArray(obj.recentMatches) ? obj.recentMatches : [],
     scheduleA: obj.scheduleA ?? [],
     scheduleB: obj.scheduleB ?? [],
+    scheduleC:
+      Array.isArray(obj.scheduleC) && obj.scheduleC.length > 0
+        ? obj.scheduleC
+        : serieCIds.length >= 2
+          ? generateRoundRobinSchedule(serieCIds)
+          : [],
+    scheduleD:
+      Array.isArray(obj.scheduleD) && obj.scheduleD.length > 0
+        ? obj.scheduleD
+        : serieDIds.length >= 2
+          ? generateRoundRobinSchedule(serieDIds)
+          : [],
     scoutPoolIds: obj.scoutPoolIds ?? [],
     scoutsRemaining:
       obj.scoutsRemaining ?? OFFICE_CONFIG[obj.agent.officeLevel || 1].scoutsPerWeek,
     ownedClubId: obj.ownedClubId ?? null,
+    executivePresidency: obj.executivePresidency ?? null,
+    presidentInvites:
+      Array.isArray(obj.presidentInvites) && obj.presidentInvites.length > 0
+        ? obj.presidentInvites
+        : createPresidentInvites(),
+    clubEventUsedThisWeek: obj.clubEventUsedThisWeek ?? false,
     seasonSummary: obj.seasonSummary ?? null,
     coachMarket: obj.coachMarket ?? [],
     loans: Array.isArray(obj.loans) ? obj.loans : [],
@@ -68,6 +175,9 @@ export function migrateGameState(raw: unknown): GameState | null {
         : generateDatingPool(),
     agencySponsors: Array.isArray(obj.agencySponsors) ? obj.agencySponsors : [],
     sponsorOffers: Array.isArray(obj.sponsorOffers) ? obj.sponsorOffers : [],
+    activeBets: Array.isArray(obj.activeBets) ? obj.activeBets : [],
+    horseBetDoneThisWeek: obj.horseBetDoneThisWeek ?? false,
+    partyHostedThisWeek: obj.partyHostedThisWeek ?? false,
   };
 
   if (migrated.sponsorOffers.length === 0 && migrated.agencySponsors.length < 3) {
@@ -81,7 +191,7 @@ export function saveGame(state: GameState): void {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(state));
   } catch {
-    // Ignore storage quota errors silently
+    // ignore quota error
   }
 }
 

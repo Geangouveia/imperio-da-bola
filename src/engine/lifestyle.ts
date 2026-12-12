@@ -157,6 +157,52 @@ export const ASSET_CATALOG: CatalogAsset[] = [
     prestigeBonus: 40,
     appreciationPerSeason: 0.11,
   },
+
+  // CELULARES (SMARTPHONES DE LUXO & SEGURANÇA!)
+  {
+    id: 'phone_s25',
+    kind: 'celular',
+    name: 'Samsung Galaxy S25 Ultra',
+    subtitle: '512GB • Agilidade nas negociações',
+    price: 12_000,
+    weeklyRent: 0,
+    weeklyUpkeep: 200,
+    prestigeBonus: 3,
+    appreciationPerSeason: -0.2,
+  },
+  {
+    id: 'phone_iphone17',
+    kind: 'celular',
+    name: 'iPhone 17 Pro Max 1TB',
+    subtitle: 'Titânio • Status nas reuniões de clube',
+    price: 22_000,
+    weeklyRent: 0,
+    weeklyUpkeep: 300,
+    prestigeBonus: 6,
+    appreciationPerSeason: -0.15,
+  },
+  {
+    id: 'phone_gold',
+    kind: 'celular',
+    name: 'iPhone Ouro 24K Edição Caviar',
+    subtitle: 'Banhado a ouro • Ostentação no vestiário',
+    price: 185_000,
+    weeklyRent: 0,
+    weeklyUpkeep: 1_200,
+    prestigeBonus: 18,
+    appreciationPerSeason: 0.02,
+  },
+  {
+    id: 'phone_vertu',
+    kind: 'celular',
+    name: 'Vertu Diamante Criptografado',
+    subtitle: 'Blindagem sigilosa: -35% chance de ser flagrado!',
+    price: 420_000,
+    weeklyRent: 0,
+    weeklyUpkeep: 2_500,
+    prestigeBonus: 32,
+    appreciationPerSeason: 0.04,
+  },
 ];
 
 export function buyAssetAction(
@@ -1137,3 +1183,4 @@ export function signAgencySponsorAction(
     feedback: `Parceria fechada com ${offer.brand}! +${formatMoney(offer.upfrontBonus)} agora e +${formatMoney(offer.weeklyIncome)}/sem!`,
   };
 }
+

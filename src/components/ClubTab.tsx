@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDownCircle,
   ArrowUpCircle,
   Building,
@@ -7,16 +8,21 @@ import {
   Dumbbell,
   GraduationCap,
   Handshake,
+  LogOut,
+  Music,
   Search,
   Sparkles,
+  Ticket,
   TrendingUp,
   UserCog,
   Users,
 } from 'lucide-react';
 import { Club, Division, GameState, Player } from '../engine/types';
 import {
+  findAnyClub,
   formatMoney,
   getClubSquadOvr,
+  getDivisionLetter,
   getOvrBadgeStyle,
   getPositionStyle,
   sortLeagueTable,
@@ -38,7 +44,18 @@ interface ClubTabProps {
   onClubBuyPlayer: (playerId: string) => void;
   onClubSellPlayer: (playerId: string, buyerClubId: string) => void;
   onSignOwnClubPlayerAsClient: (playerId: string) => void;
+  onAcceptGiantInvite: (inviteId: string) => void;
+  onResignExecutive: () => void;
+  onHostClubEvent: (eventType: 'promo_tickets' | 'mega_show' | 'fan_fest' | 'stadium_tour') => void;
 }
+
+const STADIUM_CAPACITIES: Record<number, string> = {
+  1: '12.000 lugares',
+  2: '26.000 lugares',
+  3: '45.000 lugares',
+  4: '68.000 lugares',
+  5: '88.000 lugares',
+};
 
 export const ClubTab: React.FC<ClubTabProps> = ({
   state,
@@ -51,22 +68,233 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   onClubBuyPlayer,
   onClubSellPlayer,
   onSignOwnClubPlayerAsClient,
+  onAcceptGiantInvite,
+  onResignExecutive,
+  onHostClubEvent,
 }) => {
   const ownedClub = state.ownedClubId
     ? state.clubs.find((c) => c.id === state.ownedClubId) ?? null
     : null;
+  const exec = state.executivePresidency;
+  const execClub = exec ? findAnyClub(state, exec.clubId) : null;
 
   const [presidentSubTab, setPresidentSubTab] = useState<
-    'overview' | 'squad' | 'buy' | 'coach' | 'market_clubs'
+    'overview' | 'events' | 'squad' | 'buy' | 'coach' | 'market_clubs'
   >('overview');
-  const [clubDivFilter, setClubDivFilter] = useState<Division | 'all'>(2);
+  const [clubDivFilter, setClubDivFilter] = useState<Division | 'giants'>(4);
   const [posFilter, setPosFilter] = useState<string>('ALL');
+  const [confirmInviteId, setConfirmInviteId] = useState<string | null>(null);
+  const [confirmResign, setConfirmResign] = useState(false);
+
+  const renderEventsPanel = (clubName: string, isEuropeExec: boolean) => (
+    <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+      <div className="flex items-center justify-between">
+        <div className="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+          <Music className="w-4 h-4" />
+          Shows, Promoções & Eventos ({clubName})
+        </div>
+        {state.clubEventUsedThisWeek && (
+          <span className="text-[10px] font-bold text-slate-500">Feito esta semana ✓</span>
+        )}
+      </div>
+      <p className="text-[11px] text-slate-400">
+        Lote o estádio, faça mega shows e campanhas de sócio-torcedor para multiplicar a receita e agradar a arquibancada!
+      </p>
+
+      <div className="grid grid-cols-1 gap-2">
+        <button
+          disabled={state.clubEventUsedThisWeek}
+          onClick={() => onHostClubEvent('promo_tickets')}
+          className="text-left p-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-35 border border-emerald-500/30 flex items-center justify-between gap-2 cursor-pointer"
+        >
+          <div>
+            <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
+              <Ticket className="w-3.5 h-3.5 text-emerald-400" />
+              Promoção de Ingressos / Dia da Torcida
+            </div>
+            <div className="text-[10px] text-slate-400">
+              {isEuropeExec ? '+6 Confiança da Diretoria e estádio lotado' : 'Custa R$ 35k • +14 Torcida e +7 Moral do elenco'}
+            </div>
+          </div>
+          <span className="text-[10px] font-black text-emerald-300 shrink-0">ATIVAR</span>
+        </button>
+
+        <button
+          disabled={state.clubEventUsedThisWeek}
+          onClick={() => onHostClubEvent('mega_show')}
+          className="text-left p-3 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 disabled:opacity-35 border border-purple-500/35 flex items-center justify-between gap-2 cursor-pointer"
+        >
+          <div>
+            <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
+              <Music className="w-3.5 h-3.5 text-purple-300" />
+              Organizar Mega Show Internacional na Arena
+            </div>
+            <div className="text-[10px] text-slate-400">
+              {isEuropeExec ? 'Lucro de R$ 1,2M a R$ 2,8M para o orçamento!' : 'Produção R$ 140k • Lucro enorme escalado com nível do estádio!'}
+            </div>
+          </div>
+          <span className="text-[10px] font-black text-purple-300 shrink-0">SHOW</span>
+        </button>
+
+        <button
+          disabled={state.clubEventUsedThisWeek}
+          onClick={() => onHostClubEvent('fan_fest')}
+          className="text-left p-3 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 disabled:opacity-35 border border-amber-500/30 flex items-center justify-between gap-2 cursor-pointer"
+        >
+          <div>
+            <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              Fan Fest & Campanha Sócio-Torcedor
+            </div>
+            <div className="text-[10px] text-slate-400">
+              {isEuropeExec ? '+7 Confiança + R$ 350k de receita' : 'Custa R$ 70k • Aumenta receita semanal fixa permanente + 10 Torcida!'}
+            </div>
+          </div>
+          <span className="text-[10px] font-black text-amber-300 shrink-0">LANÇAR</span>
+        </button>
+
+        <button
+          disabled={state.clubEventUsedThisWeek}
+          onClick={() => onHostClubEvent('stadium_tour')}
+          className="text-left p-3 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 disabled:opacity-35 border border-sky-500/30 flex items-center justify-between gap-2 cursor-pointer"
+        >
+          <div>
+            <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
+              <Building className="w-3.5 h-3.5 text-sky-300" />
+              Tour VIP, Museu & Evento Corporativo
+            </div>
+            <div className="text-[10px] text-slate-400">
+              Receita imediata sem custo de produção para os cofres do clube!
+            </div>
+          </div>
+          <span className="text-[10px] font-black text-sky-300 shrink-0">RECEBER</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  // ===== EXECUTIVE PRESIDENCY OF A EUROPEAN GIANT (e.g., MANCHESTER CITY / REAL MADRID) =====
+  if (exec && execClub && exec.isEurope && 'league' in execClub) {
+    const leagueTable = [...state.europeClubs.filter((c) => c.league === execClub.league)].sort(
+      (a, b) => b.table.points - a.table.points
+    );
+    const rank = leagueTable.findIndex((c) => c.id === execClub.id) + 1;
+    const squad = state.players.filter((p) => p.clubId === execClub.id).sort((a, b) => b.ovr - a.ovr);
+
+    return (
+      <div className="space-y-3.5 pb-6 animate-fade-in">
+        <div className="rounded-3xl bg-gradient-to-br from-sky-500/20 via-[#152236] to-[#0e1624] border border-sky-400/45 p-4 space-y-3">
+          <div className="flex items-center gap-3">
+            <ClubBadge club={execClub} size="lg" />
+            <div className="flex-1 min-w-0">
+              <div className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-sky-300">
+                <Crown className="w-3.5 h-3.5" />
+                Presidente Executivo • {execClub.country}
+              </div>
+              <h2 className="text-lg font-black text-white truncate">{execClub.name}</h2>
+              <div className="text-xs text-slate-300 tabular-nums">
+                {rank}º na liga ({execClub.table.points} pts) • Salário{' '}
+                <strong className="text-emerald-400">{formatMoney(exec.weeklySalary)}/sem</strong>
+              </div>
+            </div>
+          </div>
+
+          {/* Board Confidence */}
+          <div>
+            <div className="flex justify-between text-[11px] font-bold mb-1">
+              <span className="text-slate-300">Confiança do Conselho (Abaixo de 20% = DEMISSÃO!)</span>
+              <span className={exec.boardConfidence < 35 ? 'text-rose-400' : 'text-emerald-400'}>
+                {exec.boardConfidence}%
+              </span>
+            </div>
+            <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+              <div
+                className={`h-full transition-all ${
+                  exec.boardConfidence >= 55
+                    ? 'bg-emerald-500'
+                    : exec.boardConfidence >= 35
+                      ? 'bg-amber-400'
+                      : 'bg-rose-500'
+                }`}
+                style={{ width: `${exec.boardConfidence}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-800/80">
+            <span className="text-slate-400">Orçamento do Clube:</span>
+            <span className="font-black text-amber-300 tabular-nums">{formatMoney(execClub.budget)}</span>
+          </div>
+        </div>
+
+        {renderEventsPanel(execClub.name, true)}
+
+        {/* Real stars in squad */}
+        {squad.length > 0 && (
+          <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2">
+            <div className="text-xs font-extrabold uppercase text-slate-300">
+              Craques do {execClub.name}
+            </div>
+            {squad.map((p) => (
+              <div key={p.id} className="flex items-center justify-between bg-slate-900/80 rounded-xl px-3 py-2 text-xs">
+                <span className="font-bold text-white">{p.name} ({p.position})</span>
+                <span className="font-black text-emerald-400 tabular-nums">OVR {p.ovr}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Resign */}
+        <div className="bg-[#101927] border border-rose-500/30 rounded-2xl p-3.5">
+          {confirmResign ? (
+            <div className="space-y-2">
+              <div className="text-xs text-rose-200 font-semibold">
+                Sair do {execClub.name} e recomeçar sua empresa de agenciamento do zero?
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    onResignExecutive();
+                    setConfirmResign(false);
+                  }}
+                  className="flex-1 py-2 rounded-xl bg-rose-600 text-white text-xs font-black cursor-pointer"
+                >
+                  Sim, pedir demissão
+                </button>
+                <button
+                  onClick={() => setConfirmResign(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
+                >
+                  Ficar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => setConfirmResign(true)}
+              className="w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              Pedir Demissão & Reabrir Agência do Zero
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Managed domestic club: either Owned 100% OR Hired Executive President of Flamengo/Palmeiras!
+  const managedDomesticClub: Club | null =
+    ownedClub ?? (exec && !exec.isEurope ? state.clubs.find((c) => c.id === exec.clubId) ?? null : null);
 
   const renderClubsMarket = () => {
     const investedClubs = state.clubs.filter((c) => c.sharesOwned > 0 && c.id !== state.ownedClubId);
-    const list = state.clubs
-      .filter((c) => (clubDivFilter === 'all' ? true : c.division === clubDivFilter))
-      .sort((a, b) => a.valuation - b.valuation);
+    const list =
+      clubDivFilter === 'giants'
+        ? []
+        : state.clubs
+            .filter((c) => c.division === clubDivFilter)
+            .sort((a, b) => a.valuation - b.valuation);
 
     return (
       <div className="space-y-3.5">
@@ -74,10 +302,10 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         <div className="rounded-3xl bg-gradient-to-br from-amber-500/15 via-[#131f30] to-[#0e1726] border border-amber-500/30 p-4">
           <div className="flex items-center gap-2 text-amber-300 text-xs font-black uppercase tracking-wider mb-1">
             <Crown className="w-4 h-4" />
-            Bolsa & Aquisição de Clubes
+            Clubes Reais (Séries A, B, C e D) & Gigantes
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">
-            Compre cotas de <strong>10%</strong> para receber dividendos semanais e lucrar com a valorização, ou adquira <strong>100%</strong> de um clube para assumir como <strong>Presidente / Dono</strong>!
+            Compre cotas/100% de clubes reais (a partir de R$ 900 mil na <strong>Série D</strong>!) ou aceite convite de <strong>Gigantes (Manchester City, Real Madrid, Flamengo)</strong> renunciando à sua agência!
           </p>
         </div>
 
@@ -116,7 +344,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                       onClick={() => onSellShares(c.id, 10)}
                       className="px-2 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10px] font-bold cursor-pointer"
                     >
-                      Vender 10%
+                      Vender
                     </button>
                   </div>
                 </div>
@@ -125,21 +353,25 @@ export const ClubTab: React.FC<ClubTabProps> = ({
           </div>
         )}
 
-        {/* Filter */}
-        <div className="grid grid-cols-3 gap-1.5 bg-[#0e1623] p-1 rounded-2xl border border-slate-800">
+        {/* Filter Pills: Série D / C / B / A / Gigantes */}
+        <div className="grid grid-cols-5 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800">
           {(
             [
-              { v: 2, l: 'Série B (Acessíveis)' },
-              { v: 1, l: 'Série A (Elite)' },
-              { v: 'all', l: 'Todos (24)' },
+              { v: 4, l: 'Série D' },
+              { v: 3, l: 'Série C' },
+              { v: 2, l: 'Série B' },
+              { v: 1, l: 'Série A' },
+              { v: 'giants', l: '👑 Gigantes' },
             ] as const
           ).map((f) => (
             <button
               key={String(f.v)}
               onClick={() => setClubDivFilter(f.v)}
-              className={`py-2 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+              className={`py-2 px-1 rounded-xl text-[10px] font-extrabold transition cursor-pointer ${
                 clubDivFilter === f.v
-                  ? 'bg-amber-400 text-slate-950'
+                  ? f.v === 'giants'
+                    ? 'bg-sky-400 text-slate-950'
+                    : 'bg-amber-400 text-slate-950'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -148,151 +380,242 @@ export const ClubTab: React.FC<ClubTabProps> = ({
           ))}
         </div>
 
-        {/* Club Cards */}
-        <div className="space-y-2.5">
-          {list.map((club: Club) => {
-            const tenPct = Math.round((club.valuation * 0.1) / 10_000) * 10_000;
-            const remainingPct = 100 - club.sharesOwned;
-            const buyAllCost = Math.round((club.valuation * (remainingPct / 100)) / 10_000) * 10_000;
-            const squadOvr = getClubSquadOvr(club.id, state.players);
-            const isOwned = club.id === state.ownedClubId;
+        {/* GIANT PRESIDENT INVITES (MANCHESTER CITY, REAL MADRID, PSG, FLAMENGO...) */}
+        {clubDivFilter === 'giants' ? (
+          <div className="space-y-3">
+            <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3 flex items-start gap-2 text-[11px] text-rose-200">
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <span>
+                <strong>Regra de Ouro:</strong> Para aceitar a presidência de um gigante, você precisa <strong>RENUNCIAR à sua agência</strong> (perde sua carteira de atletas). Se o clube for mal, você é <strong>DEMITIDO</strong> e recomeça sua empresa do zero!
+              </span>
+            </div>
 
-            return (
-              <div
-                key={club.id}
-                className={`bg-[#101927] border rounded-2xl p-3.5 space-y-3 ${
-                  isOwned ? 'border-amber-400/50' : 'border-slate-800/90'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <ClubBadge club={club} size="md" />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                        Série {club.division === 1 ? 'A' : 'B'}
-                      </span>
-                      {club.sharesOwned > 0 && (
-                        <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-400 text-slate-950">
-                          {club.sharesOwned}% SEU
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-sm font-extrabold text-white truncate mt-0.5">
-                      {club.name}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {club.city} • Elenco OVR <strong className="text-slate-200">{squadOvr}</strong> • Estádio Nv.{club.stadiumLevel}
+            {state.presidentInvites.map((inv) => {
+              const target = findAnyClub(state, inv.clubId);
+              const unlocked = state.agent.reputation >= inv.minReputation;
+              const isConfirming = confirmInviteId === inv.id;
+
+              return (
+                <div
+                  key={inv.id}
+                  className="bg-[#101927] border border-sky-500/35 rounded-2xl p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-center gap-3">
+                    <ClubBadge club={target} size="md" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[10px] font-black uppercase text-sky-300">
+                        {inv.isEurope ? '🌍 Gigante Europeu' : '🇧🇷 Gigante Brasileiro'} • Convite CEO
+                      </div>
+                      <div className="text-sm font-black text-white">{inv.clubName}</div>
+                      <div className="text-[11px] text-slate-400">{inv.targetDescription}</div>
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <div className="text-[10px] text-slate-400 uppercase">Valor Total</div>
-                    <div className="text-sm font-black text-amber-300 tabular-nums">
-                      {formatMoney(club.valuation)}
+                  <div className="grid grid-cols-2 gap-2 text-xs bg-slate-900/80 rounded-xl p-2.5 border border-slate-800">
+                    <div>
+                      <div className="text-[10px] text-slate-400">Seu Salário</div>
+                      <div className="font-black text-emerald-400 tabular-nums">
+                        {formatMoney(inv.weeklySalary)}/sem
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">Reputação Mín.</div>
+                      <div className={`font-black tabular-nums ${unlocked ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {inv.minReputation} (sua: {state.agent.reputation})
+                      </div>
                     </div>
                   </div>
+
+                  {isConfirming ? (
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => {
+                          onAcceptGiantInvite(inv.id);
+                          setConfirmInviteId(null);
+                        }}
+                        className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer"
+                      >
+                        Confirmar: Renunciar Agência & Assumir!
+                      </button>
+                      <button
+                        onClick={() => setConfirmInviteId(null)}
+                        className="px-3 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
+                      >
+                        Não
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      disabled={!unlocked}
+                      onClick={() => setConfirmInviteId(inv.id)}
+                      className="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-400 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 font-black text-xs cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {unlocked
+                        ? `👑 Aceitar Presidência do ${inv.clubName}`
+                        : `Bloqueado — Alcance Reputação ${inv.minReputation}`}
+                    </button>
+                  )}
                 </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {list.map((club: Club) => {
+              const tenPct = Math.round((club.valuation * 0.1) / 10_000) * 10_000;
+              const remainingPct = 100 - club.sharesOwned;
+              const buyAllCost = Math.round((club.valuation * (remainingPct / 100)) / 10_000) * 10_000;
+              const squadOvr = getClubSquadOvr(club.id, state.players);
+              const isOwned = club.id === state.ownedClubId;
 
-                {!isOwned ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      disabled={state.agent.cash < tenPct || remainingPct <= 0}
-                      onClick={() => onBuyShares(club.id, 10)}
-                      className="py-2 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 text-[11px] font-bold transition cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      +10% ({formatMoney(tenPct)})
-                    </button>
-                    <button
-                      disabled={state.agent.cash < buyAllCost || Boolean(state.ownedClubId)}
-                      onClick={() => onBuyShares(club.id, remainingPct)}
-                      className="py-2 px-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black transition cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      {state.ownedClubId
-                        ? 'Já preside clube'
-                        : `Comprar 100% (${formatMoney(buyAllCost)})`}
-                    </button>
+              return (
+                <div
+                  key={club.id}
+                  className={`bg-[#101927] border rounded-2xl p-3.5 space-y-3 ${
+                    isOwned ? 'border-amber-400/50' : 'border-slate-800/90'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <ClubBadge club={club} size="md" />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                          Série {getDivisionLetter(club.division)}
+                        </span>
+                        {club.sharesOwned > 0 && (
+                          <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-400 text-slate-950">
+                            {club.sharesOwned}% SEU
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-sm font-extrabold text-white truncate mt-0.5">
+                        {club.name}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {club.city} • OVR <strong className="text-slate-200">{squadOvr}</strong> • Estádio Nv.{club.stadiumLevel}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-[10px] text-slate-400 uppercase">Valor Total</div>
+                      <div className="text-sm font-black text-amber-300 tabular-nums">
+                        {formatMoney(club.valuation)}
+                      </div>
+                    </div>
                   </div>
-                ) : (
-                  <button
-                    onClick={() => setPresidentSubTab('overview')}
-                    className="w-full py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/35 text-xs font-extrabold cursor-pointer"
-                  >
-                    Voltar ao Painel do Presidente
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
+
+                  {!isOwned ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        disabled={state.agent.cash < tenPct || remainingPct <= 0}
+                        onClick={() => onBuyShares(club.id, 10)}
+                        className="py-2 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 text-[11px] font-bold transition cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        +10% ({formatMoney(tenPct)})
+                      </button>
+                      <button
+                        disabled={state.agent.cash < buyAllCost || Boolean(state.ownedClubId)}
+                        onClick={() => onBuyShares(club.id, remainingPct)}
+                        className="py-2 px-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black transition cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        {state.ownedClubId
+                          ? 'Já preside clube'
+                          : `Comprar 100% (${formatMoney(buyAllCost)})`}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setPresidentSubTab('overview')}
+                      className="w-full py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/35 text-xs font-extrabold cursor-pointer"
+                    >
+                      Voltar ao Painel do Presidente
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   };
 
-  // If NOT owning a club yet, show the Club Market directly!
-  if (!ownedClub) {
+  if (!managedDomesticClub) {
     return <div className="pb-6 animate-fade-in">{renderClubsMarket()}</div>;
   }
 
-  // ===== PRESIDENT / OWNER MODE =====
+  // ===== DOMESTIC PRESIDENT / OWNER DASHBOARD =====
   const divTable = sortLeagueTable(
-    state.clubs.filter((c) => c.division === ownedClub.division)
+    state.clubs.filter((c) => c.division === managedDomesticClub.division)
   );
-  const rank = divTable.findIndex((c) => c.id === ownedClub.id) + 1;
-  const est = getClubWeeklyNetEstimate(ownedClub, state.players);
+  const rank = divTable.findIndex((c) => c.id === managedDomesticClub.id) + 1;
+  const est = getClubWeeklyNetEstimate(managedDomesticClub, state.players);
   const mySquad = state.players
-    .filter((p) => p.clubId === ownedClub.id)
+    .filter((p) => p.clubId === managedDomesticClub.id)
     .sort((a, b) => b.ovr - a.ovr);
 
   const marketTargets = state.players
     .filter(
       (p) =>
-        p.clubId !== ownedClub.id &&
+        p.clubId !== managedDomesticClub.id &&
         p.injuredWeeks === 0 &&
         (posFilter === 'ALL' || p.position === posFilter)
     )
     .sort((a, b) => {
-      // Show own agency clients at the top for awesome synergy!
       if (a.isClient !== b.isClient) return a.isClient ? -1 : 1;
       return b.ovr - a.ovr;
     })
     .slice(0, 20);
 
   const buyerCandidates = state.clubs.filter(
-    (c) => c.id !== ownedClub.id && c.cash > 400_000
+    (c) => c.id !== managedDomesticClub.id && c.cash > 400_000
   );
 
   return (
     <div className="space-y-3.5 pb-6 animate-fade-in">
       {/* President Hero Header */}
-      <div className="rounded-3xl bg-gradient-to-br from-amber-500/20 via-[#152236] to-[#0e1624] border border-amber-500/40 p-4">
+      <div className="rounded-3xl bg-gradient-to-br from-amber-500/20 via-[#152236] to-[#0e1624] border border-amber-500/40 p-4 space-y-3">
         <div className="flex items-center gap-3">
-          <ClubBadge club={ownedClub} size="lg" />
+          <ClubBadge club={managedDomesticClub} size="lg" />
           <div className="flex-1 min-w-0">
             <div className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-amber-300">
               <Crown className="w-3.5 h-3.5" />
-              Presidente • Série {ownedClub.division === 1 ? 'A' : 'B'}
+              {exec ? 'Presidente Contratado' : 'Dono & Presidente'} • Série{' '}
+              {getDivisionLetter(managedDomesticClub.division)}
             </div>
-            <h2 className="text-lg font-black text-white truncate">{ownedClub.name}</h2>
+            <h2 className="text-lg font-black text-white truncate">{managedDomesticClub.name}</h2>
             <div className="text-xs text-slate-300 mt-0.5 tabular-nums">
-              {rank}º lugar ({ownedClub.table.points} pts) • Elenco OVR{' '}
+              {rank}º lugar ({managedDomesticClub.table.points} pts) • Elenco OVR{' '}
               <strong className="text-emerald-300">{est.squadOvr}</strong>
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 mt-3.5 pt-3 border-t border-slate-800/80 text-center">
+        {exec && (
+          <div>
+            <div className="flex justify-between text-[10px] font-bold mb-1">
+              <span className="text-sky-300">Confiança do Conselho (&lt;20% = Demissão!)</span>
+              <span className={exec.boardConfidence < 35 ? 'text-rose-400' : 'text-emerald-400'}>
+                {exec.boardConfidence}%
+              </span>
+            </div>
+            <div className="h-1.5 bg-slate-900 rounded-full overflow-hidden">
+              <div
+                className={`h-full ${exec.boardConfidence < 35 ? 'bg-rose-500' : 'bg-emerald-500'}`}
+                style={{ width: `${exec.boardConfidence}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-slate-800/80 text-center">
           <div>
             <div className="text-[10px] text-slate-400 uppercase">Caixa Clube</div>
             <div className="text-xs font-black text-emerald-400 tabular-nums">
-              {formatMoney(ownedClub.cash)}
+              {formatMoney(managedDomesticClub.cash)}
             </div>
           </div>
           <div>
             <div className="text-[10px] text-slate-400 uppercase">Fluxo / Sem</div>
-            <div
-              className={`text-xs font-black tabular-nums ${
-                est.net >= 0 ? 'text-sky-300' : 'text-rose-400'
-              }`}
-            >
+            <div className={`text-xs font-black tabular-nums ${est.net >= 0 ? 'text-sky-300' : 'text-rose-400'}`}>
               {est.net >= 0 ? '+' : ''}
               {formatMoney(est.net)}
             </div>
@@ -300,21 +623,22 @@ export const ClubTab: React.FC<ClubTabProps> = ({
           <div>
             <div className="text-[10px] text-slate-400 uppercase">Torcida</div>
             <div className="text-xs font-black text-amber-300 tabular-nums">
-              {ownedClub.fanSatisfaction}%
+              {managedDomesticClub.fanSatisfaction}%
             </div>
           </div>
         </div>
       </div>
 
-      {/* President Sub-tabs */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+      {/* Sub-tabs */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
         {(
           [
-            { id: 'overview', label: 'Gestão & Obras' },
+            { id: 'overview', label: 'Obras & Caixa' },
+            { id: 'events', label: '🎤 Shows & Torcida' },
             { id: 'squad', label: `Elenco (${mySquad.length})` },
             { id: 'buy', label: 'Contratar' },
             { id: 'coach', label: 'Técnico' },
-            { id: 'market_clubs', label: 'Bolsa Clubes' },
+            { id: 'market_clubs', label: 'Bolsa' },
           ] as const
         ).map((tab) => (
           <button
@@ -331,60 +655,63 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         ))}
       </div>
 
-      {/* ===== SUBTAB: OVERVIEW & FACILITIES ===== */}
+      {/* ===== SHOWS & PROMOÇÕES ===== */}
+      {presidentSubTab === 'events' && renderEventsPanel(managedDomesticClub.name, false)}
+
+      {/* ===== OVERVIEW & FACILITIES ===== */}
       {presidentSubTab === 'overview' && (
         <div className="space-y-3">
-          {/* Cash Injection / Dividends */}
-          <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-300">
-              Movimentação Financeira (Agência ↔ Clube)
+          {!exec && (
+            <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                Movimentação Financeira (Agência ↔ Clube)
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  disabled={state.agent.cash < 250_000}
+                  onClick={() => onTransferFunds(250_000, 'inject')}
+                  className="py-2.5 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-35 border border-emerald-500/35 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowUpCircle className="w-4 h-4" />
+                  Aportar R$ 250k
+                </button>
+                <button
+                  disabled={managedDomesticClub.cash < 250_000}
+                  onClick={() => onTransferFunds(250_000, 'withdraw')}
+                  className="py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-35 border border-amber-500/35 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowDownCircle className="w-4 h-4" />
+                  Retirar R$ 250k
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                disabled={state.agent.cash < 250_000}
-                onClick={() => onTransferFunds(250_000, 'inject')}
-                className="py-2.5 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-35 border border-emerald-500/35 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
-              >
-                <ArrowUpCircle className="w-4 h-4" />
-                Aportar R$ 250k
-              </button>
-              <button
-                disabled={ownedClub.cash < 250_000}
-                onClick={() => onTransferFunds(250_000, 'withdraw')}
-                className="py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-35 border border-amber-500/35 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
-              >
-                <ArrowDownCircle className="w-4 h-4" />
-                Retirar R$ 250k
-              </button>
-            </div>
-          </div>
+          )}
 
-          {/* Facilities */}
           <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-300">
-              Infraestrutura do Clube
+              Infraestrutura & Expansão do Estádio
             </div>
             {(
               [
                 {
                   key: 'stadium' as const,
-                  label: 'Estádio & Arena',
-                  desc: 'Aumenta receita de bilheteria em jogos em casa',
-                  level: ownedClub.stadiumLevel,
+                  label: `Estádio (${STADIUM_CAPACITIES[managedDomesticClub.stadiumLevel]})`,
+                  desc: 'Aumenta público, bilheteria e lucro de mega shows',
+                  level: managedDomesticClub.stadiumLevel,
                   icon: <Building className="w-4 h-4 text-amber-400" />,
                 },
                 {
                   key: 'training' as const,
                   label: 'Centro de Treinamento',
                   desc: 'Melhora desempenho em campo e evolução dos atletas',
-                  level: ownedClub.trainingLevel,
+                  level: managedDomesticClub.trainingLevel,
                   icon: <Dumbbell className="w-4 h-4 text-emerald-400" />,
                 },
                 {
                   key: 'youth' as const,
                   label: 'Categorias de Base',
                   desc: 'Revela promessas de 17 anos com maior potencial',
-                  level: ownedClub.youthLevel,
+                  level: managedDomesticClub.youthLevel,
                   icon: <GraduationCap className="w-4 h-4 text-sky-400" />,
                 },
               ]
@@ -401,17 +728,16 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold text-white">
-                        {f.label}{' '}
-                        <span className="text-emerald-400">Nv.{f.level}/5</span>
+                        {f.label} <span className="text-emerald-400">Nv.{f.level}/5</span>
                       </div>
                       <div className="text-[10px] text-slate-400 leading-tight">{f.desc}</div>
                     </div>
                   </div>
                   {f.level < 5 ? (
                     <button
-                      disabled={ownedClub.cash < cost}
+                      disabled={managedDomesticClub.cash < cost}
                       onClick={() => onUpgradeFacility(f.key)}
-                      className="px-2.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black shrink-0 tabular-nums cursor-pointer disabled:cursor-not-allowed"
+                      className="px-2.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black shrink-0 tabular-nums cursor-pointer"
                     >
                       {formatMoney(cost)}
                     </button>
@@ -424,78 +750,71 @@ export const ClubTab: React.FC<ClubTabProps> = ({
               );
             })}
 
-            {/* Promote Youth button */}
             <button
-              disabled={ownedClub.cash < 90_000}
+              disabled={managedDomesticClub.cash < 90_000}
               onClick={onPromoteYouth}
-              className="w-full py-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-35 border border-sky-500/35 text-sky-300 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+              className="w-full py-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-35 border border-sky-500/35 text-sky-300 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Sparkles className="w-4 h-4" />
               Promover Joia da Base (R$ 90 mil do clube)
             </button>
           </div>
 
-          {/* Sell Club option */}
-          <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-bold text-slate-300">Valor de Mercado do Clube</div>
-              <div className="text-sm font-black text-amber-300 tabular-nums">
-                {formatMoney(ownedClub.valuation)}
-              </div>
-            </div>
+          {exec ? (
             <button
-              onClick={() => onSellShares(ownedClub.id, 100)}
-              className="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-bold cursor-pointer"
+              onClick={onResignExecutive}
+              className="w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              Vender Clube
+              <LogOut className="w-4 h-4" />
+              Pedir Demissão & Reabrir Agência do Zero
             </button>
-          </div>
+          ) : (
+            <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold text-slate-300">Valor de Mercado do Clube</div>
+                <div className="text-sm font-black text-amber-300 tabular-nums">
+                  {formatMoney(managedDomesticClub.valuation)}
+                </div>
+              </div>
+              <button
+                onClick={() => onSellShares(managedDomesticClub.id, 100)}
+                className="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-bold cursor-pointer"
+              >
+                Vender Clube
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {/* ===== SUBTAB: SQUAD ===== */}
+      {/* ===== SQUAD ===== */}
       {presidentSubTab === 'squad' && (
         <div className="space-y-2.5">
           {mySquad.map((p: Player) => (
-            <div
-              key={p.id}
-              className="bg-[#101927] border border-slate-800 rounded-2xl p-3 flex items-center gap-3"
-            >
-              <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 tabular-nums ${getOvrBadgeStyle(
-                  p.ovr
-                )}`}
-              >
+            <div key={p.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3 flex items-center gap-3">
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 tabular-nums ${getOvrBadgeStyle(p.ovr)}`}>
                 {p.ovr}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span
-                    className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${getPositionStyle(
-                      p.position
-                    )}`}
-                  >
+                  <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${getPositionStyle(p.position)}`}>
                     {p.position}
                   </span>
-                  <span className="text-xs font-extrabold text-white truncate">
-                    {p.name}
-                  </span>
-                  {p.isClient && (
-                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                      AGENCIADO
-                    </span>
+                  <span className="text-xs font-extrabold text-white truncate">{p.name}</span>
+                  {p.isRealPlayer && (
+                    <span className="text-[9px] font-black px-1 rounded bg-amber-400/20 text-amber-300">REAL</span>
                   )}
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
-                  {p.age}a • POT {p.pot} • {formatMoney(p.monthlyWage)}/m • Val.{' '}
+                  {p.age}a • POT {p.pot} • {formatMoney(p.monthlyWage)}/m •{' '}
                   <strong className="text-amber-300">{formatMoney(p.marketValue)}</strong>
                 </div>
               </div>
               <div className="flex flex-col gap-1 shrink-0">
-                {!p.isClient && (
+                {!p.isClient && !state.agent.agencyResigned && (
                   <button
                     onClick={() => onSignOwnClubPlayerAsClient(p.id)}
-                    className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[10px] font-bold cursor-pointer"
+                    className="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 text-[10px] font-bold cursor-pointer"
                   >
                     Agenciar
                   </button>
@@ -503,11 +822,10 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                 {mySquad.length > 11 && buyerCandidates.length > 0 && (
                   <button
                     onClick={() => {
-                      const buyer =
-                        buyerCandidates[Math.floor(Math.random() * buyerCandidates.length)];
+                      const buyer = buyerCandidates[Math.floor(Math.random() * buyerCandidates.length)];
                       onClubSellPlayer(p.id, buyer.id);
                     }}
-                    className="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[10px] font-bold cursor-pointer"
+                    className="px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 text-[10px] font-bold cursor-pointer"
                   >
                     Vender
                   </button>
@@ -518,7 +836,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         </div>
       )}
 
-      {/* ===== SUBTAB: BUY PLAYERS FOR CLUB ===== */}
+      {/* ===== BUY PLAYERS ===== */}
       {presidentSubTab === 'buy' && (
         <div className="space-y-3">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -539,14 +857,12 @@ export const ClubTab: React.FC<ClubTabProps> = ({
 
           <div className="text-[11px] text-slate-400 px-1 flex items-center gap-1.5">
             <Search className="w-3.5 h-3.5 text-emerald-400" />
-            Atletas da sua própria agência aparecem primeiro com vantagem na negociação!
+            Contrate estrelas reais ou atletas da sua agência!
           </div>
 
           <div className="space-y-2.5">
             {marketTargets.map((p) => {
-              const currClub = p.clubId
-                ? state.clubs.find((c) => c.id === p.clubId) ?? null
-                : null;
+              const currClub = findAnyClub(state, p.clubId);
               return (
                 <div
                   key={p.id}
@@ -554,33 +870,21 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                     p.isClient ? 'border-emerald-500/40' : 'border-slate-800'
                   }`}
                 >
-                  <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 tabular-nums ${getOvrBadgeStyle(
-                      p.ovr
-                    )}`}
-                  >
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 tabular-nums ${getOvrBadgeStyle(p.ovr)}`}>
                     {p.ovr}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span
-                        className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${getPositionStyle(
-                          p.position
-                        )}`}
-                      >
+                      <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${getPositionStyle(p.position)}`}>
                         {p.position}
                       </span>
-                      <span className="text-xs font-extrabold text-white truncate">
-                        {p.name}
-                      </span>
-                      {p.isClient && (
-                        <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-400 text-slate-950">
-                          SEU CLIENTE
-                        </span>
+                      <span className="text-xs font-extrabold text-white truncate">{p.name}</span>
+                      {p.isRealPlayer && (
+                        <span className="text-[9px] font-black px-1 rounded bg-amber-400/20 text-amber-300">REAL</span>
                       )}
                     </div>
                     <div className="text-[11px] text-slate-400 mt-0.5">
-                      {currClub ? currClub.name : 'Livre'} • {p.age}a • Val.{' '}
+                      {currClub ? currClub.name : 'Livre'} • {p.age}a •{' '}
                       <strong className="text-amber-300">{formatMoney(p.marketValue)}</strong>
                     </div>
                   </div>
@@ -598,7 +902,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         </div>
       )}
 
-      {/* ===== SUBTAB: COACH ===== */}
+      {/* ===== COACH ===== */}
       {presidentSubTab === 'coach' && (
         <div className="space-y-3">
           <div className="bg-[#101927] border border-emerald-500/35 rounded-2xl p-4">
@@ -608,54 +912,45 @@ export const ClubTab: React.FC<ClubTabProps> = ({
             </div>
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-base font-black text-white">{ownedClub.coach.name}</div>
+                <div className="text-base font-black text-white">{managedDomesticClub.coach.name}</div>
                 <div className="text-xs text-slate-400">
-                  Estilo: <strong className="text-slate-200">{ownedClub.coach.style}</strong> •{' '}
-                  {formatMoney(ownedClub.coach.monthlyWage)}/mês
+                  Estilo: <strong className="text-slate-200">{managedDomesticClub.coach.style}</strong> •{' '}
+                  {formatMoney(managedDomesticClub.coach.monthlyWage)}/mês
                 </div>
               </div>
               <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center font-black text-emerald-300 tabular-nums">
-                {ownedClub.coach.rating}
+                {managedDomesticClub.coach.rating}
               </div>
             </div>
           </div>
 
           <div className="text-xs font-bold uppercase tracking-wider text-slate-400 px-1 flex items-center gap-1.5">
             <Users className="w-3.5 h-3.5" />
-            Técnicos Disponíveis no Mercado
+            Técnicos Disponíveis
           </div>
 
           <div className="space-y-2.5">
             {state.coachMarket.map((coach) => {
               const fee = coach.monthlyWage * 2;
               return (
-                <div
-                  key={coach.id}
-                  className="bg-[#101927] border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-3"
-                >
+                <div key={coach.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 tabular-nums ${getOvrBadgeStyle(
-                        coach.rating
-                      )}`}
-                    >
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 tabular-nums ${getOvrBadgeStyle(coach.rating)}`}>
                       {coach.rating}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-sm font-extrabold text-white truncate">
-                        {coach.name}
-                      </div>
+                      <div className="text-sm font-extrabold text-white truncate">{coach.name}</div>
                       <div className="text-[11px] text-slate-400">
-                        {coach.style} • Salário {formatMoney(coach.monthlyWage)}/mês
+                        {coach.style} • {formatMoney(coach.monthlyWage)}/mês
                       </div>
                     </div>
                   </div>
                   <button
-                    disabled={ownedClub.cash < fee}
+                    disabled={managedDomesticClub.cash < fee}
                     onClick={() => onHireCoach(coach.id)}
-                    className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black shrink-0 tabular-nums cursor-pointer disabled:cursor-not-allowed"
+                    className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black shrink-0 tabular-nums cursor-pointer"
                   >
-                    Contratar ({formatMoney(fee)})
+                    {formatMoney(fee)}
                   </button>
                 </div>
               );
@@ -664,9 +959,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         </div>
       )}
 
-      {/* ===== SUBTAB: OTHER CLUBS MARKET ===== */}
       {presidentSubTab === 'market_clubs' && renderClubsMarket()}
     </div>
   );
 };
-

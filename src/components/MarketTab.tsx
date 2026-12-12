@@ -55,12 +55,12 @@ export const MarketTab: React.FC<MarketTabProps> = ({
   const maxClients = OFFICE_CONFIG[state.agent.officeLevel].maxClients;
 
   const sortedClubs =
-    brasilView === 1 || brasilView === 2
+    brasilView !== 'copa'
       ? sortLeagueTable(state.clubs.filter((c) => c.division === brasilView))
       : [];
 
   const topScorers =
-    brasilView === 1 || brasilView === 2
+    brasilView !== 'copa'
       ? state.players
           .filter(
             (p) =>
@@ -342,6 +342,11 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                         {p.position}
                       </span>
                       <span className="text-sm font-bold text-white truncate">{p.name}</span>
+                      {p.isRealPlayer && (
+                        <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 shrink-0">
+                          REAL
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5">
                       <ClubBadge club={club} size="xs" />
@@ -380,37 +385,28 @@ export const MarketTab: React.FC<MarketTabProps> = ({
       {/* ===== BRASIL SUBTAB (SÉRIE A, SÉRIE B & COPA DO BRASIL!) ===== */}
       {subTab === 'brasil' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-3 gap-1.5">
-            <button
-              onClick={() => setBrasilView(1)}
-              className={`py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                brasilView === 1
-                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
-                  : 'bg-[#101927] border-slate-800 text-slate-400'
-              }`}
-            >
-              Série A
-            </button>
-            <button
-              onClick={() => setBrasilView(2)}
-              className={`py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                brasilView === 2
-                  ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
-                  : 'bg-[#101927] border-slate-800 text-slate-400'
-              }`}
-            >
-              Série B
-            </button>
-            <button
-              onClick={() => setBrasilView('copa')}
-              className={`py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                brasilView === 'copa'
-                  ? 'bg-sky-500/20 border-sky-400/50 text-sky-300'
-                  : 'bg-[#101927] border-slate-800 text-slate-400'
-              }`}
-            >
-              🏆 Copa BR
-            </button>
+          <div className="grid grid-cols-5 gap-1">
+            {(
+              [
+                { id: 1, label: 'Série A', active: 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' },
+                { id: 2, label: 'Série B', active: 'bg-amber-500/20 border-amber-500/40 text-amber-300' },
+                { id: 3, label: 'Série C', active: 'bg-orange-500/20 border-orange-500/40 text-orange-300' },
+                { id: 4, label: 'Série D', active: 'bg-rose-500/20 border-rose-500/40 text-rose-300' },
+                { id: 'copa', label: '🏆 Copa', active: 'bg-sky-500/20 border-sky-400/50 text-sky-300' },
+              ] as const
+            ).map((btn) => (
+              <button
+                key={String(btn.id)}
+                onClick={() => setBrasilView(btn.id)}
+                className={`py-2 px-1 rounded-xl text-[11px] font-extrabold border transition cursor-pointer ${
+                  brasilView === btn.id
+                    ? btn.active
+                    : 'bg-[#101927] border-slate-800 text-slate-400'
+                }`}
+              >
+                {btn.label}
+              </button>
+            ))}
           </div>
 
           {brasilView === 'copa' ? (
@@ -524,9 +520,15 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                               : pos >= 10
                                 ? 'text-rose-400'
                                 : 'text-slate-400'
-                          : pos <= 3
-                            ? 'text-emerald-400'
-                            : 'text-slate-400';
+                          : brasilView === 4
+                            ? pos <= 3
+                              ? 'text-emerald-400'
+                              : 'text-slate-400'
+                            : pos <= 3
+                              ? 'text-emerald-400'
+                              : pos >= 10
+                                ? 'text-rose-400'
+                                : 'text-slate-400';
 
                       return (
                         <tr
@@ -564,7 +566,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
               {topScorers.length > 0 && (
                 <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                    Artilharia • Série {brasilView === 1 ? 'A' : 'B'}
+                    Artilharia • Série {brasilView === 1 ? 'A' : brasilView === 2 ? 'B' : brasilView === 3 ? 'C' : 'D'}
                   </h4>
                   <div className="space-y-1.5">
                     {topScorers.map((p, idx) => (

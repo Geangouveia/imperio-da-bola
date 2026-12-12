@@ -7,7 +7,7 @@ export type Personality =
   | 'Profissional'
   | 'Estrela';
 
-export type Division = 1 | 2;
+export type Division = 1 | 2 | 3 | 4;
 
 export type CoachStyle = 'Ofensivo' | 'Equilibrado' | 'Retranca' | 'Formador';
 
@@ -119,6 +119,8 @@ export interface Player {
   personality: Personality;
   injuredWeeks: number;
   alcoholStatus?: AlcoholStatus;
+  sabotageNextMatch?: boolean;
+  isRealPlayer?: boolean;
   monthlySponsor: number;
   scoutLevel: 0 | 1 | 2;
   seasonStats: SeasonStats;
@@ -303,7 +305,7 @@ export interface BankLoan {
 }
 
 // ===== PERSONAL ASSETS (CASAS, CARROS, TERRENOS) =====
-export type AssetKind = 'casa' | 'carro' | 'terreno';
+export type AssetKind = 'casa' | 'carro' | 'terreno' | 'celular';
 
 export interface CatalogAsset {
   id: string;
@@ -414,12 +416,47 @@ export interface AgentSkills {
   management: number; // 1..10
 }
 
+export interface FootballBet {
+  id: string;
+  homeId: string;
+  awayId: string;
+  division: Division;
+  pick: 'home' | 'draw' | 'away';
+  odds: number;
+  stake: number;
+  weekPlaced: number;
+  round: number;
+}
+
+export interface PresidentInvite {
+  id: string;
+  clubId: string;
+  clubName: string;
+  isEurope: boolean;
+  weeklySalary: number;
+  transferBudget: number;
+  minReputation: number;
+  targetDescription: string;
+}
+
+export interface ExecutivePresidency {
+  clubId: string;
+  isEurope: boolean;
+  weeklySalary: number;
+  boardConfidence: number; // 0..100 (< 20 = DEMITIDO!)
+  weeksInCharge: number;
+  stadiumPromoUsedThisWeek: boolean;
+  showHostedThisWeek: boolean;
+}
+
 export interface AgentProfile {
   name: string;
   agencyName: string;
   cash: number;
   reputation: number; // 0..100
   officeLevel: number; // 1..5
+  agencyResigned?: boolean; // true while serving as hired CEO/President of a giant club!
+  corruptionRisk?: number; // 0..100 investigation heat!
   skills: AgentSkills;
   xp: number;
   level: number;
@@ -450,12 +487,17 @@ export interface GameState {
   recentMatches: MatchRecord[];
   scheduleA: [string, string][][];
   scheduleB: [string, string][][];
+  scheduleC: [string, string][][];
+  scheduleD: [string, string][][];
   scoutPoolIds: string[];
   scoutsRemaining: number;
   ownedClubId: string | null;
+  executivePresidency: ExecutivePresidency | null;
+  presidentInvites: PresidentInvite[];
+  clubEventUsedThisWeek: boolean;
   seasonSummary: SeasonAwardSummary | null;
   coachMarket: Coach[];
-  // V2 Systems:
+  // V2/V3 Systems:
   loans: BankLoan[];
   assets: OwnedAsset[];
   haras: HarasState;
@@ -465,6 +507,9 @@ export interface GameState {
   datingPool: DatingCandidate[];
   agencySponsors: AgencySponsor[];
   sponsorOffers: AgencySponsor[];
+  activeBets: FootballBet[];
+  horseBetDoneThisWeek: boolean;
+  partyHostedThisWeek: boolean;
 }
 
 export const WEEKS_PER_SEASON = 32;

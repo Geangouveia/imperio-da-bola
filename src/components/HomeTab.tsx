@@ -10,7 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { GameState, OFFICE_CONFIG, WEEKS_PER_SEASON } from '../engine/types';
-import { formatMoney, getSeasonPhase, sortLeagueTable } from '../engine/format';
+import { findAnyClub, formatMoney, getDivisionLetter, getSeasonPhase, sortLeagueTable } from '../engine/format';
 import { ClubBadge } from './ClubBadge';
 
 interface HomeTabProps {
@@ -28,6 +28,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const clients = state.players.filter((p) => p.isClient);
   const ownedClub = state.ownedClubId
     ? state.clubs.find((c) => c.id === state.ownedClubId) ?? null
+    : null;
+  const execClub = state.executivePresidency
+    ? findAnyClub(state, state.executivePresidency.clubId)
     : null;
 
   const salaryComm = Math.round(
@@ -50,7 +53,10 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   );
   const officeCfg = OFFICE_CONFIG[state.agent.officeLevel];
   const mgmtDiscount = Math.min(0.35, state.agent.skills.management * 0.035);
-  const officeCost = Math.round(officeCfg.weeklyCost * (1 - mgmtDiscount));
+  const officeCost = state.agent.agencyResigned
+    ? 0
+    : Math.round(officeCfg.weeklyCost * (1 - mgmtDiscount));
+  const execSalary = state.executivePresidency ? state.executivePresidency.weeklySalary : 0;
   const assetRent = state.assets.reduce((s, a) => s + a.weeklyRent, 0);
   const assetUpkeep = state.assets.reduce((s, a) => s + a.weeklyUpkeep, 0);
   const harasUpkeep = state.haras.owned ? state.haras.weeklyUpkeep : 0;
@@ -64,7 +70,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     sponsorComm +
     sponsorAgency +
     shareDividends +
-    assetRent -
+    assetRent +
+    execSalary -
     officeCost -
     assetUpkeep -
     harasUpkeep -
@@ -146,6 +153,22 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               {state.offers.length === 1 ? 'proposta pendente!' : 'propostas pendentes!'}
             </button>
           )}
+          {state.activeBets.length > 0 && (
+            <button
+              onClick={() => onGoToTab('agency')}
+              className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-purple-500/15 text-purple-300 border border-purple-500/35 hover:bg-purple-500/25 transition cursor-pointer"
+            >
+              🎰 {state.activeBets.length} aposta(s) ativa(s)
+            </button>
+          )}
+          {(state.agent.corruptionRisk ?? 0) >= 35 && (
+            <button
+              onClick={() => onGoToTab('agency')}
+              className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 cursor-pointer"
+            >
+              🚔 Risco PF: {state.agent.corruptionRisk}%
+            </button>
+          )}
           {state.agent.skillPoints > 0 && (
             <button
               onClick={() => onGoToTab('agency')}
@@ -201,8 +224,26 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </button>
       </div>
 
-      {/* Hybrid Goal Banner: Owned Club OR Next Club Ownership Target */}
-      {ownedClub ? (
+      {/* Hybrid Goal Banner: Executive President OR Owned Club OR Next Club Target */}
+      {execClub && state.executivePresidency ? (
+        <button
+          onClick={() => onGoToTab('club')}
+          className="w-full text-left rounded-2xl bg-gradient-to-r from-sky-500/20 via-[#131d2d] to-[#101927] border border-sky-400/45 p-3.5 flex items-center gap-3 hover:border-sky-300 transition cursor-pointer"
+        >
+          <ClubBadge club={execClub} size="md" />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-sky-300 uppercase tracking-wider">
+              <Crown className="w-3.5 h-3.5" />
+              Presidente Executivo • Confiança {state.executivePresidency.boardConfidence}%
+            </div>
+            <div className="font-extrabold text-white truncate">{execClub.name}</div>
+            <div className="text-xs text-slate-300 mt-0.5 tabular-nums">
+              Salário: <span className="text-emerald-300 font-bold">{formatMoney(state.executivePresidency.weeklySalary)}/sem</span>
+            </div>
+          </div>
+          <ArrowRight className="w-4 h-4 text-sky-300 shrink-0" />
+        </button>
+      ) : ownedClub ? (
         <button
           onClick={() => onGoToTab('club')}
           className="w-full text-left rounded-2xl bg-gradient-to-r from-amber-500/15 via-[#131d2d] to-[#101927] border border-amber-500/35 p-3.5 flex items-center gap-3 hover:border-amber-400/50 transition cursor-pointer"
@@ -211,7 +252,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300 uppercase tracking-wider">
               <Crown className="w-3.5 h-3.5" />
-              Presidente • Série {ownedClub.division === 1 ? 'A' : 'B'}
+              Presidente • Série {getDivisionLetter(ownedClub.division)}
             </div>
             <div className="font-extrabold text-white truncate">{ownedClub.name}</div>
             <div className="text-xs text-slate-300 mt-0.5 tabular-nums">
@@ -245,7 +286,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               />
             </div>
             <div className="flex justify-between text-[11px] text-slate-400 mt-1.5">
-              <span>{cheapestClub.name} (Série B)</span>
+              <span>{cheapestClub.name} (Série {getDivisionLetter(cheapestClub.division)})</span>
               <span className="font-semibold text-slate-200 tabular-nums">
                 {formatMoney(state.agent.cash)} / {formatMoney(cheapestClub.valuation)}
               </span>

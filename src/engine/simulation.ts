@@ -44,6 +44,11 @@ import {
   generateDatingPool,
   generateHorseMarket,
 } from './lifestyle';
+import {
+  evaluateExecutivePresidencyWeekly,
+  settleFootballBets,
+} from './v3Systems';
+import { getDivisionLetter } from './format';
 
 function simulateMatch(
   home: Club,
@@ -75,16 +80,21 @@ function simulateMatch(
       ? awaySquad.reduce((s, p) => s + p.ovr, 0) / awaySquad.length
       : 60;
 
+  const homeSabotaged = homeSquad.some((p) => p.sabotageNextMatch);
+  const awaySabotaged = awaySquad.some((p) => p.sabotageNextMatch);
+
   const homePower =
     homeAvg +
     home.coach.rating * 0.12 +
     home.trainingLevel * 0.45 +
-    2.4 +
+    2.4 -
+    (homeSabotaged ? 9.5 : 0) +
     (Math.random() * 8 - 4);
   const awayPower =
     awayAvg +
     away.coach.rating * 0.12 +
-    away.trainingLevel * 0.45 +
+    away.trainingLevel * 0.45 -
+    (awaySabotaged ? 9.5 : 0) +
     (Math.random() * 8 - 4);
 
   const styleModHome =
@@ -164,10 +174,13 @@ function simulateMatch(
         g * 0.9 +
         a * 0.5 +
         (Math.random() * 1.2 - 0.6);
-      const rating = clamp(Number(baseRating.toFixed(1)), 5.0, 9.8);
+      const rating = p.sabotageNextMatch
+        ? 4.2
+        : clamp(Number(baseRating.toFixed(1)), 5.0, 9.8);
       const injured = Math.random() < 0.012 ? randInt(2, 4) : 0;
 
       playerUpdates.set(p.id, {
+        sabotageNextMatch: false,
         seasonStats: {
           matches: p.seasonStats.matches + 1,
           goals: p.seasonStats.goals + g,
@@ -430,6 +443,8 @@ export function advanceWeek(state: GameState): GameState {
 
     runFixtures(state.scheduleA[roundIdx], 1);
     runFixtures(state.scheduleB[roundIdx], 2);
+    runFixtures(state.scheduleC[roundIdx], 3);
+    runFixtures(state.scheduleD[roundIdx], 4);
 
     clubs = Array.from(clubMap.values());
     players = players.map((p) => {
@@ -437,10 +452,11 @@ export function advanceWeek(state: GameState): GameState {
       return upd ? { ...p, ...upd } : p;
     });
 
-    // Publish round headline if owned club or big upset
-    if (state.ownedClubId) {
+    // Publish round headline if owned/presided club or big upset
+    const managedId = state.ownedClubId ?? (!state.executivePresidency?.isEurope ? state.executivePresidency?.clubId : null);
+    if (managedId) {
       const myMatch = recentMatches.find(
-        (m) => m.homeId === state.ownedClubId || m.awayId === state.ownedClubId
+        (m) => m.homeId === managedId || m.awayId === managedId
       );
       if (myMatch) {
         const h = clubMap.get(myMatch.homeId)!;
@@ -452,7 +468,7 @@ export function advanceWeek(state: GameState): GameState {
             week: nextWeek,
             category: 'clube' as const,
             headline: `Rodada ${phase.matchRound}: ${h.shortName} ${myMatch.homeGoals} x ${myMatch.awayGoals} ${a.shortName}`,
-            body: `Pela Série ${myMatch.division === 1 ? 'A' : 'B'}, o seu clube entrou em campo sob os olhos da torcida.`,
+            body: `Pela Série ${getDivisionLetter(myMatch.division)}, o seu clube entrou em campo sob os olhos da torcida.`,
           },
           ...news,
         ];
@@ -512,7 +528,9 @@ export function advanceWeek(state: GameState): GameState {
     }, 0)
   );
 
-  const officeCost = OFFICE_CONFIG[state.agent.officeLevel].weeklyCost;
+  const officeCost = state.agent.agencyResigned
+    ? 0
+    : OFFICE_CONFIG[state.agent.officeLevel].weeklyCost;
   const mgmtDiscount = Math.min(0.35, state.agent.skills.management * 0.035);
   const finalOfficeCost = Math.round(officeCost * (1 - mgmtDiscount));
 
@@ -739,18 +757,32 @@ export function advanceWeek(state: GameState): GameState {
     scoutsRemaining: OFFICE_CONFIG[state.agent.officeLevel].scoutsPerWeek,
     scoutPoolIds: nextWeek % 4 === 1 ? buildScoutPool(players, 8) : state.scoutPoolIds,
     coachMarket: nextWeek % 8 === 1 ? createCoachMarket() : state.coachMarket,
+    clubEventUsedThisWeek: false,
+    horseBetDoneThisWeek: false,
+    partyHostedThisWeek: false,
   };
+
+  // Settle ImpérioBet Football Bets from simulated round!
+  nextState = settleFootballBets(nextState, recentMatches);
+
+  // Evaluate Executive Presidency (Manchester City / Real Madrid / Flamengo) — pays salary & checks firing!
+  nextState = evaluateExecutivePresidencyWeekly(nextState, recentMatches);
+  if (nextState.activeEvent) {
+    return nextState;
+  }
 
   // Simulate Copa do Brasil knockout round on scheduled weeks (7, 12, 21, 27)
   nextState = simulateCopaRound(nextState, nextWeek);
 
-  // Generate fresh domestic + European transfer/renewal offers
-  const domesticOffers = generateClientOffers(nextState);
-  const europeOffers = maybeGenerateEuropeOffers({ ...nextState, offers: domesticOffers });
-  nextState = {
-    ...nextState,
-    offers: [...europeOffers, ...domesticOffers],
-  };
+  // Generate fresh domestic + European transfer/renewal offers (only if agency active!)
+  if (!nextState.agent.agencyResigned) {
+    const domesticOffers = generateClientOffers(nextState);
+    const europeOffers = maybeGenerateEuropeOffers({ ...nextState, offers: domesticOffers });
+    nextState = {
+      ...nextState,
+      offers: [...europeOffers, ...domesticOffers],
+    };
+  }
 
   // Check if Partner discovers an unexposed affair!
   if (nextState.partner && nextState.partner.unexposedCheats > 0) {
@@ -782,30 +814,57 @@ export function startNextSeason(state: GameState): GameState {
   const summary = state.seasonSummary;
   if (!summary) return state;
 
-  const promotedSet = new Set(summary.promotedIds);
-  const relegatedSet = new Set(summary.relegatedIds);
+  const tableA = sortLeagueTable(state.clubs.filter((c) => c.division === 1));
+  const tableB = sortLeagueTable(state.clubs.filter((c) => c.division === 2));
+  const tableC = sortLeagueTable(state.clubs.filter((c) => c.division === 3));
+  const tableD = sortLeagueTable(state.clubs.filter((c) => c.division === 4));
+
+  const upToA = new Set(tableB.slice(0, 3).map((c) => c.id));
+  const downToB = new Set(tableA.slice(-3).map((c) => c.id));
+  const upToB = new Set(tableC.slice(0, 3).map((c) => c.id));
+  const downToC = new Set(tableB.slice(-3).map((c) => c.id));
+  const upToC = new Set(tableD.slice(0, 3).map((c) => c.id));
+  const downToD = new Set(tableC.slice(-3).map((c) => c.id));
 
   let agentCash = state.agent.cash;
   let trophiesAsOwner = state.agent.trophiesAsOwner;
   let milestones = [...state.agent.milestones];
   let repDelta = 2;
 
-  // Apply promotions, relegations, club valuations, and reset tables
+  // Apply 4-tier promotions, relegations, club valuations, and reset tables
   const clubs: Club[] = state.clubs.map((c) => {
     let division = c.division;
     let prestige = c.prestige;
     let valuation = c.valuation;
     let cash = c.cash;
 
-    if (promotedSet.has(c.id)) {
+    if (upToA.has(c.id)) {
       division = 1;
-      prestige = clamp(prestige + 5, 45, 95);
+      prestige = clamp(prestige + 5, 44, 96);
       valuation = Math.round((valuation * 1.45) / 100_000) * 100_000;
       cash += 1_800_000;
-    } else if (relegatedSet.has(c.id)) {
+    } else if (downToB.has(c.id)) {
       division = 2;
-      prestige = clamp(prestige - 5, 45, 95);
+      prestige = clamp(prestige - 5, 44, 96);
       valuation = Math.round((valuation * 0.72) / 100_000) * 100_000;
+    } else if (upToB.has(c.id)) {
+      division = 2;
+      prestige = clamp(prestige + 4, 44, 96);
+      valuation = Math.round((valuation * 1.35) / 100_000) * 100_000;
+      cash += 750_000;
+    } else if (downToC.has(c.id)) {
+      division = 3;
+      prestige = clamp(prestige - 4, 44, 96);
+      valuation = Math.round((valuation * 0.78) / 100_000) * 100_000;
+    } else if (upToC.has(c.id)) {
+      division = 3;
+      prestige = clamp(prestige + 3, 44, 96);
+      valuation = Math.round((valuation * 1.3) / 100_000) * 100_000;
+      cash += 350_000;
+    } else if (downToD.has(c.id)) {
+      division = 4;
+      prestige = clamp(prestige - 3, 44, 96);
+      valuation = Math.round((valuation * 0.8) / 100_000) * 100_000;
     }
 
     if (c.id === summary.serieAChampionId) {
@@ -922,6 +981,8 @@ export function startNextSeason(state: GameState): GameState {
   const nextSeason = state.season + 1;
   const serieAIds = clubs.filter((c) => c.division === 1).map((c) => c.id);
   const serieBIds = clubs.filter((c) => c.division === 2).map((c) => c.id);
+  const serieCIds = clubs.filter((c) => c.division === 3).map((c) => c.id);
+  const serieDIds = clubs.filter((c) => c.division === 4).map((c) => c.id);
 
   // V2 annual updates: asset appreciation, horse aging, fresh Copa do Brasil & Europe tables!
   const nextAssets = state.assets.map((a) => {
@@ -967,6 +1028,12 @@ export function startNextSeason(state: GameState): GameState {
     seasonSummary: null,
     scheduleA: generateRoundRobinSchedule(serieAIds),
     scheduleB: generateRoundRobinSchedule(serieBIds),
+    scheduleC: generateRoundRobinSchedule(serieCIds),
+    scheduleD: generateRoundRobinSchedule(serieDIds),
+    activeBets: [],
+    clubEventUsedThisWeek: false,
+    horseBetDoneThisWeek: false,
+    partyHostedThisWeek: false,
     scoutPoolIds: buildScoutPool(players, 8),
     scoutsRemaining: OFFICE_CONFIG[state.agent.officeLevel].scoutsPerWeek,
     coachMarket: createCoachMarket(),
@@ -1398,8 +1465,10 @@ export function upgradeClubFacilityAction(
   state: GameState,
   facility: 'stadium' | 'training' | 'youth'
 ): { state: GameState; feedback: string } {
-  if (!state.ownedClubId) return { state, feedback: 'Você não preside um clube.' };
-  const club = state.clubs.find((c) => c.id === state.ownedClubId);
+  const managedId =
+    state.ownedClubId ?? (!state.executivePresidency?.isEurope ? state.executivePresidency?.clubId : null);
+  if (!managedId) return { state, feedback: 'Você não preside um clube.' };
+  const club = state.clubs.find((c) => c.id === managedId);
   if (!club) return { state, feedback: 'Clube não encontrado.' };
 
   const currentLevel =
@@ -1459,8 +1528,10 @@ export function hireClubCoachAction(
   state: GameState,
   coachId: string
 ): { state: GameState; feedback: string } {
-  if (!state.ownedClubId) return { state, feedback: 'Você não preside um clube.' };
-  const club = state.clubs.find((c) => c.id === state.ownedClubId);
+  const managedId =
+    state.ownedClubId ?? (!state.executivePresidency?.isEurope ? state.executivePresidency?.clubId : null);
+  if (!managedId) return { state, feedback: 'Você não preside um clube.' };
+  const club = state.clubs.find((c) => c.id === managedId);
   const coach = state.coachMarket.find((c) => c.id === coachId);
   if (!club || !coach) return { state, feedback: 'Técnico indisponível.' };
 
@@ -1564,8 +1635,10 @@ export function transferClubFundsAction(
 }
 
 export function promoteYouthTalentAction(state: GameState): { state: GameState; feedback: string } {
-  if (!state.ownedClubId) return { state, feedback: 'Você não preside um clube.' };
-  const club = state.clubs.find((c) => c.id === state.ownedClubId);
+  const managedId =
+    state.ownedClubId ?? (!state.executivePresidency?.isEurope ? state.executivePresidency?.clubId : null);
+  if (!managedId) return { state, feedback: 'Você não preside um clube.' };
+  const club = state.clubs.find((c) => c.id === managedId);
   if (!club) return { state, feedback: 'Clube não encontrado.' };
 
   const cost = 90_000;

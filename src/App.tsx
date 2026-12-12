@@ -56,6 +56,15 @@ import {
   takeLoanAction,
   trainHorseAction,
 } from './engine/lifestyle';
+import {
+  acceptGiantPresidencyAction,
+  betOnHorseRaceAction,
+  hostClubEventAction,
+  hostPlayerPartyAction,
+  orderPlayerSabotageAction,
+  placeFootballBetAction,
+  resignExecutivePresidencyAction,
+} from './engine/v3Systems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -213,11 +222,12 @@ export function App() {
   };
 
   const handleClubBuyPlayer = (playerId: string) => {
-    setState((prev) =>
-      prev && prev.ownedClubId
-        ? startNegotiation(prev, 'club_buy_player', playerId, prev.ownedClubId)
-        : prev
-    );
+    setState((prev) => {
+      if (!prev) return prev;
+      const cid =
+        prev.ownedClubId ?? (!prev.executivePresidency?.isEurope ? prev.executivePresidency?.clubId : null);
+      return cid ? startNegotiation(prev, 'club_buy_player', playerId, cid) : prev;
+    });
   };
 
   const handleClubSellPlayer = (playerId: string, buyerClubId: string) => {
@@ -262,9 +272,9 @@ export function App() {
     },
     {
       id: 'club',
-      label: state.ownedClubId ? 'Meu Clube' : 'Clubes',
+      label: state.ownedClubId || state.executivePresidency ? 'Meu Clube' : 'Clubes',
       icon: <Crown className="w-5 h-5" />,
-      highlight: Boolean(state.ownedClubId),
+      highlight: Boolean(state.ownedClubId || state.executivePresidency),
     },
     {
       id: 'agency',
@@ -348,6 +358,8 @@ export function App() {
                 setMarketSubTabHint('scout');
                 setActiveTab('market');
               }}
+              onHostParty={(scale) => runFeedbackAction((p) => hostPlayerPartyAction(p, scale))}
+              onGoToClub={() => setActiveTab('club')}
             />
           )}
 
@@ -376,6 +388,9 @@ export function App() {
               onClubBuyPlayer={handleClubBuyPlayer}
               onClubSellPlayer={handleClubSellPlayer}
               onSignOwnClubPlayerAsClient={handleSignProspect}
+              onAcceptGiantInvite={(invId) => runFeedbackAction((p) => acceptGiantPresidencyAction(p, invId))}
+              onResignExecutive={() => runFeedbackAction((p) => resignExecutivePresidencyAction(p))}
+              onHostClubEvent={(evType) => runFeedbackAction((p) => hostClubEventAction(p, evType))}
             />
           )}
 
@@ -401,6 +416,10 @@ export function App() {
               onProposeMarriage={() => runFeedbackAction((p) => proposeMarriageAction(p))}
               onCheatPartner={() => runFeedbackAction((p) => cheatOnPartnerAction(p))}
               onBreakupPartner={() => runFeedbackAction((p) => breakupPartnerAction(p))}
+              onPlaceFootballBet={(fx, pick, stake) => runFeedbackAction((p) => placeFootballBetAction(p, fx, pick, stake))}
+              onBetHorseRace={(idx, stake) => runFeedbackAction((p) => betOnHorseRaceAction(p, idx, stake))}
+              onOrderSabotage={(pid) => runFeedbackAction((p) => orderPlayerSabotageAction(p, pid))}
+              onHostParty={(scale) => runFeedbackAction((p) => hostPlayerPartyAction(p, scale))}
               onImportSaveText={handleImportSaveText}
               onToast={showToast}
             />
