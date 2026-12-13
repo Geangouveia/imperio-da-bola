@@ -6,11 +6,14 @@ import {
   Gem,
   Home,
   Moon,
+  RefreshCw,
+  Smartphone,
   Star,
   Store,
   Sun,
   Users,
   Wallet,
+  WifiOff,
 } from 'lucide-react';
 import { AgentSkills, GameState, NegotiationTerms, Offer } from './engine/types';
 import { createNewGame } from './engine/worldGen';
@@ -136,6 +139,8 @@ import { PresidencyCampaignModal } from './components/PresidencyCampaignModal';
 import { ClubPurchaseOverlay } from './components/ClubPurchaseOverlay';
 import { BankruptcyModal } from './components/BankruptcyModal';
 import { PlayerChatModal } from './components/PlayerChatModal';
+import { OfflinePwaModal } from './components/OfflinePwaModal';
+import { usePwaOffline } from './pwa';
 
 type TabId = 'home' | 'clients' | 'market' | 'club' | 'agency';
 const THEME_KEY = 'imperio_da_bola_theme';
@@ -146,7 +151,9 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [marketSubTabHint, setMarketSubTabHint] = useState<'offers' | 'scout' | 'brasil' | 'europa'>('offers');
   const [inspectSquadClubId, setInspectSquadClubId] = useState<string | null>(null);
+  const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const pwa = usePwaOffline();
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
       const saved = localStorage.getItem(THEME_KEY);
@@ -223,14 +230,40 @@ export function App() {
 
   if (!state) {
     return (
-      <StartScreen
-        hasSavedGame={savedExists}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onContinue={handleContinue}
-        onStartNew={handleStartNew}
-        onImportSaveText={handleImportSaveText}
-      />
+      <>
+        <StartScreen
+          hasSavedGame={savedExists}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onContinue={handleContinue}
+          onStartNew={handleStartNew}
+          onImportSaveText={handleImportSaveText}
+        />
+        <button
+          type="button"
+          onClick={() => setShowOfflineModal(true)}
+          className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-3 z-40 px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-[11px] font-bold text-emerald-300 flex items-center gap-1.5 shadow-lg backdrop-blur cursor-pointer"
+        >
+          {!pwa.isOnline ? (
+            <>
+              <WifiOff className="w-3.5 h-3.5 text-amber-400" />
+              <span className="text-amber-300">Modo Offline</span>
+            </>
+          ) : (
+            <>
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>{pwa.isStandalone ? 'Offline OK' : 'App Offline'}</span>
+            </>
+          )}
+        </button>
+        {showOfflineModal && (
+          <OfflinePwaModal
+            pwa={pwa}
+            onClose={() => setShowOfflineModal(false)}
+            onToast={showToast}
+          />
+        )}
+      </>
     );
   }
 
@@ -396,7 +429,7 @@ export function App() {
       {/* Mobile-first App Frame */}
       <div className="w-full max-w-[460px] min-h-[100dvh] bg-[#080e17] sm:border-x border-slate-800/80 flex flex-col relative shadow-2xl shadow-black/80">
         {/* Sticky Top HUD */}
-        <header className="sticky top-0 z-30 bg-[#0b1320]/95 backdrop-blur-md border-b border-slate-800/90 px-3 py-2.5">
+        <header className="sticky top-0 z-30 bg-[#0b1320]/95 backdrop-blur-md border-b border-slate-800/90 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-emerald-600 flex items-center justify-center text-white shrink-0">
@@ -418,6 +451,26 @@ export function App() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowOfflineModal(true)}
+                title={!pwa.isOnline ? 'Jogando Offline' : 'App & Modo Offline'}
+                className={`p-1.5 rounded-xl border cursor-pointer flex items-center gap-1 ${
+                  !pwa.isOnline
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                    : pwa.updateAvailable
+                      ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300 animate-pulse'
+                      : 'bg-slate-900 border-slate-800 text-emerald-400 hover:text-emerald-300'
+                }`}
+              >
+                {!pwa.isOnline ? (
+                  <WifiOff className="w-3.5 h-3.5" />
+                ) : pwa.updateAvailable ? (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                ) : (
+                  <Smartphone className="w-3.5 h-3.5" />
+                )}
+              </button>
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -442,6 +495,21 @@ export function App() {
               </div>
             </div>
           </div>
+
+          {pwa.updateAvailable && (
+            <div className="mt-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-emerald-200">
+                Nova versão pronta para atualizar!
+              </span>
+              <button
+                type="button"
+                onClick={pwa.applyUpdate}
+                className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-black cursor-pointer"
+              >
+                Atualizar
+              </button>
+            </div>
+          )}
         </header>
 
         {/* Floating Toast */}
@@ -739,6 +807,14 @@ export function App() {
             onClose={() =>
               setState((prev) => (prev ? closePresidencyCampaign(prev) : prev))
             }
+          />
+        )}
+
+        {showOfflineModal && (
+          <OfflinePwaModal
+            pwa={pwa}
+            onClose={() => setShowOfflineModal(false)}
+            onToast={showToast}
           />
         )}
 

@@ -5,7 +5,7 @@ Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dina
 ## Jogue Online
 **[Abrir Império da Bola](https://geangouveia.github.io/imperio-da-bola/)**
 
-*(No celular, abra no Chrome/Safari e toque em **"Adicionar à tela inicial"** para jogar como app. Use **Exportar/Importar Save** para continuar entre PC e celular.)*
+*(**100% Offline no iPhone, Android e PC!** No iPhone, abra no **Safari**, toque em **Compartilhar → "Adicionar à Tela de Início"** e abra o ícone 1 vez com internet — depois jogue até no Modo Avião! Use **Exportar/Importar Save** para transferir sua carreira entre aparelhos.)*
 
 ## Novidades da V9
 - **Chat Interativo Livre com Jogadores (Caixa de Mensagem)**: ao negociar um salário menor para caber no teto do clube, acabou o bloqueio rígido de 3 botões! Agora abre um **Chat estilo WhatsApp** onde você digita livremente seus argumentos (ou usa sugestões rápidas) para explicar o teto salarial, projeto esportivo, bônus de mídia e futuro reajuste — convencendo o atleta em tempo real pela barra de persuasão! Você também pode abrir o **Chat Livre** a qualquer momento na aba *Atletas*.
