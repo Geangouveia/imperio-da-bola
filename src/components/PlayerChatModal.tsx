@@ -3,14 +3,18 @@ import { CheckCircle2, MessageCircle, Send, X } from 'lucide-react';
 import { GameState } from '../engine/types';
 import { formatMoney, getOvrBadgeStyle } from '../engine/format';
 import {
+  BET_SPONSOR_CHAT_QUICK_PROMPTS,
   CAREER_CHAT_QUICK_PROMPTS,
   WAGE_CHAT_QUICK_PROMPTS,
 } from '../engine/v9Systems';
+import { getPlayerFriendship, PlayerGiftId } from '../engine/v11Systems';
 
 interface PlayerChatModalProps {
   state: GameState;
   onSendMessage: (text: string) => void;
   onResolveConcession: (kind: 'cut_comm' | 'pay_bonus') => void;
+  onGiveGift: (playerId: string, giftId: PlayerGiftId) => void;
+  onInviteToRetireStaff: (playerId: string) => void;
   onClose: () => void;
 }
 
@@ -18,6 +22,8 @@ export const PlayerChatModal: React.FC<PlayerChatModalProps> = ({
   state,
   onSendMessage,
   onResolveConcession,
+  onGiveGift,
+  onInviteToRetireStaff,
   onClose,
 }) => {
   const chat = state.activePlayerChat;
@@ -34,7 +40,15 @@ export const PlayerChatModal: React.FC<PlayerChatModalProps> = ({
 
   const isActive = chat.status === 'active';
   const isWageDebate = chat.context === 'wage_debate';
-  const quickPrompts = isWageDebate ? WAGE_CHAT_QUICK_PROMPTS : CAREER_CHAT_QUICK_PROMPTS;
+  const isBetChat = chat.context === 'bet_sponsor_chat';
+  const isBetSponsored = Boolean(state.bettingCompany?.sponsoredPlayerIds.includes(player.id));
+  const friendship = getPlayerFriendship(player, isBetSponsored);
+  const giftedThisWeek = (state.giftedPlayerIdsThisWeek ?? []).includes(player.id);
+  const quickPrompts = isWageDebate
+    ? WAGE_CHAT_QUICK_PROMPTS
+    : isBetChat
+      ? BET_SPONSOR_CHAT_QUICK_PROMPTS
+      : CAREER_CHAT_QUICK_PROMPTS;
   const canClose = !isActive || !isWageDebate;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -61,11 +75,15 @@ export const PlayerChatModal: React.FC<PlayerChatModalProps> = ({
               <div className="min-w-0">
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 flex items-center gap-1">
                   <MessageCircle className="w-3 h-3" />
-                  {isWageDebate ? 'Debate Salarial • Bate-papo' : 'Chat Direto do Vestuário'}
+                  {isWageDebate
+                    ? 'Debate Salarial • Bate-papo'
+                    : isBetChat
+                      ? `Linha Direta da Bet • Amizade ${friendship}%`
+                      : `Chat Direto • Amizade ${friendship}%`}
                 </div>
                 <h2 className="text-sm font-black text-white truncate">{player.name}</h2>
                 <div className="text-[10px] text-slate-400">
-                  {player.position} • {player.personality} • Lealdade {player.loyalty}%
+                  {player.position} • {player.age}a • {player.personality} • Amizade {friendship}%
                 </div>
               </div>
             </div>
@@ -223,6 +241,28 @@ export const PlayerChatModal: React.FC<PlayerChatModalProps> = ({
                     className="py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-[10px] font-bold text-sky-300 cursor-pointer"
                   >
                     Opcional: Bônus {formatMoney(chat.compBonus ?? 25_000)}
+                  </button>
+                </div>
+              )}
+
+              {/* V11: Gift & Invite to Retire + Join Company directly from Bet/Career Chat! */}
+              {!isWageDebate && !player.retired && (
+                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={giftedThisWeek || state.agent.cash < 25_000}
+                    onClick={() => onGiveGift(player.id, 'camarote_resenha')}
+                    className="py-1.5 px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-35 border border-amber-500/35 text-[10px] font-black text-amber-200 cursor-pointer"
+                  >
+                    {giftedThisWeek ? 'Presenteado ✓' : '🎁 Presente VIP (25k)'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={state.agent.agencyResigned}
+                    onClick={() => onInviteToRetireStaff(player.id)}
+                    className="py-1.5 px-2 rounded-lg bg-purple-600/80 hover:bg-purple-500 disabled:opacity-35 text-[10px] font-black text-white cursor-pointer"
+                  >
+                    🤝 Convidar p/ Empresa ({friendship}%)
                   </button>
                 </div>
               )}

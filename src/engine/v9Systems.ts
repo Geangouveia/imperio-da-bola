@@ -10,6 +10,14 @@ import { clamp, findAnyClub, formatMoney, getDivisionLetter, uid } from './forma
 import { pick, randInt } from './worldGen';
 import { addXp } from './negotiation';
 import { computeTicketEconomics } from './v8Systems';
+import { getPlayerFriendship } from './v11Systems';
+
+export const BET_SPONSOR_CHAT_QUICK_PROMPTS = [
+  'Nossa parceria na Bet tá incrível! Conta comigo como amigo dentro e fora de campo!',
+  'Tô pensando no seu pós-carreira: quando quiser se aposentar, quero você como sócio e assistente ao meu lado na empresa!',
+  'Você é referência mundial! Quero fortalecer nossa amizade cada vez mais.',
+  'Se quiser mudar de ares, vem pra minha agência que a gente domina o mercado juntos!',
+];
 
 // =========================================================================
 // 1. CHAT INTERATIVO LIVRE COM O JOGADOR (DEBATE DE SALÁRIO & CONVERSA LIVRE)
@@ -144,9 +152,13 @@ export function sendPlayerChatMessageAction(
   );
 
   let delta = 0;
+  let friendshipDelta = 0;
   let topicTag = 'general';
   let reply = '';
   let sponsorBoost = 0;
+  const isBetChat = chat.context === 'bet_sponsor_chat';
+  const isBetSponsored = Boolean(state.bettingCompany?.sponsoredPlayerIds.includes(player.id));
+  const currFriendship = getPlayerFriendship(player, isBetSponsored);
 
   // Detect rude / dismissive language
   const rudeWords = ['cala a boca', 'lixo', 'idiota', 'foda', 'tanto faz', 'problema seu', 'sai fora', 'nao ligo', 'reclama menos', 'bosta'];
@@ -154,8 +166,22 @@ export function sendPlayerChatMessageAction(
 
   if (isRude) {
     delta = -24;
+    friendshipDelta = -12;
     topicTag = 'rude';
-    reply = `Pô ${state.agent.name}, respeito acima de tudo! Eu confio a minha carreira a você e você me responde desse jeito?! Assim fica difícil continuar juntos.`;
+    reply = `Pô ${state.agent.name}, respeito acima de tudo! Eu confio em você e você me responde desse jeito?! Assim fica difícil manter parceria.`;
+  } else if (
+    isBetChat &&
+    ['aposent', 'pendura', 'trabalh', 'empresa', 'assistente', 'socio', 'meu lado', 'pos-carreira', 'diretoria'].some(
+      (kw) => norm.includes(kw)
+    )
+  ) {
+    topicTag = 'retire_pitch';
+    friendshipDelta = 10;
+    delta = 22 + skillBoost;
+    reply =
+      currFriendship >= 60
+        ? `Caramba ${state.agent.name}, confio demais em você (nossa amizade já chegou a ${clamp(currFriendship + 10, 0, 100)}%)! Trabalhar ao seu lado na ${state.agent.agencyName} mexe muito comigo — toque em "Convidar p/ Aposentar & Trabalhar Comigo" aqui embaixo pra fecharmos!`
+        : `Convite de peso hein ${state.agent.name}! A ideia de trabalhar na ${state.agent.agencyName} é bem legal, mas ainda precisamos estreitar mais nossa amizade (atual ${clamp(currFriendship + 10, 0, 100)}%). Me manda uns presentes ou chama pra umas resenhas que eu topo conversar sério!`;
   } else {
     // Check rich thematic arguments
     const topics: {
@@ -214,32 +240,40 @@ export function sendPlayerChatMessageAction(
         reply = `Você já tinha falado desse ponto, mas entendo o que você quer dizer... ${reply}`;
       }
       sponsorBoost = matched.sponsorAdd ?? 0;
+      friendshipDelta = isBetChat ? (alreadyUsed ? 5 : 12) : 5;
     } else {
       // Thoughtful custom free-text message!
       const lenScore = trimmed.length >= 35 ? 24 : trimmed.length >= 16 ? 18 : 11;
       delta = lenScore + Math.round(skillBoost * 0.7);
+      friendshipDelta = isBetChat ? 9 : 4;
       topicTag = `free_${chat.turnsUsed}`;
       reply =
         chat.context === 'wage_debate'
           ? `Faz sentido o que você explicou, ${state.agent.name}. Tô digerindo ainda, mas dá pra ver que você tem um plano pensado pra minha carreira.`
-          : `Gostei da conversa, chefe! Falar aberto assim me dá muito mais confiança pra entregar resultado em campo!`;
+          : isBetChat
+            ? `Que moral trocar ideia contigo, ${state.agent.name}! Nossa parceria na Bet e nossa amizade só crescem — pode contar comigo!`
+            : `Gostei da conversa, chefe! Falar aberto assim me dá muito mais confiança pra entregar resultado em campo!`;
     }
   }
 
   const nextPersuasion = clamp(chat.persuasion + delta, 0, 100);
   const nextTurns = chat.turnsUsed + 1;
   const nextUsedTopics = Array.from(new Set([...chat.usedTopics, topicTag]));
+  const nextFriendship = clamp(currFriendship + friendshipDelta, 0, 100);
 
   let nextStatus: PlayerChatSession['status'] = 'active';
   let outcomeSummary: string | undefined;
-  let updatedPlayers = state.players;
+  let updatedPlayers =
+    friendshipDelta !== 0
+      ? state.players.map((p) => (p.id === player.id ? { ...p, friendship: nextFriendship } : p))
+      : state.players;
   let repDelta = 0;
 
-  if (nextPersuasion >= 75) {
+  if (nextPersuasion >= 75 && !isBetChat) {
     nextStatus = 'convinced';
     if (chat.context === 'wage_debate') {
       outcomeSummary = `${player.name} entendeu sua explicação, aceitou o contrato sem ressentimentos e manteve 100% da parceria! (+10 Lealdade, +10 Moral, Motivado 3 sem)`;
-      updatedPlayers = state.players.map((p) =>
+      updatedPlayers = updatedPlayers.map((p) =>
         p.id === player.id
           ? {
               ...p,
@@ -253,7 +287,7 @@ export function sendPlayerChatMessageAction(
       repDelta = 1;
     } else {
       outcomeSummary = `Ótima conversa com ${player.name}! Ele saiu motivado para crescer e marcar mais gols! (+12 Lealdade, +12 Moral, +8 Forma, Motivado 4 sem)`;
-      updatedPlayers = state.players.map((p) =>
+      updatedPlayers = updatedPlayers.map((p) =>
         p.id === player.id
           ? {
               ...p,
@@ -272,7 +306,7 @@ export function sendPlayerChatMessageAction(
       if (nextPersuasion >= 52) {
         nextStatus = 'compromised';
         outcomeSummary = `${player.name} ainda ficou um pouco ressabiado, mas aceitou seguir com você pela confiança construída (-6 Lealdade, vínculo preservado!).`;
-        updatedPlayers = state.players.map((p) =>
+        updatedPlayers = updatedPlayers.map((p) =>
           p.id === player.id
             ? { ...p, loyalty: clamp(p.loyalty - 6, 15, 100), morale: clamp(p.morale - 4, 20, 100) }
             : p
@@ -280,15 +314,23 @@ export function sendPlayerChatMessageAction(
       } else {
         nextStatus = 'failed';
         outcomeSummary = `A conversa esquentou e ${player.name} não aceitou os argumentos — ele decidiu encerrar o agenciamento com a ${state.agent.agencyName}.`;
-        updatedPlayers = state.players.map((p) =>
+        updatedPlayers = updatedPlayers.map((p) =>
           p.id === player.id ? { ...p, isClient: false, loyalty: 30 } : p
         );
         repDelta = -2;
       }
+    } else if (isBetChat) {
+      nextStatus = 'convinced';
+      outcomeSummary = `Resenha fechada com ${player.name}! Amizade atual: ${nextFriendship}% (envie presentes ou clique em "Convidar p/ Aposentar & Trabalhar Comigo"!).`;
+      updatedPlayers = updatedPlayers.map((p) =>
+        p.id === player.id
+          ? { ...p, friendship: clamp(nextFriendship + 4, 0, 100), morale: clamp(p.morale + 6, 0, 100) }
+          : p
+      );
     } else {
       nextStatus = 'convinced';
       outcomeSummary = `Conversa encerrada em bom clima com ${player.name} (+6 Moral, +6 Lealdade).`;
-      updatedPlayers = state.players.map((p) =>
+      updatedPlayers = updatedPlayers.map((p) =>
         p.id === player.id
           ? {
               ...p,
@@ -311,7 +353,11 @@ export function sendPlayerChatMessageAction(
         nextStatus === 'convinced' && chat.context === 'wage_debate'
           ? `${reply} Fechado chefe, você me convenceu — tô 100% fechado contigo e vou dar o sangue em campo!`
           : reply,
-      deltaNote: delta >= 0 ? `+${delta}% convencimento` : `${delta}% convencimento`,
+      deltaNote: isBetChat
+        ? `${friendshipDelta >= 0 ? '+' : ''}${friendshipDelta}% amizade (agora ${nextFriendship}%)`
+        : delta >= 0
+          ? `+${delta}% convencimento`
+          : `${delta}% convencimento`,
     },
   ];
 

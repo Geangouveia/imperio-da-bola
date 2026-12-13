@@ -1,4 +1,4 @@
-# Império da Bola — Empresário & Presidente FC (V10 • 100% Offline PWA)
+# Império da Bola — Empresário & Presidente FC (V11 • 100% Offline PWA)
 
 Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dinastia no futebol brasileiro e mundial.
 
@@ -7,7 +7,12 @@ Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dina
 
 *(**100% Offline no iPhone, Android e PC!** No iPhone, abra no **Safari**, toque em **Compartilhar → "Adicionar à Tela de Início"** e abra o ícone 1 vez com internet — depois jogue até no Modo Avião! Use **Exportar/Importar Save** para transferir sua carreira entre aparelhos.)*
 
-## Novidades da V10
+## Novidades da V11
+- **Suborno à Polícia Federal (Submundo da Manipulação)**: 5 contatos internos da PF (*Escrivão, Agente de Campo, Inspetora do COAF, Delegado Adjunto e Superintendente em Brasília*) que você pode subornar para derrubar o risco de operação, ganhar semanas de **Blindagem Ativa** e continuar operando fraudes sem ser pego — além de poder tentar subornar o delegado na hora durante uma batida!
+- **Esposa Viva com Eventos Aleatórios & Mais Programas**: enquanto você administra o clube/agência, sua esposa agora surge aleatoriamente exigindo saídas (*jantar, viagem de fim de semana, baile de gala, noite romântica em casa*), além de 4 novos programas conjugais (*Passeio de Lancha, Teatro/Show VIP, Joia & Renovação de Votos, Fim de Semana no Campo/Haras*).
+- **Amizade com Qualquer Jogador + Chat da Bet + Convite p/ Aposentar e Trabalhar ao Seu Lado**: busque e patrocine **qualquer craque do mundo** na sua Casa de Apostas (como **Cristiano Ronaldo**, **Messi**, Neymar, Gabigol ou qualquer jogador), converse no **Chat Livre da Bet**, fortaleça a **Amizade (0–100%)** dando presentes (Camarote, Relógio Suíço, Supercarro/Iate) e convença-o a **se aposentar e entrar na sua empresa como Embaixador & Sócio ou Assistente Executivo**!
+
+## Recursos Consolidados (V1–V10)
 - **Escritório até Nível 10 (até 62 atletas!)**: 5 novos patamares globais até a *Sede Mundial — Trono do Futebol*.
 - **6 Parcerias & Patrocínios da Agência**: dobrou de 3 para **6 cotas simultâneas** com **10 marcas** de alta rentabilidade.
 - **Atributos RPG até Nível 15 + Evolução Dinâmica & Imersão Aleatória**: decisões em eventos, negociações e GPs agora rendem **Pontos de Atributo** e evoluções diretas (+1) — além da **Imersão Executiva Aleatória** toda semana!

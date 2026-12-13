@@ -188,6 +188,7 @@ export interface Player {
   careerMatches: number;
   talkedThisWeek: boolean;
   offeredThisWeek: boolean;
+  friendship?: number; // V11 0..100 amizade pessoal com o empresário
 }
 
 export type OfferKind = 'transfer' | 'renewal' | 'free_agent' | 'europe_transfer';
@@ -342,7 +343,7 @@ export interface PlayerChatMessage {
 export interface PlayerChatSession {
   id: string;
   playerId: string;
-  context: 'wage_debate' | 'career_chat';
+  context: 'wage_debate' | 'career_chat' | 'bet_sponsor_chat';
   title: string;
   negotiatedWage?: number;
   expectedWage?: number;
@@ -604,9 +605,15 @@ export interface ClubSponsorship {
 export interface AgencyStaffMember {
   id: string;
   name: string;
-  role: 'Olheiro Ex-Atleta' | 'Ajudante de Negociação' | 'Diretor de Imagem';
+  role:
+    | 'Olheiro Ex-Atleta'
+    | 'Ajudante de Negociação'
+    | 'Diretor de Imagem'
+    | 'Embaixador & Sócio'
+    | 'Assistente Executivo';
   bonusText: string;
   weeklySalary: number;
+  weeklyIncomeBonus?: number; // V11 atração comercial de lendas (ex: CR7/Messi ao seu lado!)
   hiredSeason: number;
 }
 
@@ -786,6 +793,8 @@ export interface AgentProfile {
   officeLevel: number; // 1..5
   agencyResigned?: boolean;
   corruptionRisk?: number; // 0..100
+  pfProtectionWeeks?: number; // V11 semanas de blindagem contra a Polícia Federal
+  pfBribedOfficerName?: string | null; // V11 policial federal na folha de propina
   staff?: AgencyStaffMember[];
   children?: AgentChild[];
   vices?: AgentVices;
@@ -875,6 +884,9 @@ export interface GameState {
   // V10 Systems:
   activeF1Race?: F1LiveRaceState | null;
   randomTrainingDoneThisWeek?: boolean;
+  // V11 Systems:
+  pfBribedThisWeek?: boolean;
+  giftedPlayerIdsThisWeek?: string[];
 }
 
 export const WEEKS_PER_SEASON = 32;

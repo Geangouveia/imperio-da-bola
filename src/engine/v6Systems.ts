@@ -42,9 +42,9 @@ export const BETTING_CO_TIERS: Record<
   number,
   { name: string; cost: number; minRep: number; weeklyProfit: number; maxSponsored: number }
 > = {
-  1: { name: 'Bet Regional Oficial', cost: 650_000, minRep: 28, weeklyProfit: 18_000, maxSponsored: 3 },
-  2: { name: 'Bet Nacional Sports', cost: 1_900_000, minRep: 46, weeklyProfit: 52_000, maxSponsored: 7 },
-  3: { name: 'Bet Global Império', cost: 4_800_000, minRep: 68, weeklyProfit: 135_000, maxSponsored: 15 },
+  1: { name: 'Bet Regional Oficial', cost: 650_000, minRep: 28, weeklyProfit: 18_000, maxSponsored: 4 },
+  2: { name: 'Bet Nacional Sports', cost: 1_900_000, minRep: 46, weeklyProfit: 52_000, maxSponsored: 8 },
+  3: { name: 'Bet Global Império', cost: 4_800_000, minRep: 68, weeklyProfit: 135_000, maxSponsored: 16 },
 };
 
 export function openOrUpgradeBettingCompanyAction(
@@ -165,6 +165,7 @@ export function sponsorPlayerWithBettingCoAction(
               ...p,
               loyalty: clamp(p.loyalty + 14, 0, 100),
               morale: clamp(p.morale + 6, 0, 100),
+              friendship: clamp((p.friendship ?? 12) + 22, 0, 100),
               monthlySponsor: p.monthlySponsor + 10_000,
             }
           : p
@@ -181,7 +182,7 @@ export function sponsorPlayerWithBettingCoAction(
         ...state.financeLogs,
       ].slice(0, 60),
     },
-    feedback: `${state.bettingCompany.name} agora patrocina ${player.name}! (-35% luvas e +12 paciência para aliciar/negociar com ele!)`,
+    feedback: `${state.bettingCompany.name} agora patrocina ${player.name}! (+22 Amizade — já pode conversar com ele, mandar presentes e até convidá-lo p/ sua empresa!)`,
   };
 }
 

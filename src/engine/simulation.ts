@@ -72,6 +72,7 @@ import {
   buildSponsorCampaignConflictEvent,
   processWeeklyChildrenLife,
 } from './v10Systems';
+import { maybeBuildSpouseDemandEvent } from './v11Systems';
 
 function simulateMatch(
   home: Club,
@@ -629,9 +630,20 @@ export function advanceWeek(state: GameState): GameState {
     : 0;
   const natTeamSalary = state.nationalTeamPresidency?.weeklySalary ?? 0;
   const staffWages = (state.agent.staff ?? []).reduce((s, st) => s + st.weeklySalary, 0);
-  const extraStaffScouts = (state.agent.staff ?? []).filter(
-    (st) => st.role === 'Olheiro Ex-Atleta'
-  ).length;
+  const staffCommercialIncome = (state.agent.staff ?? []).reduce(
+    (s, st) => s + (st.weeklyIncomeBonus ?? 0),
+    0
+  );
+  const extraStaffScouts = (state.agent.staff ?? []).reduce(
+    (sum, st) =>
+      sum +
+      (st.role === 'Embaixador & Sócio'
+        ? 2
+        : st.role === 'Olheiro Ex-Atleta' || st.role === 'Assistente Executivo'
+          ? 1
+          : 0),
+    0
+  );
 
   let sponsorAgencyIncome = 0;
   const nextAgencySponsors = state.agencySponsors
@@ -669,6 +681,7 @@ export function advanceWeek(state: GameState): GameState {
     salaryCommWeekly +
     sponsorCommWeekly +
     sponsorAgencyIncome +
+    staffCommercialIncome +
     bettingCoProfit +
     f1Net +
     natTeamSalary +
@@ -895,6 +908,21 @@ export function advanceWeek(state: GameState): GameState {
       }
     : null;
 
+  const betSponsoredSet = new Set(state.bettingCompany?.sponsoredPlayerIds ?? []);
+  players = players.map((p) => {
+    if (p.retired) return p;
+    if (p.isClient || betSponsoredSet.has(p.id)) {
+      const currF = p.friendship ?? (p.isClient ? Math.round(p.loyalty * 0.55) : 25);
+      return {
+        ...p,
+        friendship: clamp(currF + (p.isClient ? 2 : 1), 0, 100),
+      };
+    }
+    return p;
+  });
+
+  const nextPfWeeks = Math.max(0, (state.agent.pfProtectionWeeks ?? 0) - 1);
+
   let nextState: GameState = {
     ...state,
     week: nextWeek,
@@ -902,6 +930,8 @@ export function advanceWeek(state: GameState): GameState {
       ...state.agent,
       cash: state.agent.cash + netAgencyWeekly,
       reputation: clamp(state.agent.reputation - repLoanPenalty, 0, 100),
+      pfProtectionWeeks: nextPfWeeks,
+      pfBribedOfficerName: nextPfWeeks > 0 ? state.agent.pfBribedOfficerName : null,
       totalCommissions: state.agent.totalCommissions + salaryCommWeekly + sponsorCommWeekly,
       clientsLost,
     },
@@ -940,6 +970,8 @@ export function advanceWeek(state: GameState): GameState {
     lotteryPlayedThisWeek: false,
     f1BetDoneThisWeek: false,
     randomTrainingDoneThisWeek: false,
+    pfBribedThisWeek: false,
+    giftedPlayerIdsThisWeek: [],
     racingTeam: state.racingTeam
       ? {
           ...state.racingTeam,
@@ -1066,6 +1098,20 @@ export function advanceWeek(state: GameState): GameState {
         activeEvent: buildSponsorCampaignConflictEvent(nextState, sponsoredOwnedClub, deal),
         usedEventTemplatesThisSeason: Array.from(
           new Set([...(nextState.usedEventTemplatesThisSeason ?? []), 'sponsor_campaign_conflict'])
+        ),
+      };
+    }
+  }
+
+  // V11: Spontaneous Wife / Partner Demand Event (while you're busy running club/agency!)
+  if (!nextState.activeEvent && nextState.partner && Math.random() < 0.22) {
+    const spouseEvt = maybeBuildSpouseDemandEvent(nextState);
+    if (spouseEvt) {
+      return {
+        ...nextState,
+        activeEvent: spouseEvt,
+        usedEventTemplatesThisSeason: Array.from(
+          new Set([...(nextState.usedEventTemplatesThisSeason ?? []), spouseEvt.templateId])
         ),
       };
     }
@@ -1327,6 +1373,8 @@ export function startNextSeason(state: GameState): GameState {
     nationalTeamPresidency: nextNatPres,
     f1BetDoneThisWeek: false,
     randomTrainingDoneThisWeek: false,
+    pfBribedThisWeek: false,
+    giftedPlayerIdsThisWeek: [],
     racingTeam: state.racingTeam
       ? {
           ...state.racingTeam,

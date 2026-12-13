@@ -136,6 +136,13 @@ import {
   startInteractiveF1RaceAction,
   useDrugsAction,
 } from './engine/v10Systems';
+import {
+  bribePfOfficerAction,
+  extendedCoupleActivityAction,
+  givePlayerGiftAction,
+  invitePlayerToRetireAndJoinStaffAction,
+  openBetSponsoredChatAction,
+} from './engine/v11Systems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -554,6 +561,10 @@ export function App() {
               onTalk={(id, topic) => runFeedbackAction((p) => talkToClientAction(p, id, topic))}
               onDeepTalk={(id) => runFeedbackAction((p) => startPlayerDeepTalkAction(p, id))}
               onOpenChat={(id) => runFeedbackAction((p) => openCareerChatAction(p, id))}
+              onGiveGift={(id, gid) => runFeedbackAction((p) => givePlayerGiftAction(p, id, gid))}
+              onInviteToRetireStaff={(id) =>
+                runFeedbackAction((p) => invitePlayerToRetireAndJoinStaffAction(p, id))
+              }
               onOfferToMarket={(id) => runFeedbackAction((p) => offerClientToMarketAction(p, id))}
               onStartRenewal={handleStartRenewal}
               onReleaseClient={handleReleaseClient}
@@ -670,6 +681,19 @@ export function App() {
                 runFeedbackAction((p) => spendTimeWithChildAction(p, cid, k))
               }
               onCoupleActivity={(k) => runFeedbackAction((p) => coupleActivityAction(p, k))}
+              onExtendedCoupleActivity={(k) =>
+                runFeedbackAction((p) => extendedCoupleActivityAction(p, k))
+              }
+              onBribePfOfficer={(oid) => runFeedbackAction((p) => bribePfOfficerAction(p, oid))}
+              onOpenBetPlayerChat={(pid) =>
+                runFeedbackAction((p) => openBetSponsoredChatAction(p, pid))
+              }
+              onGivePlayerGift={(pid, gid) =>
+                runFeedbackAction((p) => givePlayerGiftAction(p, pid, gid))
+              }
+              onInvitePlayerToStaff={(pid) =>
+                runFeedbackAction((p) => invitePlayerToRetireAndJoinStaffAction(p, pid))
+              }
               onRunRandomSkillChallenge={() =>
                 runFeedbackAction((p) => runRandomSkillChallengeAction(p))
               }
@@ -798,6 +822,10 @@ export function App() {
             }
             onResolveConcession={(kind) =>
               setState((prev) => (prev ? resolveWageChatWithConcessionAction(prev, kind) : prev))
+            }
+            onGiveGift={(pid, gid) => runFeedbackAction((p) => givePlayerGiftAction(p, pid, gid))}
+            onInviteToRetireStaff={(pid) =>
+              runFeedbackAction((p) => invitePlayerToRetireAndJoinStaffAction(p, pid))
             }
             onClose={() =>
               setState((prev) => (prev ? closePlayerChatAction(prev) : prev))

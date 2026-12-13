@@ -171,7 +171,7 @@ export function migrateGameState(raw: unknown): GameState | null {
         : [];
 
   const migrated: GameState = {
-    version: 10,
+    version: 11,
     started: obj.started ?? true,
     season: obj.season ?? 2026,
     week: obj.week ?? 1,
@@ -181,6 +181,8 @@ export function migrateGameState(raw: unknown): GameState | null {
       divorces: obj.agent.divorces ?? 0,
       agencyResigned: obj.agent.agencyResigned ?? false,
       corruptionRisk: obj.agent.corruptionRisk ?? 0,
+      pfProtectionWeeks: obj.agent.pfProtectionWeeks ?? 0,
+      pfBribedOfficerName: obj.agent.pfBribedOfficerName ?? null,
       staff: Array.isArray(obj.agent.staff) ? obj.agent.staff : [],
       children: Array.isArray(obj.agent.children)
         ? obj.agent.children.map((ch) => ({
@@ -313,6 +315,10 @@ export function migrateGameState(raw: unknown): GameState | null {
     clubSponsorOffers: Array.isArray(obj.clubSponsorOffers) ? obj.clubSponsorOffers : [],
     activeF1Race: null,
     randomTrainingDoneThisWeek: obj.randomTrainingDoneThisWeek ?? false,
+    pfBribedThisWeek: obj.pfBribedThisWeek ?? false,
+    giftedPlayerIdsThisWeek: Array.isArray(obj.giftedPlayerIdsThisWeek)
+      ? obj.giftedPlayerIdsThisWeek
+      : [],
   };
 
   if (migrated.sponsorOffers.length < 4 && migrated.agencySponsors.length < 6) {

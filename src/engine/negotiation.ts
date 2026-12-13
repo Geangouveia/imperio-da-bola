@@ -101,9 +101,16 @@ export function startNegotiation(
   );
   const offer = offerId ? state.offers.find((o) => o.id === offerId) : undefined;
 
-  const staffNegBonus = (state.agent.staff ?? []).filter(
-    (s) => s.role === 'Ajudante de Negociação'
-  ).length;
+  const staffNegBonus = (state.agent.staff ?? []).reduce(
+    (sum, s) =>
+      sum +
+      (s.role === 'Embaixador & Sócio'
+        ? 2
+        : s.role === 'Ajudante de Negociação' || s.role === 'Assistente Executivo'
+          ? 1
+          : 0),
+    0
+  );
   const negSkill = Math.min(17, state.agent.skills.negotiation + staffNegBonus);
   const repBonus = state.agent.reputation / 100;
   const sponsorsTargetClub = Boolean(

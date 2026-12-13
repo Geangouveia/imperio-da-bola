@@ -75,9 +75,10 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
 
   const pool: (() => ActiveEvent)[] = [];
 
-  // Priority: Operação da Polícia Federal se o risco de corrupção estiver alto!
+  // Priority: Operação da Polícia Federal se o risco de corrupção estiver alto (BLOQUEADA se blindado por propina PF!)
   const corrRisk = state.agent.corruptionRisk ?? 0;
-  if (corrRisk >= 45 && Math.random() < (corrRisk - 30) / 100) {
+  const pfShielded = (state.agent.pfProtectionWeeks ?? 0) > 0;
+  if (!pfShielded && corrRisk >= 45 && Math.random() < (corrRisk - 30) / 100) {
     return {
       id: uid('evt'),
       templateId: 'federal_police_raid',
@@ -88,6 +89,13 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
       amount: 320_000,
       description: `Investigadores do Ministério Público e da Polícia Federal bateram na sua agência investigando indícios de manipulação de jogos ("corpo mole"). Como você reage?`,
       choices: [
+        {
+          id: 'bribe_delegate_now',
+          label: 'Subornar o Delegado da Operação na hora (R$ 180 mil em espécie)',
+          hint: 'Se aceitar, abafa o mandado na hora e garante blindagem; se recusar, escândalo pesado!',
+          cost: 180_000,
+          tone: 'bold',
+        },
         {
           id: 'top_lawyers',
           label: 'Contratar banca de advogados milionária (R$ 320 mil)',
@@ -2206,7 +2214,23 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
     }
 
     case 'federal_police_raid': {
-      if (choiceId === 'top_lawyers') {
+      if (choiceId === 'bribe_delegate_now') {
+        const accepted = Math.random() < clamp(0.62 + state.agent.skills.influence * 0.02, 0.55, 0.9);
+        if (accepted) {
+          cashDelta -= 180_000;
+          corruptionDelta = -(state.agent.corruptionRisk ?? 50);
+          outcomeTitle = '🕵️ Mandado Engavetado no Sigilo!';
+          outcomeText = `O delegado aceitou a mala de R$ 180 mil, "extraviou" os grampos e encerrou a diligência sem nenhum jornalista ficar sabendo!`;
+          tags.push({ label: '-R$ 180 mil', positive: false }, { label: 'Risco PF Zerado!', positive: true });
+        } else {
+          cashDelta -= 420_000;
+          repDelta -= 18;
+          corruptionDelta = -(state.agent.corruptionRisk ?? 50);
+          outcomeTitle = '🚨 Tentativa de Suborno Flagrada!';
+          outcomeText = `O delegado gravou sua proposta de propina! Multa brutal de R$ 420 mil e manchete negativa no país inteiro!`;
+          tags.push({ label: '-R$ 420 mil', positive: false }, { label: '-18 Reputação', positive: false });
+        }
+      } else if (choiceId === 'top_lawyers') {
         cashDelta -= 320_000;
         corruptionDelta = -(state.agent.corruptionRisk ?? 50);
         outcomeTitle = 'Inquérito Arquivado!';
@@ -3276,6 +3300,195 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
               { label: 'Leve Desgaste', positive: false }
             );
           }
+        }
+      }
+      break;
+    }
+
+    // ===== V11: EVENTOS ALEATÓRIOS DA ESPOSA EXIGINDO SAÍDAS & ATENÇÃO =====
+    case 'spouse_demand_date': {
+      if (partner) {
+        if (choiceId === 'fancy_night') {
+          cashDelta -= 18_000;
+          partner = {
+            ...partner,
+            affection: clamp(partner.affection + 22, 0, 100),
+            suspicion: clamp(partner.suspicion - 18, 0, 100),
+            datedThisWeek: true,
+          };
+          xpGain = 30;
+          outcomeTitle = `Noite Inesquecível com ${partner.name}!`;
+          outcomeText = `Você desligou o telefone do clube e proporcionou um jantar romântico de cinema. ${partner.name} voltou apaixonada e radiante!`;
+          tags.push(
+            { label: '+22 Afeto', positive: true },
+            { label: '-18 Desconfiança', positive: true },
+            { label: '-R$ 18 mil', positive: false }
+          );
+        } else if (choiceId === 'cozy_cinema') {
+          cashDelta -= 4_000;
+          partner = {
+            ...partner,
+            affection: clamp(partner.affection + 12, 0, 100),
+            suspicion: clamp(partner.suspicion - 10, 0, 100),
+            datedThisWeek: true,
+          };
+          xpGain = 22;
+          outcomeTitle = `Programinha Perfeito a Dois`;
+          outcomeText = `Cinema, pipoca e jantar tranquilo sem câmeras nem cobranças. ${partner.name} adorou ver que você priorizou o casal!`;
+          tags.push({ label: '+12 Afeto', positive: true }, { label: '-10 Desconfiança', positive: true });
+        } else {
+          cashDelta += 25_000;
+          partner = {
+            ...partner,
+            affection: clamp(partner.affection - 18, 0, 100),
+            suspicion: clamp(partner.suspicion + 16, 0, 100),
+          };
+          outcomeTitle = `Clima Pesado em Casa`;
+          outcomeText = `Você fechou um detalhe comercial (+R$ 25 mil), mas ${partner.name} tirou o vestido chorando de raiva por ser deixada em segundo plano!`;
+          tags.push(
+            { label: '+R$ 25 mil', positive: true },
+            { label: '-18 Afeto', positive: false },
+            { label: '+16 Desconfiança', positive: false }
+          );
+        }
+      }
+      break;
+    }
+
+    case 'spouse_demand_trip': {
+      if (partner) {
+        if (choiceId === 'luxury_weekend') {
+          cashDelta -= 85_000;
+          repDelta += 2;
+          partner = {
+            ...partner,
+            affection: clamp(partner.affection + 28, 0, 100),
+            suspicion: clamp(partner.suspicion - 26, 0, 100),
+            datedThisWeek: true,
+          };
+          xpGain = 35;
+          outcomeTitle = `Fim de Semana de Cinema!`;
+          outcomeText = `Jatinho, resort paradisíaco e fotos lindas nas redes! ${partner.name} ficou encantada e o casamento ganhou fôlego novo!`;
+          tags.push(
+            { label: '+28 Afeto', positive: true },
+            { label: '-26 Desconfiança', positive: true },
+            { label: '+2 Reputação', positive: true }
+          );
+        } else if (choiceId === 'beach_pousada') {
+          cashDelta -= 22_000;
+          partner = {
+            ...partner,
+            affection: clamp(partner.affection + 16, 0, 100),
+            suspicion: clamp(partner.suspicion - 14, 0, 100),
+            datedThisWeek: true,
+          };
+          xpGain = 25;
+          outcomeTitle = `Escapada Romântica na Praia`;
+          outcomeText = `Um fim de semana leve, pé na areia e longe da pressão da torcida. ${partner.name} amou a surpresa!`;
+          tags.push({ label: '+16 Afeto', positive: true }, { label: '-14 Desconfiança', positive: true });
+        } else {
+          partner = {
+            ...partner,
+            affection: clamp(partner.affection - 16, 0, 100),
+            suspicion: clamp(partner.suspicion + 15, 0, 100),
+          };
+          if (state.ownedClubId) {
+            clubs = clubs.map((c) =>
+              c.id === state.ownedClubId ? { ...c, nextMatchBoost: (c.nextMatchBoost ?? 0) + 4 } : c
+            );
+          }
+          outcomeTitle = `Prioridade no Futebol, Crise em Casa`;
+          outcomeText = `Você ficou no CT acompanhando o time de perto, mas ${partner.name} fechou a cara e passou a semana inteira sem falar com você.`;
+          tags.push(
+            { label: '-16 Afeto', positive: false },
+            { label: '+15 Desconfiança', positive: false },
+            ...(state.ownedClubId ? [{ label: '+4 Força Próximo Jogo', positive: true }] : [])
+          );
+        }
+      }
+      break;
+    }
+
+    case 'spouse_demand_gala': {
+      if (partner) {
+        if (choiceId === 'vip_gala_table') {
+          cashDelta -= 65_000;
+          repDelta += 4;
+          partner = {
+            ...partner,
+            affection: clamp(partner.affection + 22, 0, 100),
+            suspicion: clamp(partner.suspicion - 15, 0, 100),
+            datedThisWeek: true,
+          };
+          xpGain = 40;
+          outcomeTitle = `Casal Destaque no Baile de Gala!`;
+          outcomeText = `Vocês brilharam no tapete vermelho! Dirigentes e patrocinadores elogiaram sua elegância e ${partner.name} se sentiu uma rainha.`;
+          tags.push(
+            { label: '+22 Afeto', positive: true },
+            { label: '+4 Reputação', positive: true },
+            { label: '-R$ 65 mil', positive: false }
+          );
+        } else if (choiceId === 'modest_gala') {
+          cashDelta -= 15_000;
+          repDelta += 2;
+          partner = {
+            ...partner,
+            affection: clamp(partner.affection + 12, 0, 100),
+            suspicion: clamp(partner.suspicion - 8, 0, 100),
+            datedThisWeek: true,
+          };
+          xpGain = 25;
+          outcomeTitle = `Presença Elegante no Baile`;
+          outcomeText = `Sem exageros financeiros, vocês curtiram a festa juntos e ainda renderam ótimo networking!`;
+          tags.push({ label: '+12 Afeto', positive: true }, { label: '+2 Reputação', positive: true });
+        } else {
+          cashDelta -= 3_000;
+          partner = {
+            ...partner,
+            affection: clamp(partner.affection - 20, 0, 100),
+            suspicion: clamp(partner.suspicion + 20, 0, 100),
+          };
+          outcomeTitle = `Climão Total no Casamento`;
+          outcomeText = `${partner.name} foi sozinha ao baile, ouviu fofocas sobre você e voltou exigindo explicações!`;
+          tags.push({ label: '-20 Afeto', positive: false }, { label: '+20 Desconfiança', positive: false });
+        }
+      }
+      break;
+    }
+
+    case 'spouse_demand_home_night': {
+      if (partner) {
+        if (choiceId === 'disconnect_all_night') {
+          partner = {
+            ...partner,
+            affection: clamp(partner.affection + 18, 0, 100),
+            suspicion: clamp(partner.suspicion - 16, 0, 100),
+            datedThisWeek: true,
+          };
+          xpGain = 28;
+          outcomeTitle = `Conexão Verdadeira em Casa`;
+          outcomeText = `Celular no modo avião, conversa boa até tarde e clima leve! O relacionamento ficou muito mais sólido.`;
+          tags.push({ label: '+18 Afeto', positive: true }, { label: '-16 Desconfiança', positive: true });
+        } else if (choiceId === 'stay_checking_phone') {
+          cashDelta += 18_000;
+          partner = {
+            ...partner,
+            affection: clamp(partner.affection + 5, 0, 100),
+            suspicion: clamp(partner.suspicion + 5, 0, 100),
+          };
+          outcomeTitle = `Jantar Dividido com o Celular`;
+          outcomeText = `Você aproveitou um pouco com ela e ainda garantiu R$ 18 mil num negócio rápido, mas ela estranhou tantas mensagens.`;
+          tags.push({ label: '+R$ 18 mil', positive: true }, { label: '+5 Afeto', positive: true }, { label: '+5 Desconfiança', positive: false });
+        } else {
+          cashDelta += 45_000;
+          partner = {
+            ...partner,
+            affection: clamp(partner.affection - 16, 0, 100),
+            suspicion: clamp(partner.suspicion + 14, 0, 100),
+          };
+          outcomeTitle = `Jantar Abandonado na Mesa`;
+          outcomeText = `Você saiu correndo e fechou R$ 45 mil, mas deixou ${partner.name} sozinha com o vinho na mesa — péssimo para o casamento!`;
+          tags.push({ label: '+R$ 45 mil', positive: true }, { label: '-16 Afeto', positive: false }, { label: '+14 Desconfiança', positive: false });
         }
       }
       break;

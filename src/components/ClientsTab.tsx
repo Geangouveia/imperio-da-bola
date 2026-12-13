@@ -23,6 +23,7 @@ import {
   isNegotiationBlocked,
 } from '../engine/format';
 import { getNegotiationBlockKey } from '../engine/negotiation';
+import { getPlayerFriendship, PlayerGiftId } from '../engine/v11Systems';
 import { ClubBadge } from './ClubBadge';
 
 interface ClientsTabProps {
@@ -30,11 +31,13 @@ interface ClientsTabProps {
   onTalk: (playerId: string, topic: 'praise' | 'motivate' | 'sponsor_hunt') => void;
   onDeepTalk: (playerId: string) => void;
   onOpenChat: (playerId: string) => void;
+  onGiveGift: (playerId: string, giftId: PlayerGiftId) => void;
+  onInviteToRetireStaff: (playerId: string) => void;
   onOfferToMarket: (playerId: string) => void;
   onStartRenewal: (playerId: string) => void;
   onReleaseClient: (playerId: string) => void;
   onGoToScout: () => void;
-  onHostParty: (scale: 'balada' | 'festa_mansao') => void;
+  onHostParty: (scale: 'resenha_casal' | 'balada' | 'festa_mansao') => void;
   onGoToClub: () => void;
 }
 
@@ -43,6 +46,8 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
   onTalk,
   onDeepTalk,
   onOpenChat,
+  onGiveGift,
+  onInviteToRetireStaff,
   onOfferToMarket,
   onStartRenewal,
   onReleaseClient,
@@ -228,6 +233,9 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                         <span className="text-[10px] font-medium text-slate-300 bg-slate-800 px-2 py-0.5 rounded-lg">
                           {player.personality}
                         </span>
+                        <span className="text-[10px] font-bold text-pink-300 bg-pink-500/12 border border-pink-500/30 px-2 py-0.5 rounded-lg tabular-nums">
+                          🤝 Amizade {getPlayerFriendship(player, Boolean(state.bettingCompany?.sponsoredPlayerIds.includes(player.id)))}%
+                        </span>
                         {pendingOffers > 0 && (
                           <span className="text-[10px] font-bold text-amber-950 bg-amber-400 px-2 py-0.5 rounded-lg">
                             {pendingOffers} oferta(s)
@@ -384,6 +392,27 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                           Patrocínio
                         </button>
                       </div>
+                    </div>
+
+                    {/* V11: Friendship Gifts & Invite to Retire as Company Partner */}
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={(state.giftedPlayerIdsThisWeek ?? []).includes(player.id) || state.agent.cash < 25_000}
+                        onClick={() => onGiveGift(player.id, 'camarote_resenha')}
+                        className="py-2 px-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-35 border border-amber-500/35 text-amber-200 text-[10px] font-extrabold cursor-pointer"
+                      >
+                        {(state.giftedPlayerIdsThisWeek ?? []).includes(player.id)
+                          ? '🎁 Presenteado ✓'
+                          : '🎁 Dar Presente (25k)'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onInviteToRetireStaff(player.id)}
+                        className="py-2 px-2 rounded-xl bg-purple-600/80 hover:bg-purple-500 text-white text-[10px] font-black cursor-pointer"
+                      >
+                        🤝 Convidar p/ Empresa
+                      </button>
                     </div>
 
                     {/* Market Actions */}

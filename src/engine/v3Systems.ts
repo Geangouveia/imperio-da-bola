@@ -337,7 +337,9 @@ export function orderPlayerSabotageAction(
   }
 
   const encrypted = hasEncryptedPhone(state);
-  const heatGain = encrypted ? 14 : 26;
+  const pfShieldActive = (state.agent.pfProtectionWeeks ?? 0) > 0;
+  const rawHeat = encrypted ? 14 : 26;
+  const heatGain = pfShieldActive ? Math.max(4, Math.round(rawHeat * 0.35)) : rawHeat;
 
   return {
     state: {
@@ -369,7 +371,11 @@ export function orderPlayerSabotageAction(
       ].slice(0, 60),
     },
     feedback: `💰 Esquema fechado! +${formatMoney(bribe)} na conta. ${player.name} fará corpo mole na próxima rodada! (Risco PF: +${heatGain}%${
-      encrypted ? ' — protegido pelo Vertu!' : ''
+      pfShieldActive
+        ? ` — 🛡️ Blindagem PF (${state.agent.pfBribedOfficerName ?? 'Contato'}) cobriu seus rastros!`
+        : encrypted
+          ? ' — protegido pelo Vertu!'
+          : ''
     })`,
   };
 }

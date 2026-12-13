@@ -77,6 +77,12 @@ import {
 } from '../engine/v8Systems';
 import { exportSaveJson } from '../engine/storage';
 import { CHILD_SCHOOLS } from '../engine/v10Systems';
+import {
+  getPlayerFriendship,
+  PF_OFFICERS_CATALOG,
+  PLAYER_GIFT_CATALOG,
+  PlayerGiftId,
+} from '../engine/v11Systems';
 
 interface EmpireTabProps {
   state: GameState;
@@ -115,6 +121,11 @@ interface EmpireTabProps {
   onEnrollChildSchool: (childId: string, school: ChildSchoolTier) => void;
   onSpendTimeWithChild: (childId: string, kind: 'passeio' | 'mentoria' | 'clinica_filho') => void;
   onCoupleActivity: (kind: 'family_dinner' | 'therapy' | 'anniversary' | 'joint_business') => void;
+  onExtendedCoupleActivity: (kind: 'yacht_trip' | 'vip_show' | 'renew_vows' | 'country_weekend') => void;
+  onBribePfOfficer: (officerId: string) => void;
+  onOpenBetPlayerChat: (playerId: string) => void;
+  onGivePlayerGift: (playerId: string, giftId: PlayerGiftId) => void;
+  onInvitePlayerToStaff: (playerId: string) => void;
   onRunRandomSkillChallenge: () => void;
   onSucceedCompany: (mode: 'child' | 'sell_buyer', targetId: string) => void;
   onEnterOwnHorseRace: (horseId: string, betStake: number) => void;
@@ -168,6 +179,11 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
   onEnrollChildSchool,
   onSpendTimeWithChild,
   onCoupleActivity,
+  onExtendedCoupleActivity,
+  onBribePfOfficer,
+  onOpenBetPlayerChat,
+  onGivePlayerGift,
+  onInvitePlayerToStaff,
   onRunRandomSkillChallenge,
   onSucceedCompany,
   onEnterOwnHorseRace,
@@ -195,6 +211,7 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmCheat, setConfirmCheat] = useState(false);
   const [betCoNameInput, setBetCoNameInput] = useState('');
+  const [betPlayerSearch, setBetPlayerSearch] = useState('');
   const [showBuyers, setShowBuyers] = useState(false);
   const [confirmSellId, setConfirmSellId] = useState<string | null>(null);
 
@@ -398,16 +415,19 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
             const betCo = state.bettingCompany;
             const nextTier = BETTING_CO_TIERS[(betCo?.level ?? 0) + 1];
             const currTier = betCo?.owned ? BETTING_CO_TIERS[betCo.level] : null;
-            const rivalStarsToSponsor = state.players
+            const sponsoredPlayers = (betCo?.sponsoredPlayerIds ?? [])
+              .map((id) => state.players.find((p) => p.id === id && !p.retired))
+              .filter((p): p is NonNullable<typeof p> => Boolean(p));
+            const q = betPlayerSearch.trim().toLowerCase();
+            const searchCandidates = state.players
               .filter(
                 (p) =>
                   !p.retired &&
-                  !p.isClient &&
-                  p.rivalAgencyId &&
-                  !betCo?.sponsoredPlayerIds.includes(p.id)
+                  !betCo?.sponsoredPlayerIds.includes(p.id) &&
+                  (q.length > 0 ? p.name.toLowerCase().includes(q) : p.ovr >= 82)
               )
               .sort((a, b) => b.ovr - a.ovr)
-              .slice(0, 4);
+              .slice(0, 6);
 
             return (
               <div className="bg-[#101927] border border-amber-500/35 rounded-2xl p-4 space-y-2.5">
@@ -425,8 +445,8 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
 
                 <p className="text-[11px] text-slate-400 leading-relaxed">
                   {betCo?.owned
-                    ? `Patrocinados ativos: ${betCo.sponsoredPlayerIds.length}/${currTier?.maxSponsored ?? 3}. Jogadores patrocinados pela sua bet aceitam aliciamento com -35% luvas e +12 paciência!`
-                    : 'Abra sua própria plataforma de apostas esportivas para lucrar toda semana e patrocinar jogadores de outras agências para aliciá-los com mais facilidade.'}
+                    ? `Patrocinados ativos: ${sponsoredPlayers.length}/${currTier?.maxSponsored ?? 4}. Converse com qualquer jogador patrocinado (como Cristiano Ronaldo ou Messi), aumente a amizade com presentes e convide-o para se aposentar e trabalhar ao seu lado na empresa!`
+                    : 'Abra sua própria plataforma de apostas esportivas para lucrar toda semana, patrocinar estrelas mundiais, conversar direto com elas e convidá-las para trabalhar na sua empresa!'}
                 </p>
 
                 {!betCo?.owned && (
@@ -457,24 +477,103 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
                   </button>
                 )}
 
-                {betCo?.owned && rivalStarsToSponsor.length > 0 && (
+                {/* Atletas JÁ Patrocinados pela Sua Bet -> Chat, Presentes & Convite p/ Trabalhar Comigo! */}
+                {betCo?.owned && sponsoredPlayers.length > 0 && (
+                  <div className="pt-2.5 border-t border-slate-800 space-y-2">
+                    <div className="text-[10px] font-black uppercase text-emerald-300">
+                      ⭐ Embaixadores da {betCo.name} ({sponsoredPlayers.length}) — Converse, Presenteie e Convide!
+                    </div>
+                    {sponsoredPlayers.map((p) => {
+                      const friend = getPlayerFriendship(p, true);
+                      const gifted = (state.giftedPlayerIdsThisWeek ?? []).includes(p.id);
+                      return (
+                        <div key={p.id} className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-black text-white truncate">
+                                {p.name} <span className="text-amber-300">OVR {p.ovr}</span>
+                              </div>
+                              <div className="text-[10px] text-slate-400">
+                                {p.age} anos • {p.position} • Amizade <strong className="text-pink-300">{friend}%</strong>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onOpenBetPlayerChat(p.id)}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black shrink-0 cursor-pointer"
+                            >
+                              💬 Conversar
+                            </button>
+                          </div>
+
+                          <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-r from-pink-500 to-emerald-400 transition-all"
+                              style={{ width: `${friend}%` }}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-1">
+                            {PLAYER_GIFT_CATALOG.map((g) => (
+                              <button
+                                key={g.id}
+                                type="button"
+                                disabled={gifted || agent.cash < g.cost}
+                                onClick={() => onGivePlayerGift(p.id, g.id)}
+                                className="py-1 px-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 disabled:opacity-35 border border-slate-700 text-[9px] font-bold text-amber-200 cursor-pointer truncate"
+                                title={g.desc}
+                              >
+                                {g.id === 'camarote_resenha'
+                                  ? '🥂 25k (+14)'
+                                  : g.id === 'relogio_suico'
+                                    ? '⌚ 55k (+22)'
+                                    : '🏎️ 180k (+38)'}
+                              </button>
+                            ))}
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={Boolean(agent.agencyResigned)}
+                            onClick={() => onInvitePlayerToStaff(p.id)}
+                            className="w-full py-1.5 px-2.5 rounded-lg bg-purple-600/85 hover:bg-purple-500 disabled:opacity-40 text-white text-[10px] font-black cursor-pointer"
+                          >
+                            🤝 Convidar p/ Aposentar e Trabalhar ao Meu Lado (Amizade {friend}%)
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Buscar & Patrocinar QUALQUER jogador do mundo (CR7, Messi, etc.) */}
+                {betCo?.owned && (
                   <div className="pt-2 border-t border-slate-800 space-y-1.5">
                     <div className="text-[10px] font-bold uppercase text-slate-400">
-                      Patrocinar alvos de agências rivais (R$ 30k • facilita aliciamento):
+                      Patrocinar qualquer craque pela {betCo.name} (R$ 30k • libera Chat & Amizade):
                     </div>
+                    <input
+                      type="text"
+                      value={betPlayerSearch}
+                      onChange={(e) => setBetPlayerSearch(e.target.value)}
+                      placeholder="Buscar jogador (ex.: Cristiano Ronaldo, Messi, Neymar, Gabigol)..."
+                      className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-[11px] text-white focus:outline-none focus:border-amber-400"
+                    />
                     <div className="grid grid-cols-2 gap-1.5">
-                      {rivalStarsToSponsor.map((p) => (
+                      {searchCandidates.map((p) => (
                         <button
                           key={p.id}
                           disabled={
                             agent.cash < 30_000 ||
-                            betCo.sponsoredPlayerIds.length >= (currTier?.maxSponsored ?? 3)
+                            sponsoredPlayers.length >= (currTier?.maxSponsored ?? 4)
                           }
                           onClick={() => onSponsorPlayerWithBettingCo(p.id)}
                           className="text-left px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-amber-500/15 disabled:opacity-35 border border-slate-800 cursor-pointer"
                         >
                           <div className="text-[11px] font-bold text-white truncate">{p.name}</div>
-                          <div className="text-[10px] text-amber-300 font-bold">OVR {p.ovr} • 30k</div>
+                          <div className="text-[10px] text-amber-300 font-bold">
+                            OVR {p.ovr} • {p.age}a • 30k
+                          </div>
                         </button>
                       ))}
                     </div>
@@ -1706,8 +1805,15 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 leading-relaxed">
-                Combine com um atleta seu para fazer <strong>corpo mole</strong> e prejudicar o próprio time na próxima partida em troca de dinheiro sujo. Se o risco passar de 45%, a <strong>Polícia Federal</strong> pode bater na sua porta!
+                Combine com um atleta seu para fazer <strong>corpo mole</strong> e prejudicar o próprio time na próxima partida em troca de dinheiro sujo. Se o risco passar de 45%, a <strong>Polícia Federal</strong> pode bater na sua porta — a menos que você <strong>suborne policiais federais</strong> abaixo!
               </p>
+
+              {(agent.pfProtectionWeeks ?? 0) > 0 && (
+                <div className="bg-emerald-500/15 border border-emerald-500/40 rounded-xl px-3 py-2 text-[11px] font-bold text-emerald-200">
+                  🛡️ Blindagem PF Ativa por <strong>{agent.pfProtectionWeeks} sem</strong> —{' '}
+                  {agent.pfBribedOfficerName ?? 'Contato na PF'} está acobertando suas fraudes!
+                </div>
+              )}
 
               {clients.filter((c) => c.clubId && !c.isInEurope).length === 0 ? (
                 <div className="text-[11px] text-slate-500">Nenhum atleta agenciado atuando no Brasil agora.</div>
@@ -1735,6 +1841,49 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
                     })}
                 </div>
               )}
+
+              {/* V11: SUBORNAR POLICIAIS FEDERAIS */}
+              <div className="pt-2.5 border-t border-rose-500/30 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-black uppercase text-amber-300">
+                    🚔 Subornar Polícia Federal (Contornar Investigações)
+                  </span>
+                  {state.pfBribedThisWeek && (
+                    <span className="text-[9px] font-bold text-slate-400">Usado nesta semana</span>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-400 leading-snug">
+                  Pague contatos internos da PF para derrubar o risco de operação, arquivar grampos e ganhar semanas de blindagem para continuar manipulando sem ser pego. (Cuidado: existe risco de o policial recusar!)
+                </p>
+                <div className="space-y-1.5">
+                  {PF_OFFICERS_CATALOG.map((off) => (
+                    <div
+                      key={off.id}
+                      className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-white truncate">
+                          {off.rank} {off.name}
+                        </div>
+                        <div className="text-[10px] text-slate-400 leading-snug">
+                          {off.specialty}
+                        </div>
+                        <div className="text-[10px] text-emerald-300 font-bold mt-0.5">
+                          -{off.riskReduction}% Risco PF • 🛡️ {off.shieldWeeks} sem • {off.trapRiskLabel}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={Boolean(state.pfBribedThisWeek) || agent.cash < off.cost}
+                        onClick={() => onBribePfOfficer(off.id)}
+                        className="px-2.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[10px] font-black shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        {formatMoney(off.cost)}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         );
@@ -2474,6 +2623,38 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
                     className="py-2 px-2 rounded-xl bg-amber-500/12 hover:bg-amber-500/22 disabled:opacity-35 border border-amber-500/30 text-[10px] font-black text-amber-200 cursor-pointer"
                   >
                     💼 Negócio Juntos (180k)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={state.partner.datedThisWeek || agent.cash < 45_000}
+                    onClick={() => onExtendedCoupleActivity('yacht_trip')}
+                    className="py-2 px-2 rounded-xl bg-cyan-500/12 hover:bg-cyan-500/22 disabled:opacity-35 border border-cyan-500/30 text-[10px] font-black text-cyan-200 cursor-pointer"
+                  >
+                    🌅 Passeio Lancha (45k)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={state.partner.datedThisWeek || agent.cash < 22_000}
+                    onClick={() => onExtendedCoupleActivity('vip_show')}
+                    className="py-2 px-2 rounded-xl bg-purple-500/12 hover:bg-purple-500/22 disabled:opacity-35 border border-purple-500/30 text-[10px] font-black text-purple-200 cursor-pointer"
+                  >
+                    🎭 Teatro / Show VIP (22k)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={state.partner.datedThisWeek || agent.cash < 95_000}
+                    onClick={() => onExtendedCoupleActivity('renew_vows')}
+                    className="py-2 px-2 rounded-xl bg-pink-500/12 hover:bg-pink-500/22 disabled:opacity-35 border border-pink-500/30 text-[10px] font-black text-pink-200 cursor-pointer"
+                  >
+                    💎 Joia & Votos (95k)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={state.partner.datedThisWeek || agent.cash < 15_000}
+                    onClick={() => onExtendedCoupleActivity('country_weekend')}
+                    className="py-2 px-2 rounded-xl bg-lime-500/12 hover:bg-lime-500/22 disabled:opacity-35 border border-lime-500/30 text-[10px] font-black text-lime-200 cursor-pointer"
+                  >
+                    🏡 Campo / Haras (15k)
                   </button>
                 </div>
 
