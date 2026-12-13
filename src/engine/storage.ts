@@ -16,6 +16,7 @@ import {
 } from './worldGen';
 import { assignRivalAgenciesToPlayers, createRivalAgencies } from './v5Systems';
 import { getDefaultVices } from './v6Systems';
+import { createClubPresidentMarket, HORSE_BREED_PROFILES } from './v7Systems';
 
 const SAVE_KEY = 'imperio_da_bola_save_v1';
 
@@ -104,14 +105,40 @@ export function migrateGameState(raw: unknown): GameState | null {
     }
   }
 
-  // Inject real players if save doesn't have any yet
-  if (!players.some((p) => p.isRealPlayer)) {
-    const validIds = new Set([...clubs.map((c) => c.id), ...europeClubs.map((e) => e.id)]);
-    const realOnes = createRealPlayersList(clubs, europeClubs).filter(
-      (rp) => rp.clubId && validIds.has(rp.clubId)
-    );
-    players = [...realOnes, ...players];
+  // Inject any missing real players from V7 expanded 230+ catalog (so legacy saves get ALL real players!)
+  const validIds = new Set([...clubs.map((c) => c.id), ...europeClubs.map((e) => e.id)]);
+  const existingNames = new Set(players.map((p) => p.name.toLowerCase()));
+  const missingRealOnes = createRealPlayersList(clubs, europeClubs).filter(
+    (rp) => rp.clubId && validIds.has(rp.clubId) && !existingNames.has(rp.name.toLowerCase())
+  );
+  if (missingRealOnes.length > 0) {
+    players = [...missingRealOnes, ...players];
   }
+
+  // Ensure clubs have V7 president / promo fields initialized
+  clubs = clubs.map((c) => ({
+    ...c,
+    weeklyPromoIncome: c.weeklyPromoIncome ?? 0,
+    ticketPromoBoostWeeks: c.ticketPromoBoostWeeks ?? 0,
+    president: c.president ?? null,
+    nextElectionSeason:
+      c.sharesOwned >= 100 && !c.nextElectionSeason ? (obj.season ?? 2026) + 2 : c.nextElectionSeason,
+  }));
+
+  // Ensure existing horses get V7 breed peak/lifespan fields
+  const normalizeHorses = (arr: GameState['horses'] | undefined) =>
+    Array.isArray(arr)
+      ? arr.map((h) => {
+          const prof = HORSE_BREED_PROFILES[h.breed] ?? HORSE_BREED_PROFILES['Árabe Imperial'];
+          return {
+            ...h,
+            peakStartAge: h.peakStartAge ?? prof.peakStartAge,
+            peakEndAge: h.peakEndAge ?? prof.peakEndAge,
+            maxAge: h.maxAge ?? prof.maxAge,
+            peakYears: h.peakYears ?? prof.peakYears,
+          };
+        })
+      : [];
 
   const copaDoBrasil =
     obj.copaDoBrasil && Array.isArray(obj.copaDoBrasil.matches)
@@ -135,7 +162,7 @@ export function migrateGameState(raw: unknown): GameState | null {
         : [];
 
   const migrated: GameState = {
-    version: 6,
+    version: 7,
     started: obj.started ?? true,
     season: obj.season ?? 2026,
     week: obj.week ?? 1,
@@ -184,14 +211,18 @@ export function migrateGameState(raw: unknown): GameState | null {
     clubEventUsedThisWeek: obj.clubEventUsedThisWeek ?? false,
     seasonSummary: obj.seasonSummary ?? null,
     coachMarket: obj.coachMarket ?? [],
+    presidentMarket:
+      Array.isArray(obj.presidentMarket) && obj.presidentMarket.length > 0
+        ? obj.presidentMarket
+        : createClubPresidentMarket(obj.season ?? 2026),
     loans: Array.isArray(obj.loans) ? obj.loans : [],
     assets: Array.isArray(obj.assets) ? obj.assets : [],
     haras: obj.haras ?? createInitialHaras(),
-    horses: Array.isArray(obj.horses) ? obj.horses : [],
+    horses: normalizeHorses(obj.horses),
     horseMarket:
       Array.isArray(obj.horseMarket) && obj.horseMarket.length > 0
-        ? obj.horseMarket
-        : generateHorseMarket(5),
+        ? normalizeHorses(obj.horseMarket)
+        : generateHorseMarket(6),
     partner: obj.partner ?? null,
     datingPool:
       Array.isArray(obj.datingPool) && obj.datingPool.length > 0

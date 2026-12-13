@@ -16,6 +16,7 @@ import {
 } from './format';
 import { calculateMonthlyWage, pick } from './worldGen';
 import { applyRivalPoachConsequences } from './v5Systems';
+import { getRequiredReputationForPlayer } from './v7Systems';
 
 export function getNegotiationBlockKey(
   mode: NegotiationMode,
@@ -74,6 +75,14 @@ export function startNegotiation(
 ): GameState {
   const player = state.players.find((p) => p.id === playerId);
   if (!player) return state;
+
+  // V7 Realistic Reputation Gate: signing high-OVR stars requires building a top-tier agency reputation!
+  if (mode === 'sign_client') {
+    const reqRep = getRequiredReputationForPlayer(player);
+    if (state.agent.reputation < reqRep) {
+      return state;
+    }
+  }
 
   const targetClub = findAnyClub(state, clubId ?? player.clubId);
   const blockKey = getNegotiationBlockKey(mode, playerId, targetClub?.id ?? clubId);

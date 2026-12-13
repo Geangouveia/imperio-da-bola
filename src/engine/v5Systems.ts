@@ -321,6 +321,7 @@ export function applyEndOfSeasonGlobalAwards(state: GameState): {
   bestGoalkeeper: { playerId: string; name: string; clubName: string; ovr: number; isClient: boolean };
   premierChampion: string;
   laLigaChampion: string;
+  bundesligaChampion: string;
   serieAItaliaChampion: string;
 } {
   const activePlayers = state.players.filter((p) => !p.retired);
@@ -403,7 +404,7 @@ export function applyEndOfSeasonGlobalAwards(state: GameState): {
     };
   });
 
-  const topEuro = (league: 'ENG' | 'ESP' | 'ITA') =>
+  const topEuro = (league: 'ENG' | 'ESP' | 'GER' | 'ITA') =>
     [...state.europeClubs.filter((c) => c.league === league)].sort(
       (a, b) => b.table.points - a.table.points
     )[0]?.name ?? 'N/A';
@@ -433,6 +434,7 @@ export function applyEndOfSeasonGlobalAwards(state: GameState): {
     },
     premierChampion: topEuro('ENG'),
     laLigaChampion: topEuro('ESP'),
+    bundesligaChampion: topEuro('GER'),
     serieAItaliaChampion: topEuro('ITA'),
   };
 }

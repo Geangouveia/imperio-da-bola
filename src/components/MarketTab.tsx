@@ -22,6 +22,7 @@ import {
 } from '../engine/format';
 import { getNegotiationBlockKey } from '../engine/negotiation';
 import { EUROPE_LEAGUE_NAMES } from '../engine/competitions';
+import { getRequiredReputationForPlayer } from '../engine/v7Systems';
 import { ClubBadge } from './ClubBadge';
 
 interface MarketTabProps {
@@ -82,9 +83,30 @@ export const MarketTab: React.FC<MarketTabProps> = ({
               clubMap.get(p.clubId)?.division === brasilView &&
               p.seasonStats.goals > 0
           )
-          .sort((a, b) => b.seasonStats.goals - a.seasonStats.goals)
-          .slice(0, 5)
+          .sort((a, b) =>
+            b.seasonStats.goals !== a.seasonStats.goals
+              ? b.seasonStats.goals - a.seasonStats.goals
+              : b.seasonStats.assists - a.seasonStats.assists
+          )
+          .slice(0, 6)
       : [];
+
+  const euroClubIdsInLeague = new Set(
+    state.europeClubs.filter((c) => c.league === euroLeague).map((c) => c.id)
+  );
+  const euroTopScorers = state.players
+    .filter(
+      (p) =>
+        p.clubId &&
+        euroClubIdsInLeague.has(p.clubId) &&
+        p.seasonStats.goals > 0
+    )
+    .sort((a, b) =>
+      b.seasonStats.goals !== a.seasonStats.goals
+        ? b.seasonStats.goals - a.seasonStats.goals
+        : b.seasonStats.assists - a.seasonStats.assists
+    )
+    .slice(0, 6);
 
   const euroStandings = [...state.europeClubs.filter((c) => c.league === euroLeague)].sort(
     (a, b) => {
@@ -328,6 +350,8 @@ export const MarketTab: React.FC<MarketTabProps> = ({
           <div className="space-y-2.5">
             {scoutPlayers.map((p) => {
               const club = findAnyClub(state, p.clubId);
+              const reqRep = getRequiredReputationForPlayer(p);
+              const repLocked = state.agent.reputation < reqRep;
               const potDisplay =
                 p.scoutLevel === 2
                   ? `${p.pot}`
@@ -402,10 +426,11 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                       </button>
                     )}
                     <button
+                      disabled={repLocked}
                       onClick={() => onSignProspect(p.id)}
-                      className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[11px] font-extrabold cursor-pointer disabled:cursor-not-allowed"
                     >
-                      Agenciar
+                      {repLocked ? `Rep ${reqRep}+` : 'Agenciar'}
                     </button>
                   </div>
                 </div>
@@ -617,8 +642,8 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                             {p.name} {p.isClient && '★'}
                           </span>
                         </div>
-                        <span className="font-black text-amber-300 tabular-nums">
-                          {p.seasonStats.goals} gols
+                        <span className="font-black text-amber-300 tabular-nums shrink-0">
+                          {p.seasonStats.goals}G • {p.seasonStats.assists}A
                         </span>
                       </div>
                     ))}
@@ -668,13 +693,15 @@ export const MarketTab: React.FC<MarketTabProps> = ({
             </div>
           )}
 
-          {/* League Selector */}
+          {/* League Selector: Premier League, La Liga, Bundesliga, Serie A, Outros */}
           <div className="grid grid-cols-2 gap-1.5">
-            {(['ENG', 'ESP', 'ITA', 'EUR'] as EuropeLeagueId[]).map((lid) => (
+            {(['ENG', 'ESP', 'GER', 'ITA', 'EUR'] as EuropeLeagueId[]).map((lid) => (
               <button
                 key={lid}
                 onClick={() => setEuroLeague(lid)}
                 className={`py-2 px-2.5 rounded-xl text-[11px] font-extrabold border text-left transition cursor-pointer ${
+                  lid === 'EUR' ? 'col-span-2 text-center' : ''
+                } ${
                   euroLeague === lid
                     ? 'bg-indigo-500/25 border-indigo-400/50 text-indigo-200'
                     : 'bg-[#101927] border-slate-800 text-slate-400'
@@ -687,7 +714,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
 
           {/* European League Table */}
           <div className="text-[11px] text-indigo-300 bg-indigo-500/10 border border-indigo-500/25 rounded-xl px-3 py-2">
-            👆 Toque em qualquer clube europeu abaixo para ver os craques e agências do elenco!
+            Toque em qualquer clube europeu abaixo para ver o elenco real completo e a agência de cada craque!
           </div>
           <div className="bg-[#101927] border border-slate-800/90 rounded-2xl overflow-hidden">
             <table className="w-full text-left border-collapse">
@@ -695,41 +722,82 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                 <tr className="text-[10px] font-bold uppercase text-slate-400 bg-slate-900/80 border-b border-slate-800">
                   <th className="py-2.5 pl-3 w-7">#</th>
                   <th className="py-2.5">Clube</th>
-                  <th className="py-2.5 text-center w-8">J</th>
-                  <th className="py-2.5 text-center w-8">V</th>
-                  <th className="py-2.5 pr-3 text-right w-12">PTS</th>
+                  <th className="py-2.5 text-center w-7">J</th>
+                  <th className="py-2.5 text-center w-7">V</th>
+                  <th className="py-2.5 text-center w-8">SG</th>
+                  <th className="py-2.5 pr-3 text-right w-10">PTS</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-xs">
-                {euroStandings.map((ec, idx) => (
-                  <tr
-                    key={ec.id}
-                    onClick={() => onInspectClubSquad(ec.id)}
-                    className="hover:bg-slate-800/60 cursor-pointer transition"
-                  >
-                    <td className={`py-2 pl-3 font-black tabular-nums ${idx === 0 ? 'text-amber-300' : 'text-slate-400'}`}>
-                      {idx + 1}
-                    </td>
-                    <td className="py-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <ClubBadge club={ec} size="xs" />
-                        <div className="min-w-0">
-                          <div className="font-semibold text-slate-200 truncate">{ec.name}</div>
-                          <div className="text-[10px] text-slate-500">
-                            {ec.country} • Prestígio {ec.prestige}
+                {euroStandings.map((ec, idx) => {
+                  const gd = ec.table.gf - ec.table.ga;
+                  return (
+                    <tr
+                      key={ec.id}
+                      onClick={() => onInspectClubSquad(ec.id)}
+                      className="hover:bg-slate-800/60 cursor-pointer transition"
+                    >
+                      <td className={`py-2 pl-3 font-black tabular-nums ${idx === 0 ? 'text-amber-300' : idx < 4 ? 'text-emerald-400' : 'text-slate-400'}`}>
+                        {idx + 1}
+                      </td>
+                      <td className="py-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <ClubBadge club={ec} size="xs" />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-200 truncate">{ec.name}</div>
+                            <div className="text-[10px] text-slate-500">
+                              {ec.country} • Prestígio {ec.prestige}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="py-2 text-center text-slate-400 tabular-nums">{ec.table.played}</td>
-                    <td className="py-2 text-center text-slate-400 tabular-nums">{ec.table.won}</td>
-                    <td className="py-2 pr-3 text-right font-black text-white tabular-nums">
-                      {ec.table.points}
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="py-2 text-center text-slate-400 tabular-nums">{ec.table.played}</td>
+                      <td className="py-2 text-center text-slate-400 tabular-nums">{ec.table.won}</td>
+                      <td className="py-2 text-center text-slate-400 tabular-nums">
+                        {gd > 0 ? `+${gd}` : gd}
+                      </td>
+                      <td className="py-2 pr-3 text-right font-black text-white tabular-nums">
+                        {ec.table.points}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
+          </div>
+
+          {/* European League Top Scorers (Artilheiros Reais!) */}
+          <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5">
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-amber-300 mb-2">
+              Artilharia • {EUROPE_LEAGUE_NAMES[euroLeague].name}
+            </h4>
+            {euroTopScorers.length === 0 ? (
+              <div className="text-[11px] text-slate-400">
+                Avance as rodadas da temporada para acompanhar a corrida pela artilharia europeia!
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {euroTopScorers.map((p, idx) => (
+                  <div key={p.id} className="flex items-center justify-between text-xs py-1 border-b border-slate-800/50 last:border-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-slate-500 font-bold w-4">{idx + 1}.</span>
+                      <ClubBadge club={findAnyClub(state, p.clubId)} size="xs" />
+                      <div className="min-w-0">
+                        <div className={`truncate font-bold ${p.isClient ? 'text-emerald-300' : 'text-white'}`}>
+                          {p.name} {p.isClient && '★'}
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          {p.position} • OVR {p.ovr}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="font-black text-amber-300 tabular-nums shrink-0">
+                      {p.seasonStats.goals}G • {p.seasonStats.assists}A
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -20,6 +20,20 @@ export interface Coach {
   morale: number;
 }
 
+export type ClubPresidentStyle = 'Comercial' | 'Futebol' | 'Político' | 'Base';
+
+export interface ClubPresident {
+  id: string;
+  name: string;
+  rating: number; // 55..94
+  style: ClubPresidentStyle;
+  monthlyWage: number;
+  commercialBonus: number; // 0..0.35 extra weekly club revenue multiplier
+  fanBonus: number; // 0..3 weekly fan satisfaction bonus
+  hiredSeason: number;
+  electedByMembers: boolean;
+}
+
 export interface LeagueTableRow {
   played: number;
   won: number;
@@ -49,12 +63,16 @@ export interface Club {
   fanSatisfaction: number; // 0..100
   boardGoal: 'Título' | 'G4 / Acesso' | 'Meio de Tabela' | 'Permanência';
   weeklySponsor: number;
+  weeklyPromoIncome?: number; // V7 permanent weekly revenue built via club campaigns
+  ticketPromoBoostWeeks?: number; // V7 active stadium attendance promo weeks
+  president?: ClubPresident | null; // V7 appointed/elected club president
+  nextElectionSeason?: number; // V7 member election triggered every 2 seasons
   table: LeagueTableRow;
   lastResults: ('V' | 'E' | 'D')[];
 }
 
 // ===== EUROPEAN LEAGUES =====
-export type EuropeLeagueId = 'ENG' | 'ESP' | 'ITA' | 'EUR';
+export type EuropeLeagueId = 'ENG' | 'ESP' | 'GER' | 'ITA' | 'EUR';
 
 export interface EuropeClub {
   id: string;
@@ -285,6 +303,7 @@ export interface SeasonAwardSummary {
   bestGoalkeeper?: { playerId: string; name: string; clubName: string; ovr: number; isClient: boolean };
   premierChampion?: string;
   laLigaChampion?: string;
+  bundesligaChampion?: string;
   serieAItaliaChampion?: string;
   clientHighlights: {
     name: string;
@@ -351,7 +370,8 @@ export type HorseBreed =
   | 'Puro-Sangue Inglês'
   | 'Quarto de Milha'
   | 'Mangalarga Marchador'
-  | 'Árabe Imperial';
+  | 'Árabe Imperial'
+  | 'Crioulo Campeiro';
 
 export interface HarasState {
   owned: boolean;
@@ -366,6 +386,10 @@ export interface Horse {
   name: string;
   breed: HorseBreed;
   age: number;
+  peakStartAge: number; // e.g., 3
+  peakEndAge: number; // e.g., 5 (3 peak years) or 8 (5 peak years)
+  maxAge: number; // lifespan on tracks before retiring
+  peakYears: number; // 3..6 years of prime
   speed: number; // 45..99
   stamina: number; // 45..99
   potential: number; // 65..99
@@ -600,6 +624,7 @@ export interface GameState {
   clubEventUsedThisWeek: boolean;
   seasonSummary: SeasonAwardSummary | null;
   coachMarket: Coach[];
+  presidentMarket: ClubPresident[]; // V7 executives available to run owned clubs
   // V2/V3 Systems:
   loans: BankLoan[];
   assets: OwnedAsset[];

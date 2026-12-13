@@ -59,6 +59,10 @@ import {
   getClubOwnershipMinRep,
   processWeeklyVicesAndBankruptcy,
 } from './v6Systems';
+import {
+  buildClubMemberElectionEvent,
+  createClubPresidentMarket,
+} from './v7Systems';
 
 function simulateMatch(
   home: Club,
@@ -439,6 +443,7 @@ export function advanceWeek(state: GameState): GameState {
         bestGoalkeeper: awards.bestGoalkeeper,
         premierChampion: awards.premierChampion,
         laLigaChampion: awards.laLigaChampion,
+        bundesligaChampion: awards.bundesligaChampion,
         serieAItaliaChampion: awards.serieAItaliaChampion,
       },
     };
@@ -657,19 +662,27 @@ export function advanceWeek(state: GameState): GameState {
     clubs = clubs.map((c) => {
       if (!ownedSet.has(c.id)) return c;
       const squad = players.filter((p) => p.clubId === c.id);
+      const presWageWeekly = c.president ? Math.round(c.president.monthlyWage / 4) : 0;
       const weeklyWages = Math.round(
-        squad.reduce((s, p) => s + p.monthlyWage / 4, 0) + c.coach.monthlyWage / 4
+        squad.reduce((s, p) => s + p.monthlyWage / 4, 0) + c.coach.monthlyWage / 4 + presWageWeekly
       );
+      const presMult = 1 + (c.president?.commercialBonus ?? 0);
+      const promoBoost =
+        (c.ticketPromoBoostWeeks ?? 0) > 0
+          ? Math.round((30_000 + c.stadiumLevel * 26_000) * presMult)
+          : 0;
       const playedHome = recentMatches.some((m) => m.homeId === c.id);
       const matchdayRevenue = playedHome
         ? Math.round(
-            (c.division === 1 ? 140_000 : 58_000) *
+            (c.division === 1 ? 140_000 : c.division === 2 ? 64_000 : 34_000) *
               (0.65 + c.stadiumLevel * 0.35) *
-              (0.7 + (c.fanSatisfaction / 100) * 0.6)
+              (0.7 + (c.fanSatisfaction / 100) * 0.6) *
+              presMult
           )
-        : Math.round((c.division === 1 ? 28_000 : 14_000) * c.stadiumLevel);
+        : Math.round((c.division === 1 ? 28_000 : 14_000) * c.stadiumLevel * presMult);
 
-      const clubNet = matchdayRevenue + c.weeklySponsor - weeklyWages;
+      const sponsorWithPres = Math.round((c.weeklySponsor + (c.weeklyPromoIncome ?? 0)) * presMult);
+      const clubNet = matchdayRevenue + promoBoost + sponsorWithPres - weeklyWages;
       if (playedHome || nextWeek % 4 === 0) {
         financeLogs = [
           {
@@ -677,7 +690,7 @@ export function advanceWeek(state: GameState): GameState {
             season: state.season,
             week: nextWeek,
             label: playedHome
-              ? `Bilheteria + Patrocínio - Folha (${c.shortName})`
+              ? `Bilheteria + Receitas - Folha (${c.shortName})`
               : `Balanço semanal do clube (${c.shortName})`,
             amount: clubNet,
             scope: 'club' as const,
@@ -688,6 +701,11 @@ export function advanceWeek(state: GameState): GameState {
       return {
         ...c,
         cash: c.cash + clubNet,
+        ticketPromoBoostWeeks: Math.max(0, (c.ticketPromoBoostWeeks ?? 0) - 1),
+        fanSatisfaction:
+          c.president && nextWeek % 4 === 0
+            ? clamp(c.fanSatisfaction + c.president.fanBonus, 0, 100)
+            : c.fanSatisfaction,
       };
     });
   }
@@ -763,9 +781,13 @@ export function advanceWeek(state: GameState): GameState {
     ];
   }
 
-  // V2: Update Europe Leagues, Horses, and Partner weekly state!
-  const nextEuropeClubs =
-    phase.matchRound !== null ? simulateEuropeWeek(state.europeClubs) : state.europeClubs;
+  // V7: Update Europe Leagues AND distribute real European goals/assists for Top Scorers!
+  let nextEuropeClubs = state.europeClubs;
+  if (phase.matchRound !== null) {
+    const euroSim = simulateEuropeWeek(state.europeClubs, players);
+    nextEuropeClubs = euroSim.europeClubs;
+    players = euroSim.players;
+  }
 
   const nextHorses = state.horses.map((h) => ({
     ...h,
@@ -802,7 +824,7 @@ export function advanceWeek(state: GameState): GameState {
     players,
     loans: nextLoans,
     horses: nextHorses,
-    horseMarket: nextWeek % 5 === 1 ? generateHorseMarket(5) : state.horseMarket,
+    horseMarket: nextWeek % 5 === 1 ? generateHorseMarket(6) : state.horseMarket,
     partner: nextPartner,
     agencySponsors: nextAgencySponsors,
     sponsorOffers:
@@ -896,6 +918,22 @@ export function advanceWeek(state: GameState): GameState {
         activeEvent: buildRetirementEvent(nextState, retiringVet),
       };
       return nextState;
+    }
+  }
+
+  // V7: Biennial Member Election in Owned Clubs (every 2 seasons on week 2!)
+  if (nextWeek === 2 && !nextState.activeEvent && nextState.ownedClubIds.length > 0) {
+    const dueClub = nextState.clubs.find(
+      (c) =>
+        nextState.ownedClubIds.includes(c.id) &&
+        c.nextElectionSeason !== undefined &&
+        nextState.season >= c.nextElectionSeason
+    );
+    if (dueClub) {
+      return {
+        ...nextState,
+        activeEvent: buildClubMemberElectionEvent(nextState, dueClub),
+      };
     }
   }
 
@@ -1096,9 +1134,18 @@ export function startNextSeason(state: GameState): GameState {
     };
   });
 
+  const retiredHorses = state.horses.filter((h) => h.age + 1 > (h.maxAge ?? 11));
   const nextHorses = state.horses
-    .filter((h) => h.age < 12)
+    .filter((h) => h.age + 1 <= (h.maxAge ?? 11))
     .map((h) => ({ ...h, age: h.age + 1, trainedThisWeek: false, racedThisWeek: false }));
+  const horseRetirementNews = retiredHorses.map((h) => ({
+    id: uid('news'),
+    season: nextSeason,
+    week: 1,
+    category: 'vida' as const,
+    headline: `${h.name} (${h.breed}) se aposentou das pistas aos ${h.age + 1} anos!`,
+    body: `Após ${h.races} corridas e ${h.wins} vitórias, o cavalo encerrou o ciclo de vida útil nas corridas do Haras.`,
+  }));
 
   const resetEuropeClubs = state.europeClubs.map((ec) => ({
     ...ec,
@@ -1134,7 +1181,7 @@ export function startNextSeason(state: GameState): GameState {
     players,
     assets: nextAssets,
     horses: nextHorses,
-    horseMarket: generateHorseMarket(5),
+    horseMarket: generateHorseMarket(6),
     datingPool: state.partner ? state.datingPool : generateDatingPool(),
     sponsorOffers: generateAgencySponsorOffers(state),
     clubSponsorships: nextClubSponsorships,
@@ -1154,7 +1201,9 @@ export function startNextSeason(state: GameState): GameState {
       OFFICE_CONFIG[state.agent.officeLevel].scoutsPerWeek +
       (state.agent.staff ?? []).filter((s) => s.role === 'Olheiro Ex-Atleta').length,
     coachMarket: createCoachMarket(),
+    presidentMarket: createClubPresidentMarket(nextSeason),
     news: [
+      ...horseRetirementNews,
       {
         id: uid('news'),
         season: nextSeason,
@@ -1473,7 +1522,13 @@ export function buyClubSharesAction(
   }
 
   const nextClubs = state.clubs.map((c) =>
-    c.id === clubId ? { ...c, sharesOwned: c.sharesOwned + actualPct } : c
+    c.id === clubId
+      ? {
+          ...c,
+          sharesOwned: c.sharesOwned + actualPct,
+          nextElectionSeason: willBecomeOwner ? state.season + 2 : c.nextElectionSeason,
+        }
+      : c
   );
 
   const milestones = willBecomeOwner
@@ -1508,7 +1563,7 @@ export function buyClubSharesAction(
       agent: {
         ...state.agent,
         cash: state.agent.cash - cost,
-        reputation: clamp(state.agent.reputation + (willBecomeOwner ? 12 : 2), 0, 100),
+        reputation: clamp(state.agent.reputation + (willBecomeOwner ? 6 : 1), 0, 100),
         milestones: milestones.slice(0, 25),
       },
       clubs: nextClubs,
@@ -1830,13 +1885,22 @@ export function getClubWeeklyNetEstimate(club: Club, players: Player[]): {
   squadOvr: number;
 } {
   const squad = players.filter((p) => p.clubId === club.id);
+  const presWage = club.president ? Math.round(club.president.monthlyWage / 4) : 0;
   const wages = Math.round(
-    squad.reduce((s, p) => s + p.monthlyWage / 4, 0) + club.coach.monthlyWage / 4
+    squad.reduce((s, p) => s + p.monthlyWage / 4, 0) + club.coach.monthlyWage / 4 + presWage
   );
+  const presMult = 1 + (club.president?.commercialBonus ?? 0);
   const avgMatchday = Math.round(
-    (club.division === 1 ? 85_000 : 36_000) * (0.65 + club.stadiumLevel * 0.35)
+    (club.division === 1 ? 85_000 : club.division === 2 ? 40_000 : 22_000) *
+      (0.65 + club.stadiumLevel * 0.35) *
+      presMult
   );
-  const income = club.weeklySponsor + avgMatchday;
+  const promoBoost =
+    (club.ticketPromoBoostWeeks ?? 0) > 0
+      ? Math.round((30_000 + club.stadiumLevel * 26_000) * presMult)
+      : 0;
+  const fixedRev = Math.round((club.weeklySponsor + (club.weeklyPromoIncome ?? 0)) * presMult);
+  const income = fixedRev + avgMatchday + promoBoost;
   return {
     income,
     expenses: wages,

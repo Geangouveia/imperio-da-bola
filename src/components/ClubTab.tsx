@@ -30,6 +30,7 @@ import {
 } from '../engine/format';
 import { getClubSponsorshipCost } from '../engine/v3Systems';
 import { getClubOwnershipMinRep } from '../engine/v6Systems';
+import { CLUB_REVENUE_CAMPAIGNS, ClubRevenueCampaign } from '../engine/v7Systems';
 import { getNegotiationBlockKey } from '../engine/negotiation';
 import {
   getClubWeeklyNetEstimate,
@@ -54,6 +55,9 @@ interface ClubTabProps {
   onSponsorClub: (clubId: string) => void;
   onInspectClubSquad: (clubId: string) => void;
   onSelectOwnedClub: (clubId: string) => void;
+  onHireClubPresident: (presidentId: string) => void;
+  onDismissClubPresident: () => void;
+  onRunClubRevenueCampaign: (campaignId: ClubRevenueCampaign['id']) => void;
 }
 
 const STADIUM_CAPACITIES: Record<number, string> = {
@@ -81,6 +85,9 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   onSponsorClub,
   onInspectClubSquad,
   onSelectOwnedClub,
+  onHireClubPresident,
+  onDismissClubPresident,
+  onRunClubRevenueCampaign,
 }) => {
   const ownedClub = state.ownedClubId
     ? state.clubs.find((c) => c.id === state.ownedClubId) ?? null
@@ -89,7 +96,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   const execClub = exec ? findAnyClub(state, exec.clubId) : null;
 
   const [presidentSubTab, setPresidentSubTab] = useState<
-    'overview' | 'events' | 'squad' | 'buy' | 'coach' | 'market_clubs'
+    'overview' | 'events' | 'president' | 'squad' | 'buy' | 'coach' | 'market_clubs'
   >('overview');
   const [clubDivFilter, setClubDivFilter] = useState<Division | 'giants'>(4);
   const [posFilter, setPosFilter] = useState<string>('ALL');
@@ -762,7 +769,8 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         {(
           [
             { id: 'overview', label: 'Obras & Caixa' },
-            { id: 'events', label: '🎤 Shows & Torcida' },
+            { id: 'events', label: 'Receitas & Torcida' },
+            ...(!exec ? [{ id: 'president', label: 'Presidente' }] : []),
             { id: 'squad', label: `Elenco (${mySquad.length})` },
             { id: 'buy', label: 'Contratar' },
             { id: 'coach', label: 'Técnico' },
@@ -771,7 +779,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         ).map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setPresidentSubTab(tab.id)}
+            onClick={() => setPresidentSubTab(tab.id as typeof presidentSubTab)}
             className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
               presidentSubTab === tab.id
                 ? 'bg-amber-400 text-slate-950 border-amber-300'
@@ -783,8 +791,155 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         ))}
       </div>
 
-      {/* ===== SHOWS & PROMOÇÕES ===== */}
-      {presidentSubTab === 'events' && renderEventsPanel(managedDomesticClub.name, false)}
+      {/* ===== RECEITAS SEMANAIS, PROMOÇÕES DE TORCIDA & SHOWS ===== */}
+      {presidentSubTab === 'events' && (
+        <div className="space-y-3">
+          {/* Interactive Weekly Revenue & Attendance Campaigns (V7!) */}
+          <div className="bg-[#101927] border border-emerald-500/35 rounded-2xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+                Promoções de Estádio & Renda Semanal
+              </div>
+              {state.clubEventUsedThisWeek && (
+                <span className="text-[10px] font-bold text-slate-500">Usado esta sem ✓</span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[10px]">
+              <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">
+                Renda Promo Fixa: <strong className="text-emerald-400">+{formatMoney(managedDomesticClub.weeklyPromoIncome ?? 0)}/sem</strong>
+              </span>
+              {(managedDomesticClub.ticketPromoBoostWeeks ?? 0) > 0 && (
+                <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">
+                  Casa Cheia ativa: {managedDomesticClub.ticketPromoBoostWeeks} sem
+                </span>
+              )}
+              {managedDomesticClub.president && (
+                <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 font-bold">
+                  Bônus Pres.: +{Math.round(managedDomesticClub.president.commercialBonus * 100)}%
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              {CLUB_REVENUE_CAMPAIGNS.map((camp) => {
+                const needStad = camp.minStadiumLevel && managedDomesticClub.stadiumLevel < camp.minStadiumLevel;
+                const cantAfford = managedDomesticClub.cash < camp.cost;
+                return (
+                  <button
+                    key={camp.id}
+                    disabled={state.clubEventUsedThisWeek || Boolean(needStad) || cantAfford}
+                    onClick={() => onRunClubRevenueCampaign(camp.id)}
+                    className="w-full text-left p-3 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-35 border border-slate-800 flex items-center justify-between gap-2.5 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-extrabold text-white">{camp.title}</span>
+                        <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
+                          {camp.tag}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">{camp.subtitle}</div>
+                    </div>
+                    <span className="px-2.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black shrink-0 tabular-nums">
+                      {needStad ? `Est. Nv.${camp.minStadiumLevel}` : formatMoney(camp.cost)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {renderEventsPanel(managedDomesticClub.name, false)}
+        </div>
+      )}
+
+      {/* ===== ESCOLHER PRESIDENTE DO CLUBE & ELEIÇÃO BIENAL (V7!) ===== */}
+      {presidentSubTab === 'president' && !exec && (
+        <div className="space-y-3">
+          <div className="bg-[#101927] border border-amber-500/35 rounded-2xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <Crown className="w-3.5 h-3.5" />
+                Presidência do {managedDomesticClub.name}
+              </div>
+              <span className="text-[10px] font-bold text-slate-400">
+                Eleição Sócios: Temp. {managedDomesticClub.nextElectionSeason ?? state.season + 2}
+              </span>
+            </div>
+
+            {managedDomesticClub.president ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-base font-black text-white">
+                      {managedDomesticClub.president.name}
+                    </div>
+                    <div className="text-xs text-slate-400">
+                      Perfil: <strong className="text-slate-200">{managedDomesticClub.president.style}</strong> •{' '}
+                      {managedDomesticClub.president.electedByMembers ? 'Eleito pelos Sócios' : 'Nomeado pela SAF'}
+                    </div>
+                    <div className="text-[11px] text-emerald-400 font-bold mt-0.5 tabular-nums">
+                      +{Math.round(managedDomesticClub.president.commercialBonus * 100)}% Receita Comercial • Salário{' '}
+                      {formatMoney(managedDomesticClub.president.monthlyWage)}/mês
+                    </div>
+                  </div>
+                  <div className="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center font-black text-amber-300 tabular-nums shrink-0">
+                    {managedDomesticClub.president.rating}
+                  </div>
+                </div>
+                <button
+                  onClick={onDismissClubPresident}
+                  className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-bold cursor-pointer"
+                >
+                  Dispensar Executivo e Assumir Diretamente (Sem salário extra)
+                </button>
+              </div>
+            ) : (
+              <div className="text-xs text-slate-300 leading-relaxed">
+                Atualmente você preside o clube diretamente (sem custo salarial). Contrate um <strong>Presidente Executivo</strong> abaixo conforme o orçamento salarial do clube para multiplicar receitas comerciais e apoio da torcida! A cada <strong>2 temporadas</strong>, os sócios convocam eleição e você decide se aceita ou intervém.
+              </div>
+            )}
+          </div>
+
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-400 px-1">
+            Candidatos a Presidente Disponíveis (Escolha pelo salário e perfil)
+          </div>
+
+          <div className="space-y-2">
+            {(state.presidentMarket ?? []).map((cand) => {
+              const cost = cand.monthlyWage;
+              return (
+                <div
+                  key={cand.id}
+                  className="bg-[#101927] border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2.5"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 tabular-nums ${getOvrBadgeStyle(cand.rating)}`}>
+                      {cand.rating}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-extrabold text-white truncate">{cand.name}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {cand.style} • +{Math.round(cand.commercialBonus * 100)}% receita • +{cand.fanBonus} torcida/mês
+                      </div>
+                      <div className="text-[10px] text-amber-300 font-bold tabular-nums">
+                        Salário: {formatMoney(cand.monthlyWage)}/mês
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    disabled={managedDomesticClub.cash < cost}
+                    onClick={() => onHireClubPresident(cand.id)}
+                    className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black shrink-0 tabular-nums cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    Contratar
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ===== OVERVIEW & FACILITIES ===== */}
       {presidentSubTab === 'overview' && (

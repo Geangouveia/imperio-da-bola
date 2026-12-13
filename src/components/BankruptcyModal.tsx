@@ -82,3 +82,4 @@ export const BankruptcyModal: React.FC<BankruptcyModalProps> = ({
     </div>
   );
 };
+

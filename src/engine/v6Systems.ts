@@ -721,3 +721,4 @@ export function succeedCompanyAction(
     feedback: `Nova era iniciada! Você agora joga na pele de ${newName} (${newAge} anos) à frente da ${state.agent.agencyName}!`,
   };
 }
+

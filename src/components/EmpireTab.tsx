@@ -47,6 +47,13 @@ import {
   BETTING_CO_TIERS,
   getDefaultVices,
 } from '../engine/v6Systems';
+import {
+  getHorseEffectivePower,
+  getHorseLifecyclePhase,
+  getOwnHorseBettingOdds,
+  getReputationTierLabel,
+  HORSE_BREED_PROFILES,
+} from '../engine/v7Systems';
 import { exportSaveJson } from '../engine/storage';
 
 interface EmpireTabProps {
@@ -82,6 +89,7 @@ interface EmpireTabProps {
   onTreatVice: (kind: 'alcohol' | 'smoking') => void;
   onHaveChild: () => void;
   onSucceedCompany: (mode: 'child' | 'sell_buyer', targetId: string) => void;
+  onEnterOwnHorseRace: (horseId: string, betStake: number) => void;
   onImportSaveText: (jsonText: string) => void;
   onToast: (msg: string) => void;
 }
@@ -119,6 +127,7 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
   onTreatVice,
   onHaveChild,
   onSucceedCompany,
+  onEnterOwnHorseRace,
   onImportSaveText,
   onToast,
 }) => {
@@ -242,8 +251,7 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
                 </div>
                 <h2 className="text-xl font-black text-white">{agent.name}</h2>
                 <div className="text-xs text-slate-400 mt-0.5">
-                  <strong className="text-slate-200">{agent.age} anos</strong> • Ger. {agent.generation ?? 1} • Nv.{agent.level} • Rep <strong className="text-amber-300">{agent.reputation}</strong> • Luxo{' '}
-                  <strong className="text-sky-300">{lifestylePrestige}</strong>
+                  <strong className="text-slate-200">{agent.age} anos</strong> • Ger. {agent.generation ?? 1} • Nv.{agent.level} • Rep <strong className="text-amber-300">{agent.reputation}</strong> ({getReputationTierLabel(agent.reputation)})
                 </div>
               </div>
               <div className="px-3 py-1.5 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-right">
@@ -1131,10 +1139,81 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
               )}
             </div>
 
+            {/* CORRER & APOSTAR COM SEU CAVALO DO HARAS (RETORNO DO INVESTIMENTO + APOSTA!) */}
+            <div className="bg-[#101927] border-2 border-emerald-500/40 rounded-2xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase tracking-wider text-emerald-400">
+                  Grande Páreo Oficial — Correr com Seu Cavalo
+                </span>
+                {state.horseBetDoneThisWeek && (
+                  <span className="text-[10px] text-slate-400">Disputado esta sem ✓</span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-300 leading-relaxed">
+                Treine um cavalo no Haras e escale ele no Páreo Oficial! Se vencer, você fatura a <strong>Premiação da Pista</strong> (retorno real do investimento de R$ 1M+) <strong>E</strong> ainda ganha o prêmio se apostar nele!
+              </p>
+
+              {state.horses.length === 0 ? (
+                <div className="text-[11px] text-slate-400 bg-slate-900 rounded-xl p-2.5 border border-slate-800">
+                  Compre um Haras e um cavalo (na sub-aba <strong>Haras</strong>) para colocá-lo para correr e apostar nele aqui!
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {state.horses.map((h) => {
+                    const phase = getHorseLifecyclePhase(h);
+                    const info = getOwnHorseBettingOdds(h);
+                    const totalWithBet = info.entryFee + betStake;
+                    return (
+                      <div key={h.id} className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-black text-white truncate">{h.name}</span>
+                              <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${phase.badgeColor}`}>
+                                {phase.label}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">
+                              {h.breed} • {h.age}/{h.maxAge}a • Força <strong className="text-emerald-400">{getHorseEffectivePower(h)}</strong>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-[10px] font-black text-amber-300 tabular-nums">
+                              Odd {info.odds}x
+                            </div>
+                            <div className="text-[10px] text-emerald-400 font-bold tabular-nums">
+                              Prêmio: {formatMoney(info.winPrize)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            disabled={state.horseBetDoneThisWeek || h.racedThisWeek || agent.cash < info.entryFee}
+                            onClick={() => onEnterOwnHorseRace(h.id, 0)}
+                            className="py-2 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 text-[10px] font-extrabold cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            Só Correr ({formatMoney(info.entryFee)})
+                          </button>
+                          <button
+                            disabled={state.horseBetDoneThisWeek || h.racedThisWeek || agent.cash < totalWithBet}
+                            onClick={() => onEnterOwnHorseRace(h.id, betStake)}
+                            className="py-2 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[10px] font-black cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            Correr + Apostar {formatMoney(betStake)}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             {/* Horse Race Betting */}
             <div className="bg-[#101927] border border-amber-500/30 rounded-2xl p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-amber-300">🐎 Apostas de Cavalos (Páreo ao Vivo)</span>
+                <span className="text-xs font-extrabold text-amber-300">Páreo Geral do Hipódromo (Aposta Simples)</span>
                 {state.horseBetDoneThisWeek && (
                   <span className="text-[10px] text-slate-400">Já apostou esta semana</span>
                 )}
@@ -1348,13 +1427,24 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 px-1">
                 Seus Cavalos ({state.horses.length}/{state.haras.maxHorses})
               </h3>
-              {state.horses.map((h) => (
+              {state.horses.map((h) => {
+                const phase = getHorseLifecyclePhase(h);
+                const effPow = getHorseEffectivePower(h);
+                return (
                 <div key={h.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-sm font-black text-white">🐎 {h.name}</div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-sm font-black text-white">{h.name}</span>
+                        <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${phase.badgeColor}`}>
+                          {phase.label}
+                        </span>
+                      </div>
                       <div className="text-[11px] text-slate-400">
-                        {h.breed} • {h.age} anos • {h.wins} vitórias em {h.races} provas
+                        {h.breed} • {h.age}/{h.maxAge} anos • Auge: {h.peakStartAge}–{h.peakEndAge}a ({h.peakYears} anos)
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {h.wins} vitórias em {h.races} provas • Força pista: <strong className="text-emerald-400">{effPow}</strong>
                       </div>
                     </div>
                     <div className="text-right">
@@ -1407,33 +1497,43 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
           {/* Horse Market */}
           <div className="space-y-2.5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 px-1">
-              Leilão de Cavalos (Atualiza a cada 5 semanas)
+              Leilão de Cavalos por Raça (Auge Curto = Mais Forte & Caro)
             </h3>
-            {state.horseMarket.map((h) => (
-              <div key={h.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-white truncate">🐎 {h.name}</div>
-                  <div className="text-[10px] text-slate-400">{h.breed} • {h.age}a</div>
-                  <div className="text-[10px] text-emerald-400 font-bold mt-0.5 tabular-nums">
-                    Vel {h.speed} • Res {h.stamina} • POT {h.potential}
+            {state.horseMarket.map((h) => {
+              const prof = HORSE_BREED_PROFILES[h.breed];
+              return (
+                <div key={h.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-extrabold text-white truncate">{h.name}</span>
+                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">
+                        Auge {h.peakYears}a • Vida {h.maxAge}a
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-400">{h.breed} • {h.age} anos • Auge {h.peakStartAge}–{h.peakEndAge}a</div>
+                    <div className="text-[10px] text-emerald-400 font-bold mt-0.5 tabular-nums">
+                      Vel {h.speed} • Res {h.stamina} • POT {h.potential}
+                    </div>
+                    {prof && <div className="text-[9px] text-slate-500 mt-0.5 leading-tight">{prof.desc}</div>}
                   </div>
+                  <button
+                    disabled={!state.haras.owned || state.horses.length >= state.haras.maxHorses || agent.cash < h.value}
+                    onClick={() => onBuyHorse(h.id)}
+                    className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black shrink-0 tabular-nums cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {formatMoney(h.value)}
+                  </button>
                 </div>
-                <button
-                  disabled={!state.haras.owned || state.horses.length >= state.haras.maxHorses || agent.cash < h.value}
-                  onClick={() => onBuyHorse(h.id)}
-                  className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black shrink-0 tabular-nums cursor-pointer disabled:cursor-not-allowed"
-                >
-                  {formatMoney(h.value)}
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

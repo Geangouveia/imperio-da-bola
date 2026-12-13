@@ -120,3 +120,4 @@ export const ClubPurchaseOverlay: React.FC<ClubPurchaseOverlayProps> = ({
     </div>
   );
 };
+

@@ -157,6 +157,12 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
                   <span className="text-slate-400">🇪🇸 La Liga:</span>
                   <span className="font-bold text-indigo-300">{sum.laLigaChampion}</span>
                 </div>
+                {sum.bundesligaChampion && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">🇩🇪 Bundesliga (Alemanha):</span>
+                    <span className="font-bold text-indigo-300">{sum.bundesligaChampion}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-slate-400">🇮🇹 Campeonato Italiano:</span>
                   <span className="font-bold text-indigo-300">{sum.serieAItaliaChampion}</span>

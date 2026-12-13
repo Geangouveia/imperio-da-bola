@@ -10,6 +10,7 @@ import {
   isNegotiationBlocked,
 } from '../engine/format';
 import { getNegotiationBlockKey } from '../engine/negotiation';
+import { getRequiredReputationForPlayer } from '../engine/v7Systems';
 import { ClubBadge } from './ClubBadge';
 
 interface ClubSquadModalProps {
@@ -90,6 +91,8 @@ export const ClubSquadModal: React.FC<ClubSquadModalProps> = ({
                 state,
                 getNegotiationBlockKey('sign_client', p.id, null)
               );
+              const reqRep = getRequiredReputationForPlayer(p);
+              const repLocked = state.agent.reputation < reqRep;
               const isSponsoredByBet = Boolean(betCo?.sponsoredPlayerIds.includes(p.id));
 
               return (
@@ -164,14 +167,14 @@ export const ClubSquadModal: React.FC<ClubSquadModalProps> = ({
                   <div className="flex flex-col gap-1.5 shrink-0">
                     {!p.isClient && !state.agent.agencyResigned && (
                       <button
-                        disabled={blocked}
+                        disabled={blocked || repLocked}
                         onClick={() => {
                           onClose();
                           onAttemptSignPlayer(p.id);
                         }}
-                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                          blocked
-                            ? 'bg-slate-800 text-slate-500'
+                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                          blocked || repLocked
+                            ? 'bg-slate-800 text-slate-400'
                             : rival
                               ? 'bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-200'
                               : 'bg-emerald-600 hover:bg-emerald-500 text-white'
@@ -179,6 +182,8 @@ export const ClubSquadModal: React.FC<ClubSquadModalProps> = ({
                       >
                         {blocked ? (
                           'Cancelada'
+                        ) : repLocked ? (
+                          `Rep ${reqRep}+`
                         ) : rival ? (
                           <>
                             <Swords className="w-3 h-3" />

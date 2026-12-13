@@ -4,6 +4,7 @@ import { createYouthProspect, pick, randInt } from './worldGen';
 import { addXp } from './negotiation';
 import { generateDatingPool } from './lifestyle';
 import { maybeBuildRivalRetaliationEvent } from './v5Systems';
+import { createClubPresident } from './v7Systems';
 
 export function buildRetirementEvent(state: GameState, vet: Player): ActiveEvent {
   const club = findAnyClub(state, vet.clubId);
@@ -794,6 +795,197 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
       ],
     }));
   }
+
+  // 9D. V7 — JOGADOR PEDINDO AJUDA PESSOAL / FINANCEIRA
+  if (clients.length > 0) {
+    const helpClient = pick(clients);
+    pool.push(() => ({
+      id: uid('evt'),
+      templateId: 'player_personal_help',
+      category: 'atleta',
+      title: `Pedido de Ajuda Pessoal: ${helpClient.name}`,
+      speaker: helpClient.name,
+      speakerRole: 'Conversa Particular no Escritório',
+      playerId: helpClient.id,
+      amount: 45_000,
+      description: `"Chefe, tô passando por um aperto pessoal sério — a casa da minha mãe está indo a leilão por dívida antiga e preciso de R$ 45 mil urgente. Só confio em você para pedir isso."`,
+      choices: [
+        {
+          id: 'help_full_gift',
+          label: 'Pagar os R$ 45 mil e salvar a casa da mãe dele',
+          hint: 'Gesto humano gigante: +24 Lealdade, +12 Moral e +4 Reputação nos bastidores!',
+          cost: 45_000,
+          tone: 'money',
+        },
+        {
+          id: 'help_installment',
+          label: 'Adiantar R$ 20 mil e negociar parcelamento com o banco',
+          hint: '+10 Lealdade e +2 Reputação com custo menor',
+          cost: 20_000,
+          tone: 'safe',
+        },
+        {
+          id: 'refuse_help',
+          label: 'Recusar ("Negócios são negócios, não sou banco")',
+          hint: 'Sem custo, mas -22 Lealdade e -3 Reputação se vazar no vestiário',
+          tone: 'aggressive',
+        },
+      ],
+    }));
+
+    // 9E. V7 — ACIDENTE DE CARRO GRAVE COM ATLETA!
+    const crashClient = pick(clients);
+    pool.push(() => ({
+      id: uid('evt'),
+      templateId: 'car_accident_crisis',
+      category: 'atleta',
+      title: `Emergência: Acidente de Carro com ${crashClient.name}!`,
+      speaker: 'Hospital Sírio-Esportivo',
+      speakerRole: 'Ligação de Madrugada',
+      playerId: crashClient.id,
+      amount: 75_000,
+      description: `${crashClient.name} perdeu o controle do carro na volta de um evento de madrugada! Ele teve escoriações e o caso já chegou aos portais de notícia. Como você conduz a crise?`,
+      choices: [
+        {
+          id: 'vip_hospital_pr',
+          label: 'Pagar hospital particular + advogados + nota oficial (R$ 75 mil)',
+          hint: 'Recuperação rápida (só 1 semana fora), +18 Lealdade e +4 Reputação pela postura!',
+          cost: 75_000,
+          tone: 'money',
+        },
+        {
+          id: 'public_support',
+          label: 'Ir pessoalmente ao hospital e dar coletiva transparente (R$ 25 mil)',
+          hint: '2 semanas fora, +12 Lealdade e +3 Reputação pela transparência',
+          cost: 25_000,
+          tone: 'safe',
+        },
+        {
+          id: 'distance_self',
+          label: 'Afastar a agência para evitar arranhar a imagem',
+          hint: '4 semanas lesionado, -25 Lealdade e -4 Reputação no mercado',
+          tone: 'aggressive',
+        },
+      ],
+    }));
+  }
+
+  // 9F. V7 — EMERGÊNCIA FAMILIAR (CIRURGIA DE PARENTE DO EMPRESÁRIO OU ATLETA)
+  pool.push(() => ({
+    id: uid('evt'),
+    templateId: 'family_medical_emergency',
+    category: 'vida',
+    title: 'Urgência na Família: Cirurgia Particular',
+    speaker: state.partner ? state.partner.name : 'Familiar Próximo',
+    speakerRole: 'Ligação Urgente',
+    amount: 55_000,
+    description: `Um familiar muito próximo sofreu uma complicação de saúde e precisa de cirurgia particular imediata (R$ 55 mil) para não entrar na fila de espera. Como você age?`,
+    choices: [
+      {
+        id: 'pay_best_hospital',
+        label: 'Custear o melhor hospital imediatamente (R$ 55 mil)',
+        hint: '+5 Reputação, +15 Afeto familiar e alívio emocional (-12 Estresse)',
+        cost: 55_000,
+        tone: 'money',
+      },
+      {
+        id: 'use_contacts',
+        label: 'Usar contatos médicos do futebol + pagar R$ 20 mil',
+        hint: 'Resolve bem com economia (+2 Reputação, -6 Estresse)',
+        cost: 20_000,
+        tone: 'safe',
+      },
+      {
+        id: 'prioritize_work',
+        label: 'Dizer que o caixa está travado em negócios agora',
+        hint: 'Preserva caixa, mas +18 Estresse e -3 Reputação pessoal',
+        tone: 'aggressive',
+      },
+    ],
+  }));
+
+  // 9G. V7 — CLUBE ENTRANDO EM FALÊNCIA OFERECENDO AÇÕES OU COMPRA COM MEGA DESCONTO!
+  const strugglingClubs = state.clubs.filter(
+    (c) =>
+      !state.ownedClubIds.includes(c.id) &&
+      c.sharesOwned < 80 &&
+      c.division >= 2
+  );
+  if (strugglingClubs.length > 0 && !state.executivePresidency) {
+    const distressed = pick(strugglingClubs);
+    const shareCost = Math.max(
+      140_000,
+      Math.round((distressed.valuation * 0.25 * 0.52) / 10_000) * 10_000
+    );
+    const buyoutCost = Math.max(
+      480_000,
+      Math.round((distressed.valuation * ((100 - distressed.sharesOwned) / 100) * 0.62) / 10_000) * 10_000
+    );
+    pool.push(() => ({
+      id: uid('evt'),
+      templateId: 'bankrupt_club_offer',
+      category: 'clube',
+      title: `Clube em Falência Busca Sócio: ${distressed.name}!`,
+      speaker: `Interventor Judicial • ${distressed.name}`,
+      speakerRole: `Série ${distressed.division === 2 ? 'B' : distressed.division === 3 ? 'C' : 'D'} • Crise Grave`,
+      clubId: distressed.id,
+      amount: buyoutCost,
+      description: `O ${distressed.name} está à beira da falência com salários atrasados e bloqueio judicial! A diretoria procurou você em sigilo oferecendo entrada emergencial muito abaixo do valor de mercado (${formatMoney(distressed.valuation)}):`,
+      choices: [
+        {
+          id: 'buy_distressed_100',
+          label: `Comprar 100% do ${distressed.name} em liquidação (${formatMoney(buyoutCost)})`,
+          hint: '38% de desconto! Você assume o clube agora com animação SAF e ganha +5 Reputação!',
+          cost: buyoutCost,
+          tone: 'money',
+        },
+        {
+          id: 'buy_distressed_25',
+          label: `Virar acionista com +25% das ações (${formatMoney(shareCost)})`,
+          hint: 'Quase metade do preço! Rende dividendos semanais + 3 Reputação!',
+          cost: shareCost,
+          tone: 'bold',
+        },
+        {
+          id: 'decline_bankrupt_club',
+          label: 'Recusar — risco financeiro alto demais agora',
+          hint: 'Preserva seu capital para outras oportunidades',
+          tone: 'safe',
+        },
+      ],
+    }));
+  }
+
+  // 9H. V7 — ENTREVISTA EM PODCAST / PROGRAMA ESPORTIVO (ACELERA REPUTAÇÃO CONFORME ESCOLHA!)
+  pool.push(() => ({
+    id: uid('evt'),
+    templateId: 'podcast_interview_rep',
+    category: 'imprensa',
+    title: 'Convite: Entrevista ao Vivo no Maior Podcast de Futebol!',
+    speaker: 'Apresentador • PodBola Nacional',
+    speakerRole: 'Transmissão ao Vivo (2M audiência)',
+    description: `Você foi convidado para falar durante 2 horas sobre gestão de carreiras, mercado da bola e bastidores dos clubes. Sua postura aqui pode alavancar ou derrubar sua Reputação no país:`,
+    choices: [
+      {
+        id: 'visionary_speech',
+        label: 'Falar com transparência sobre formação de jovens e ética no mercado',
+        hint: 'Escolha de alto prestígio: +6 Reputação (ajuda a destravar astros!) e +XP',
+        tone: 'safe',
+      },
+      {
+        id: 'bold_predictions',
+        label: 'Cravar bastidores quentes e desafiar agências rivais ao vivo',
+        hint: 'Alto risco: pode viralizar (+9 Reputação) ou gerar rejeição (-4 Rep)!',
+        tone: 'bold',
+      },
+      {
+        id: 'arrogant_flex',
+        label: 'Ostentar carros, dinheiro e dizer que manda nos clubes',
+        hint: 'Polêmica instantânea: +R$ 35 mil em publis, mas -6 Reputação com clubes!',
+        tone: 'aggressive',
+      },
+    ],
+  }));
 
   // 10-12. Eventos exclusivos do MODO PRESIDENTE / DONO DE CLUBE!
   if (ownedClub) {
@@ -1669,6 +1861,10 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
             name: 'Soberano Imperial',
             breed: 'Puro-Sangue Inglês',
             age: 3,
+            peakStartAge: 3,
+            peakEndAge: 5,
+            maxAge: 7,
+            peakYears: 3,
             speed: 78,
             stamina: 76,
             potential: 94,
@@ -2115,6 +2311,252 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       }
       break;
     }
+
+    // ==================== V7 NEW EVENT HANDLERS ====================
+    case 'club_member_election': {
+      const targetClub = evt.clubId ? clubs.find((c) => c.id === evt.clubId) : null;
+      if (targetClub) {
+        if (choiceId === 'accept_commercial_member' || choiceId === 'accept_football_member') {
+          const style = choiceId === 'accept_commercial_member' ? 'Comercial' : 'Futebol';
+          const elected = createClubPresident(state.season, 74, 88, style, true);
+          clubs = clubs.map((c) =>
+            c.id === targetClub.id
+              ? {
+                  ...c,
+                  president: elected,
+                  nextElectionSeason: state.season + 2,
+                  fanSatisfaction: clamp(c.fanSatisfaction + (style === 'Comercial' ? 14 : 12), 0, 100),
+                }
+              : c
+          );
+          repDelta += style === 'Comercial' ? 4 : 3;
+          xpGain = 55;
+          outcomeTitle = `Eleição Concluída no ${targetClub.name}!`;
+          outcomeText = `Os sócios elegeram ${elected.name} (${elected.style}, Nv.${elected.rating}) para um mandato de 2 temporadas! A torcida elogiou seu respeito democrático.`;
+          tags.push(
+            { label: `Presidente: ${elected.name}`, positive: true },
+            { label: '+12+ Torcida', positive: true },
+            { label: `+${style === 'Comercial' ? 4 : 3} Reputação`, positive: true }
+          );
+          news = [
+            {
+              id: uid('news'),
+              season: state.season,
+              week: state.week,
+              category: 'clube',
+              highlight: true,
+              headline: `Sócios elegem ${elected.name} como Presidente do ${targetClub.name}!`,
+              body: `Com aval do proprietário ${state.agent.name}, a eleição bienal teve recorde de votos e elevou o astral da torcida.`,
+            },
+            ...news,
+          ];
+        } else {
+          clubs = clubs.map((c) =>
+            c.id === targetClub.id
+              ? {
+                  ...c,
+                  nextElectionSeason: state.season + 2,
+                  fanSatisfaction: clamp(c.fanSatisfaction - 14, 10, 100),
+                }
+              : c
+          );
+          repDelta -= 3;
+          outcomeTitle = 'Eleição Vetada pela SAF!';
+          outcomeText = `Você manteve seu comando direto/nomeado sem passar pelo voto dos sócios. Parte da torcida protestou nas redes sociais.`;
+          tags.push({ label: '-14 Torcida', positive: false }, { label: '-3 Reputação', positive: false });
+        }
+      }
+      break;
+    }
+
+    case 'player_personal_help': {
+      if (player) {
+        if (choiceId === 'help_full_gift') {
+          cashDelta -= 45_000;
+          repDelta += 4;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            loyalty: clamp(p.loyalty + 24, 0, 100),
+            morale: clamp(p.morale + 12, 0, 100),
+          }));
+          outcomeTitle = 'Gratidão Eterna!';
+          outcomeText = `Você quitou a casa da mãe de ${player.name}. A história correu nos vestiários e reforçou sua fama de empresário humano e confiável!`;
+          tags.push(
+            { label: '-R$ 45 mil', positive: false },
+            { label: '+24 Lealdade', positive: true },
+            { label: '+4 Reputação', positive: true }
+          );
+        } else if (choiceId === 'help_installment') {
+          cashDelta -= 20_000;
+          repDelta += 2;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            loyalty: clamp(p.loyalty + 10, 0, 100),
+            morale: clamp(p.morale + 5, 0, 100),
+          }));
+          outcomeTitle = 'Acordo Equilibrado';
+          outcomeText = `Você ajudou ${player.name} a renegociar o débito e segurou as pontas sem comprometer tanto o caixa.`;
+          tags.push({ label: '-R$ 20 mil', positive: false }, { label: '+10 Lealdade', positive: true }, { label: '+2 Rep', positive: true });
+        } else {
+          repDelta -= 3;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            loyalty: clamp(p.loyalty - 22, 5, 100),
+            morale: clamp(p.morale - 10, 10, 100),
+          }));
+          outcomeTitle = 'Clima Pesado na Carteira';
+          outcomeText = `${player.name} saiu abalado do escritório e confidenciou a colegas que se sentiu abandonado.`;
+          tags.push({ label: '-22 Lealdade', positive: false }, { label: '-3 Reputação', positive: false });
+        }
+      }
+      break;
+    }
+
+    case 'car_accident_crisis': {
+      if (player) {
+        if (choiceId === 'vip_hospital_pr') {
+          cashDelta -= 75_000;
+          repDelta += 4;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            injuredWeeks: Math.max(p.injuredWeeks, 1),
+            loyalty: clamp(p.loyalty + 18, 0, 100),
+          }));
+          outcomeTitle = 'Crise Controlada com Profissionalismo!';
+          outcomeText = `${player.name} recebeu atendimento de ponta e volta em apenas 1 semana. A imprensa elogiou o suporte imediato da ${state.agent.agencyName}.`;
+          tags.push({ label: '-R$ 75 mil', positive: false }, { label: '+18 Lealdade', positive: true }, { label: '+4 Rep', positive: true });
+        } else if (choiceId === 'public_support') {
+          cashDelta -= 25_000;
+          repDelta += 3;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            injuredWeeks: Math.max(p.injuredWeeks, 2),
+            loyalty: clamp(p.loyalty + 12, 0, 100),
+          }));
+          outcomeTitle = 'Postura Transparente';
+          outcomeText = `Você ficou ao lado de ${player.name} no hospital e encarou as câmeras com seriedade. Ele desfalca o time por 2 semanas, mas confia em você.`;
+          tags.push({ label: '-R$ 25 mil', positive: false }, { label: '+12 Lealdade', positive: true }, { label: '+3 Rep', positive: true });
+        } else {
+          repDelta -= 4;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            injuredWeeks: Math.max(p.injuredWeeks, 4),
+            loyalty: clamp(p.loyalty - 25, 5, 100),
+            morale: clamp(p.morale - 15, 10, 100),
+          }));
+          outcomeTitle = 'Abandono Criticado na Mídia';
+          outcomeText = `${player.name} ficará 4 semanas fora e sua omissão no momento crítico repercutiu mal entre atletas e clubes.`;
+          tags.push({ label: '4 sem fora', positive: false }, { label: '-25 Lealdade', positive: false }, { label: '-4 Rep', positive: false });
+        }
+      }
+      break;
+    }
+
+    case 'family_medical_emergency': {
+      if (choiceId === 'pay_best_hospital') {
+        cashDelta -= 55_000;
+        repDelta += 5;
+        if (partner) partner = { ...partner, affection: clamp(partner.affection + 15, 0, 100) };
+        outcomeTitle = 'Cirurgia Bem-Sucedida!';
+        outcomeText = `Tudo correu perfeitamente no melhor hospital da cidade. A família agradeceu emocionada e sua imagem humana ganhou enorme respeito!`;
+        tags.push({ label: '-R$ 55 mil', positive: false }, { label: '+5 Reputação', positive: true });
+      } else if (choiceId === 'use_contacts') {
+        cashDelta -= 20_000;
+        repDelta += 2;
+        outcomeTitle = 'Rede de Contatos Funcionou!';
+        outcomeText = `Médicos ligados ao futebol agendaram a cirurgia rapidamente e tudo correu bem.`;
+        tags.push({ label: '-R$ 20 mil', positive: false }, { label: '+2 Reputação', positive: true });
+      } else {
+        repDelta -= 3;
+        if (partner) partner = { ...partner, affection: clamp(partner.affection - 12, 5, 100) };
+        outcomeTitle = 'Tensão na Família';
+        outcomeText = `A cirurgia atrasou e gerou mágoa em casa. Dinheiro não resolve tudo quando falta presença.`;
+        tags.push({ label: '-3 Reputação', positive: false });
+      }
+      break;
+    }
+
+    case 'bankrupt_club_offer': {
+      const targetClub = evt.clubId ? clubs.find((c) => c.id === evt.clubId) : null;
+      if (targetClub && choiceId === 'buy_distressed_100') {
+        const buyoutCost = choice.cost ?? 500_000;
+        cashDelta -= buyoutCost;
+        repDelta += 5;
+        clubs = clubs.map((c) =>
+          c.id === targetClub.id
+            ? {
+                ...c,
+                sharesOwned: 100,
+                cash: Math.max(c.cash, 450_000),
+                nextElectionSeason: state.season + 2,
+                fanSatisfaction: clamp(c.fanSatisfaction + 18, 0, 100),
+              }
+            : c
+        );
+        outcomeTitle = `RESGATE HISTÓRICO: Você Comprou o ${targetClub.name}!`;
+        outcomeText = `Você salvou o ${targetClub.name} da falência comprando 100% da SAF com 38% de desconto! A torcida foi à loucura!`;
+        tags.push({ label: `-${formatMoney(buyoutCost)}`, positive: false }, { label: `100% ${targetClub.shortName}`, positive: true }, { label: '+5 Reputação', positive: true });
+        news = [
+          {
+            id: uid('news'),
+            season: state.season,
+            week: state.week,
+            category: 'clube',
+            highlight: true,
+            headline: `SALVADOR! ${state.agent.name} compra o ${targetClub.name} à beira da falência!`,
+            body: `O empresário assumiu 100% do clube em liquidação judicial e evitou o fechamento das portas!`,
+          },
+          ...news,
+        ];
+      } else if (targetClub && choiceId === 'buy_distressed_25') {
+        const shareCost = choice.cost ?? 150_000;
+        cashDelta -= shareCost;
+        repDelta += 3;
+        const nextShares = Math.min(90, targetClub.sharesOwned + 25);
+        clubs = clubs.map((c) =>
+          c.id === targetClub.id
+            ? { ...c, sharesOwned: nextShares, cash: c.cash + Math.round(shareCost * 0.5) }
+            : c
+        );
+        outcomeTitle = `Novo Acionista do ${targetClub.name}!`;
+        outcomeText = `Você adquiriu +25% das ações por preço de liquidação (agora detém ${nextShares}%) e passou a receber dividendos semanais!`;
+        tags.push({ label: `-${formatMoney(shareCost)}`, positive: false }, { label: `+25% ${targetClub.shortName}`, positive: true }, { label: '+3 Rep', positive: true });
+      } else {
+        outcomeTitle = 'Oportunidade Recusada';
+        outcomeText = `Você preferiu não se envolver na crise financeira do ${targetClub?.name ?? 'clube'} neste momento.`;
+      }
+      break;
+    }
+
+    case 'podcast_interview_rep': {
+      if (choiceId === 'visionary_speech') {
+        repDelta += 6;
+        xpGain = 50;
+        outcomeTitle = 'Entrevista Aplaudida em Todo o País!';
+        outcomeText = `Dirigentes, técnicos e atletas elogiaram sua visão moderna e transparente. Sua reputação deu um grande salto!`;
+        tags.push({ label: '+6 Reputação', positive: true }, { label: '+50 XP', positive: true });
+      } else if (choiceId === 'bold_predictions') {
+        if (Math.random() < 0.56 + state.agent.skills.influence * 0.035) {
+          repDelta += 9;
+          xpGain = 60;
+          outcomeTitle = 'Viralizou! Você Dominou os Trending Topics!';
+          outcomeText = `Suas análises ousadas acertaram na mosca e colocaram a ${state.agent.agencyName} no centro das atenções!`;
+          tags.push({ label: '+9 Reputação', positive: true });
+        } else {
+          repDelta -= 4;
+          outcomeTitle = 'Tiro pela Culatra ao Vivo';
+          outcomeText = `Suas declarações irritaram dirigentes de clubes grandes e renderam críticas nos programas esportivos.`;
+          tags.push({ label: '-4 Reputação', positive: false });
+        }
+      } else {
+        cashDelta += 35_000;
+        repDelta -= 6;
+        outcomeTitle = 'Cliques Altos, Prestígio em Queda';
+        outcomeText = `Marcas pagaram R$ 35 mil pelo corte viral, mas clubes sérios torceram o nariz para a ostentação exagerada.`;
+        tags.push({ label: '+R$ 35 mil', positive: true }, { label: '-6 Reputação', positive: false });
+      }
+      break;
+    }
   }
 
   if (cashDelta !== 0) {
@@ -2131,8 +2573,20 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
     ];
   }
 
+  const boughtDistressedClubId =
+    evt.templateId === 'bankrupt_club_offer' && choiceId === 'buy_distressed_100' && evt.clubId
+      ? evt.clubId
+      : null;
+
+  const nextOwnedClubIds = boughtDistressedClubId
+    ? Array.from(new Set([...(state.ownedClubIds ?? []), boughtDistressedClubId]))
+    : state.ownedClubIds;
+
   let nextState: GameState = {
     ...state,
+    ownedClubId: boughtDistressedClubId ?? state.ownedClubId,
+    ownedClubIds: nextOwnedClubIds,
+    lastPurchasedClubId: boughtDistressedClubId ?? state.lastPurchasedClubId,
     agent: {
       ...state.agent,
       cash: state.agent.cash + cashDelta,

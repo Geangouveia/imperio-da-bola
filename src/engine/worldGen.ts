@@ -21,6 +21,8 @@ import {
   generateHorseMarket,
 } from './lifestyle';
 import { assignRivalAgenciesToPlayers, createRivalAgencies } from './v5Systems';
+import { REAL_PLAYERS_CATALOG } from './realPlayersCatalog';
+import { createClubPresidentMarket } from './v7Systems';
 
 const FIRST_NAMES = [
   'Lucas', 'Gabriel', 'Matheus', 'Pedro', 'João', 'Rafael', 'Bruno', 'Felipe',
@@ -195,76 +197,8 @@ export const CLUB_SEEDS: ClubSeed[] = [
   { id: 'clb_ser', name: 'Sergipe', shortName: 'SER', city: 'Aracaju', division: 4, primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 44, valuation: 900_000, cash: 320_000, stadiumLevel: 1, trainingLevel: 1, youthLevel: 1 },
 ];
 
-// ===== REAL ICONIC PLAYERS SEEDED INTO THEIR REAL CLUBS! =====
-interface RealPlayerSeed {
-  name: string;
-  age: number;
-  position: Position;
-  ovr: number;
-  pot: number;
-  clubId: string;
-  isEurope?: boolean;
-  personality: Personality;
-}
-
-const REAL_PLAYERS: RealPlayerSeed[] = [
-  // Flamengo
-  { name: 'Pedro', age: 28, position: 'ATA', ovr: 83, pot: 84, clubId: 'clb_fla', personality: 'Profissional' },
-  { name: 'Giorgian de Arrascaeta', age: 31, position: 'MEI', ovr: 84, pot: 84, clubId: 'clb_fla', personality: 'Estrela' },
-  { name: 'Gerson', age: 28, position: 'MEI', ovr: 82, pot: 83, clubId: 'clb_fla', personality: 'Ambicioso' },
-  { name: 'Lorran', age: 19, position: 'MEI', ovr: 71, pot: 87, clubId: 'clb_fla', personality: 'Ambicioso' },
-  // Palmeiras
-  { name: 'Estêvão', age: 18, position: 'ATA', ovr: 79, pot: 93, clubId: 'clb_pal', personality: 'Estrela' },
-  { name: 'Raphael Veiga', age: 30, position: 'MEI', ovr: 82, pot: 82, clubId: 'clb_pal', personality: 'Leal' },
-  { name: 'Weverton', age: 35, position: 'GOL', ovr: 81, pot: 81, clubId: 'clb_pal', personality: 'Profissional' },
-  // Botafogo
-  { name: 'Luiz Henrique', age: 24, position: 'ATA', ovr: 82, pot: 87, clubId: 'clb_bot', personality: 'Estrela' },
-  { name: 'Igor Jesus', age: 24, position: 'ATA', ovr: 80, pot: 85, clubId: 'clb_bot', personality: 'Profissional' },
-  { name: 'Thiago Almada', age: 24, position: 'MEI', ovr: 81, pot: 87, clubId: 'clb_bot', personality: 'Ambicioso' },
-  // Atlético-MG
-  { name: 'Hulk', age: 35, position: 'ATA', ovr: 82, pot: 82, clubId: 'clb_cam', personality: 'Estrela' },
-  { name: 'Gustavo Scarpa', age: 31, position: 'MEI', ovr: 80, pot: 80, clubId: 'clb_cam', personality: 'Profissional' },
-  // São Paulo
-  { name: 'Lucas Moura', age: 33, position: 'MEI', ovr: 82, pot: 82, clubId: 'clb_sao', personality: 'Leal' },
-  { name: 'Jonathan Calleri', age: 31, position: 'ATA', ovr: 80, pot: 80, clubId: 'clb_sao', personality: 'Leal' },
-  // Corinthians
-  { name: 'Memphis Depay', age: 31, position: 'ATA', ovr: 83, pot: 83, clubId: 'clb_cor', personality: 'Estrela' },
-  { name: 'Rodrigo Garro', age: 27, position: 'MEI', ovr: 81, pot: 84, clubId: 'clb_cor', personality: 'Ambicioso' },
-  { name: 'Yuri Alberto', age: 24, position: 'ATA', ovr: 79, pot: 84, clubId: 'clb_cor', personality: 'Ambicioso' },
-  { name: 'Breno Bidon', age: 20, position: 'MEI', ovr: 71, pot: 86, clubId: 'clb_cor', personality: 'Profissional' },
-  // Internacional & Grêmio
-  { name: 'Alan Patrick', age: 33, position: 'MEI', ovr: 81, pot: 81, clubId: 'clb_int', personality: 'Profissional' },
-  { name: 'Gabriel Mec', age: 18, position: 'MEI', ovr: 68, pot: 88, clubId: 'clb_gre', personality: 'Ambicioso' },
-  // Cruzeiro, Bahia, Fluminense
-  { name: 'Matheus Pereira', age: 29, position: 'MEI', ovr: 81, pot: 82, clubId: 'clb_cru', personality: 'Estrela' },
-  { name: 'Everton Ribeiro', age: 34, position: 'MEI', ovr: 79, pot: 79, clubId: 'clb_bah', personality: 'Profissional' },
-  { name: 'Jhon Arias', age: 27, position: 'ATA', ovr: 81, pot: 83, clubId: 'clb_flu', personality: 'Profissional' },
-  { name: 'Kauã Elias', age: 19, position: 'ATA', ovr: 72, pot: 87, clubId: 'clb_flu', personality: 'Ambicioso' },
-  // Santos & Vasco (Série B com estrelas!)
-  { name: 'Neymar Jr.', age: 33, position: 'ATA', ovr: 86, pot: 86, clubId: 'clb_san', personality: 'Estrela' },
-  { name: 'Philippe Coutinho', age: 33, position: 'MEI', ovr: 79, pot: 79, clubId: 'clb_vas', personality: 'Leal' },
-  { name: 'Pablo Vegetti', age: 34, position: 'ATA', ovr: 78, pot: 78, clubId: 'clb_vas', personality: 'Profissional' },
-  { name: 'Rayan', age: 19, position: 'ATA', ovr: 71, pot: 87, clubId: 'clb_vas', personality: 'Ambicioso' },
-  // Craques Reais na Europa!
-  { name: 'Vinícius Jr.', age: 25, position: 'ATA', ovr: 91, pot: 93, clubId: 'eur_rma', isEurope: true, personality: 'Estrela' },
-  { name: 'Kylian Mbappé', age: 26, position: 'ATA', ovr: 91, pot: 93, clubId: 'eur_rma', isEurope: true, personality: 'Estrela' },
-  { name: 'Rodrygo', age: 24, position: 'ATA', ovr: 87, pot: 90, clubId: 'eur_rma', isEurope: true, personality: 'Profissional' },
-  { name: 'Endrick', age: 19, position: 'ATA', ovr: 79, pot: 92, clubId: 'eur_rma', isEurope: true, personality: 'Ambicioso' },
-  { name: 'Erling Haaland', age: 25, position: 'ATA', ovr: 91, pot: 93, clubId: 'eur_mci', isEurope: true, personality: 'Estrela' },
-  { name: 'Savinho', age: 21, position: 'ATA', ovr: 83, pot: 90, clubId: 'eur_mci', isEurope: true, personality: 'Ambicioso' },
-  { name: 'Raphinha', age: 28, position: 'ATA', ovr: 87, pot: 88, clubId: 'eur_bar', isEurope: true, personality: 'Profissional' },
-  { name: 'Lamine Yamal', age: 18, position: 'ATA', ovr: 85, pot: 95, clubId: 'eur_bar', isEurope: true, personality: 'Estrela' },
-  { name: 'Alisson Becker', age: 32, position: 'GOL', ovr: 89, pot: 89, clubId: 'eur_liv', isEurope: true, personality: 'Profissional' },
-  { name: 'Mohamed Salah', age: 33, position: 'ATA', ovr: 89, pot: 89, clubId: 'eur_liv', isEurope: true, personality: 'Profissional' },
-  { name: 'Bukayo Saka', age: 24, position: 'ATA', ovr: 88, pot: 91, clubId: 'eur_ars', isEurope: true, personality: 'Profissional' },
-  { name: 'Cole Palmer', age: 23, position: 'MEI', ovr: 87, pot: 91, clubId: 'eur_che', isEurope: true, personality: 'Estrela' },
-  { name: 'Bruno Guimarães', age: 27, position: 'MEI', ovr: 86, pot: 88, clubId: 'eur_new', isEurope: true, personality: 'Leal' },
-  { name: 'Jude Bellingham', age: 22, position: 'MEI', ovr: 90, pot: 94, clubId: 'eur_rma', isEurope: true, personality: 'Estrela' },
-  { name: 'Nico Williams', age: 23, position: 'ATA', ovr: 86, pot: 91, clubId: 'eur_ath', isEurope: true, personality: 'Ambicioso' },
-  { name: 'Lautaro Martínez', age: 28, position: 'ATA', ovr: 89, pot: 90, clubId: 'eur_int', isEurope: true, personality: 'Leal' },
-  { name: 'Rafael Leão', age: 26, position: 'ATA', ovr: 86, pot: 89, clubId: 'eur_mil', isEurope: true, personality: 'Estrela' },
-  { name: 'Bremer', age: 28, position: 'ZAG', ovr: 86, pot: 87, clubId: 'eur_juv', isEurope: true, personality: 'Profissional' },
-];
+// ===== REAL ICONIC PLAYERS SEEDED FROM CATALOG (230+ REAL PLAYERS ACROSS ALL CLUBS!) =====
+const REAL_PLAYERS = REAL_PLAYERS_CATALOG;
 
 export function createPresidentInvites(): PresidentInvite[] {
   return [
@@ -518,6 +452,9 @@ export function buildClubFromSeed(seed: ClubSeed): Club {
     fanSatisfaction: randInt(64, 82),
     boardGoal,
     weeklySponsor: Math.round((seed.prestige * seed.prestige * sponsorMult) / 1_000) * 1_000,
+    weeklyPromoIncome: 0,
+    ticketPromoBoostWeeks: 0,
+    president: null,
     table: { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, points: 0 },
     lastResults: [],
   };
@@ -664,7 +601,7 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
   const serieDIds = clubs.filter((c) => c.division === 4).map((c) => c.id);
 
   const initialState: GameState = {
-    version: 6,
+    version: 7,
     started: true,
     season: 2026,
     week: 1,
@@ -762,6 +699,7 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
     clubEventUsedThisWeek: false,
     seasonSummary: null,
     coachMarket: createCoachMarket(),
+    presidentMarket: createClubPresidentMarket(2026),
     loans: [],
     assets: [],
     haras: createInitialHaras(),

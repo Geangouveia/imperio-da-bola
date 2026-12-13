@@ -6,6 +6,7 @@ import {
   EuropeLeagueId,
   GameState,
   Offer,
+  Player,
 } from './types';
 import { clamp, getClubSquadOvr, uid } from './format';
 import { pick, randInt } from './worldGen';
@@ -13,8 +14,9 @@ import { pick, randInt } from './worldGen';
 export const EUROPE_LEAGUE_NAMES: Record<EuropeLeagueId, { name: string; flag: string }> = {
   ENG: { name: 'Premier League', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
   ESP: { name: 'La Liga', flag: '🇪🇸' },
-  ITA: { name: 'Campeonato Italiano', flag: '🇮🇹' },
-  EUR: { name: 'Outros Gigantes (ALE/FRA/POR)', flag: '🇪🇺' },
+  GER: { name: 'Bundesliga', flag: '🇩🇪' },
+  ITA: { name: 'Serie A Itália', flag: '🇮🇹' },
+  EUR: { name: 'Outros Gigantes', flag: '🇪🇺' },
 };
 
 const EUROPE_SEEDS: Omit<EuropeClub, 'table'>[] = [
@@ -42,6 +44,18 @@ const EUROPE_SEEDS: Omit<EuropeClub, 'table'>[] = [
   { id: 'eur_val', name: 'Valencia', shortName: 'VAL', country: 'Espanha', league: 'ESP', primaryColor: '#f8fafc', secondaryColor: '#111827', prestige: 81, budget: 64_000_000 },
   { id: 'eur_gir', name: 'Girona', shortName: 'GIR', country: 'Espanha', league: 'ESP', primaryColor: '#ef4444', secondaryColor: '#ffffff', prestige: 80, budget: 62_000_000 },
 
+  // Alemanha — Bundesliga (10 clubes reais!)
+  { id: 'eur_bay', name: 'Bayern de Munique', shortName: 'BAY', country: 'Alemanha', league: 'GER', primaryColor: '#dc2626', secondaryColor: '#f8fafc', prestige: 96, budget: 185_000_000 },
+  { id: 'eur_lev', name: 'Bayer Leverkusen', shortName: 'LEV', country: 'Alemanha', league: 'GER', primaryColor: '#dc2626', secondaryColor: '#111827', prestige: 91, budget: 128_000_000 },
+  { id: 'eur_dor', name: 'Borussia Dortmund', shortName: 'BVB', country: 'Alemanha', league: 'GER', primaryColor: '#eab308', secondaryColor: '#111827', prestige: 89, budget: 118_000_000 },
+  { id: 'eur_rbl', name: 'RB Leipzig', shortName: 'RBL', country: 'Alemanha', league: 'GER', primaryColor: '#f8fafc', secondaryColor: '#dc2626', prestige: 87, budget: 115_000_000 },
+  { id: 'eur_sge', name: 'Eintracht Frankfurt', shortName: 'SGE', country: 'Alemanha', league: 'GER', primaryColor: '#111827', secondaryColor: '#dc2626', prestige: 84, budget: 82_000_000 },
+  { id: 'eur_stu', name: 'VfB Stuttgart', shortName: 'VFB', country: 'Alemanha', league: 'GER', primaryColor: '#ffffff', secondaryColor: '#dc2626', prestige: 84, budget: 78_000_000 },
+  { id: 'eur_wob', name: 'VfL Wolfsburg', shortName: 'WOB', country: 'Alemanha', league: 'GER', primaryColor: '#16a34a', secondaryColor: '#ffffff', prestige: 81, budget: 72_000_000 },
+  { id: 'eur_fre', name: 'SC Freiburg', shortName: 'SCF', country: 'Alemanha', league: 'GER', primaryColor: '#dc2626', secondaryColor: '#111827', prestige: 81, budget: 64_000_000 },
+  { id: 'eur_bmg', name: 'B. Mönchengladbach', shortName: 'BMG', country: 'Alemanha', league: 'GER', primaryColor: '#111827', secondaryColor: '#15803d', prestige: 80, budget: 62_000_000 },
+  { id: 'eur_svw', name: 'Werder Bremen', shortName: 'SVW', country: 'Alemanha', league: 'GER', primaryColor: '#15803d', secondaryColor: '#ffffff', prestige: 79, budget: 58_000_000 },
+
   // Itália — Campeonato Italiano / Serie A (10 clubes reais)
   { id: 'eur_int', name: 'Inter de Milão', shortName: 'INT', country: 'Itália', league: 'ITA', primaryColor: '#1d4ed8', secondaryColor: '#0f172a', prestige: 93, budget: 135_000_000 },
   { id: 'eur_mil', name: 'AC Milan', shortName: 'MIL', country: 'Itália', league: 'ITA', primaryColor: '#dc2626', secondaryColor: '#111827', prestige: 91, budget: 120_000_000 },
@@ -54,15 +68,15 @@ const EUROPE_SEEDS: Omit<EuropeClub, 'table'>[] = [
   { id: 'eur_bol', name: 'Bologna', shortName: 'BOL', country: 'Itália', league: 'ITA', primaryColor: '#991b1b', secondaryColor: '#1e3a8a', prestige: 81, budget: 62_000_000 },
   { id: 'eur_tor', name: 'Torino', shortName: 'TOR', country: 'Itália', league: 'ITA', primaryColor: '#7f1d1d', secondaryColor: '#ffffff', prestige: 79, budget: 55_000_000 },
 
-  // Outros Gigantes Europeus (Alemanha, França, Portugal, Holanda — 8 clubes reais)
-  { id: 'eur_bay', name: 'Bayern de Munique', shortName: 'BAY', country: 'Alemanha', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#f8fafc', prestige: 96, budget: 185_000_000 },
+  // Outros Gigantes Europeus (França, Portugal, Holanda — 8 clubes reais)
   { id: 'eur_psg', name: 'Paris Saint-Germain', shortName: 'PSG', country: 'França', league: 'EUR', primaryColor: '#1e3a8a', secondaryColor: '#dc2626', prestige: 94, budget: 215_000_000 },
-  { id: 'eur_lev', name: 'Bayer Leverkusen', shortName: 'LEV', country: 'Alemanha', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#111827', prestige: 90, budget: 120_000_000 },
-  { id: 'eur_dor', name: 'Borussia Dortmund', shortName: 'BVB', country: 'Alemanha', league: 'EUR', primaryColor: '#eab308', secondaryColor: '#111827', prestige: 89, budget: 115_000_000 },
   { id: 'eur_ben', name: 'Benfica', shortName: 'BEN', country: 'Portugal', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 86, budget: 90_000_000 },
   { id: 'eur_por', name: 'FC Porto', shortName: 'POR', country: 'Portugal', league: 'EUR', primaryColor: '#1d4ed8', secondaryColor: '#ffffff', prestige: 85, budget: 84_000_000 },
-  { id: 'eur_spo', name: 'Sporting CP', shortName: 'SCP', country: 'Portugal', league: 'EUR', primaryColor: '#15803d', secondaryColor: '#ffffff', prestige: 85, budget: 82_000_000 },
+  { id: 'eur_spo', name: 'Sporting CP', shortName: 'SCP', country: 'Portugal', league: 'EUR', primaryColor: '#15803d', secondaryColor: '#ffffff', prestige: 86, budget: 85_000_000 },
   { id: 'eur_aja', name: 'Ajax', shortName: 'AJA', country: 'Holanda', league: 'EUR', primaryColor: '#ffffff', secondaryColor: '#dc2626', prestige: 83, budget: 72_000_000 },
+  { id: 'eur_psv', name: 'PSV Eindhoven', shortName: 'PSV', country: 'Holanda', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 84, budget: 76_000_000 },
+  { id: 'eur_fey', name: 'Feyenoord', shortName: 'FEY', country: 'Holanda', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#111827', prestige: 83, budget: 68_000_000 },
+  { id: 'eur_oma', name: 'Olympique Marseille', shortName: 'OM', country: 'França', league: 'EUR', primaryColor: '#ffffff', secondaryColor: '#0284c7', prestige: 84, budget: 86_000_000 },
 ];
 
 export function createEuropeClubs(): EuropeClub[] {
@@ -72,7 +86,10 @@ export function createEuropeClubs(): EuropeClub[] {
   }));
 }
 
-export function simulateEuropeWeek(europeClubs: EuropeClub[]): EuropeClub[] {
+export function simulateEuropeWeek(
+  europeClubs: EuropeClub[],
+  players?: Player[]
+): { europeClubs: EuropeClub[]; players: Player[] } {
   const byLeague = new Map<EuropeLeagueId, EuropeClub[]>();
   for (const c of europeClubs) {
     const arr = byLeague.get(c.league) ?? [];
@@ -81,6 +98,7 @@ export function simulateEuropeWeek(europeClubs: EuropeClub[]): EuropeClub[] {
   }
 
   const updated: EuropeClub[] = [];
+  const goalsByClub = new Map<string, number>();
 
   byLeague.forEach((teams) => {
     const shuffled = [...teams].sort(() => Math.random() - 0.5);
@@ -92,8 +110,11 @@ export function simulateEuropeWeek(europeClubs: EuropeClub[]): EuropeClub[] {
         continue;
       }
       const diff = home.prestige + 2 - away.prestige + (Math.random() * 10 - 5);
-      const hg = clamp(Math.round(1.3 + diff * 0.08 + Math.random() * 1.4 - 0.6), 0, 5);
-      const ag = clamp(Math.round(1.0 - diff * 0.08 + Math.random() * 1.3 - 0.6), 0, 5);
+      const hg = clamp(Math.round(1.35 + diff * 0.08 + Math.random() * 1.4 - 0.6), 0, 5);
+      const ag = clamp(Math.round(1.05 - diff * 0.08 + Math.random() * 1.3 - 0.6), 0, 5);
+
+      goalsByClub.set(home.id, hg);
+      goalsByClub.set(away.id, ag);
 
       const apply = (c: EuropeClub, gf: number, ga: number): EuropeClub => ({
         ...c,
@@ -111,7 +132,67 @@ export function simulateEuropeWeek(europeClubs: EuropeClub[]): EuropeClub[] {
     }
   });
 
-  return updated;
+  if (!players) {
+    return { europeClubs: updated, players: [] };
+  }
+
+  // Distribute real European goals, assists & match ratings so every European league has authentic Top Scorers!
+  const goalAlloc = new Map<string, number>();
+  const assistAlloc = new Map<string, number>();
+
+  goalsByClub.forEach((goals, clubId) => {
+    if (goals <= 0) return;
+    const squad = players.filter((p) => p.clubId === clubId && !p.retired && p.injuredWeeks === 0);
+    if (squad.length === 0) return;
+
+    const scorers = squad.filter((p) => p.position !== 'GOL');
+    const pool = scorers.length > 0 ? scorers : squad;
+
+    for (let g = 0; g < goals; g++) {
+      // Weighted towards ATA, then MEI, weighted by OVR
+      const weights = pool.map((p) => {
+        const posW = p.position === 'ATA' ? 5.5 : p.position === 'MEI' ? 2.6 : 0.7;
+        return posW * Math.pow(Math.max(1, p.ovr - 65), 1.35);
+      });
+      const totalW = weights.reduce((s, w) => s + w, 0);
+      let roll = Math.random() * totalW;
+      let chosen = pool[0];
+      for (let idx = 0; idx < pool.length; idx++) {
+        roll -= weights[idx];
+        if (roll <= 0) {
+          chosen = pool[idx];
+          break;
+        }
+      }
+      goalAlloc.set(chosen.id, (goalAlloc.get(chosen.id) ?? 0) + 1);
+
+      if (pool.length > 1 && Math.random() < 0.72) {
+        const others = pool.filter((p) => p.id !== chosen.id);
+        const assister = pick(others);
+        assistAlloc.set(assister.id, (assistAlloc.get(assister.id) ?? 0) + 1);
+      }
+    }
+  });
+
+  const nextPlayers = players.map((p) => {
+    if (!p.clubId || !goalsByClub.has(p.clubId) || p.retired) return p;
+    const g = goalAlloc.get(p.id) ?? 0;
+    const a = assistAlloc.get(p.id) ?? 0;
+    const rating = clamp(6.4 + g * 0.85 + a * 0.45 + (Math.random() * 1.1 - 0.4), 5.4, 9.8);
+    return {
+      ...p,
+      seasonStats: {
+        matches: p.seasonStats.matches + 1,
+        goals: p.seasonStats.goals + g,
+        assists: p.seasonStats.assists + a,
+        ratingSum: p.seasonStats.ratingSum + rating,
+      },
+      careerMatches: p.careerMatches + 1,
+      careerGoals: p.careerGoals + g,
+    };
+  });
+
+  return { europeClubs: updated, players: nextPlayers };
 }
 
 export function createCopaDoBrasil(season: number, clubs: Club[]): CopaDoBrasilState {
@@ -249,15 +330,15 @@ export function simulateCopaRound(state: GameState, week: number): GameState {
     };
   });
 
-  if (round === 4 && championId && championId === state.ownedClubId) {
+  if (round === 4 && championId && state.ownedClubIds.includes(championId)) {
     const champ = clubMap.get(championId);
     trophiesAsOwner += 1;
-    repDelta += 10;
+    repDelta += 8;
     milestones = [
       {
         season: state.season,
         week,
-        text: `CAMPEÃO DA COPA DO BRASIL como Presidente do ${champ?.name}! (+R$ 3,2M)`,
+        text: `CAMPEÃO DA COPA DO BRASIL como dono do ${champ?.name}! (+R$ 3,2M)`,
       },
       ...milestones,
     ].slice(0, 25);
@@ -268,7 +349,7 @@ export function simulateCopaRound(state: GameState, week: number): GameState {
 
   const headline =
     round === 4 && champClub
-      ? `🏆 ${champClub.name} É CAMPEÃO DA COPA DO BRASIL!`
+      ? `${champClub.name} É CAMPEÃO DA COPA DO BRASIL!`
       : `Copa do Brasil: encerradas as ${label}!`;
   const body =
     round === 4 && champClub
@@ -302,7 +383,7 @@ export function simulateCopaRound(state: GameState, week: number): GameState {
         body,
       },
       ...state.news,
-    ].slice(0, 45),
+    ].slice(0, 50),
   };
 }
 
@@ -325,7 +406,6 @@ export function maybeGenerateEuropeOffers(state: GameState): Offer[] {
       (o) => o.playerId === client.id && o.isEurope
     );
     if (alreadyHasEuro) continue;
-    // Higher chance for elite stars & hot young Brazilian wonderkids!
     const chance = client.ovr >= 78 ? 0.28 : 0.14;
     if (Math.random() > chance) continue;
 
@@ -337,7 +417,7 @@ export function maybeGenerateEuropeOffers(state: GameState): Offer[] {
     const fee =
       Math.round((client.marketValue * (1.35 + Math.random() * 0.4)) / 100_000) * 100_000;
     const wage =
-      Math.round((Math.max(client.monthlyWage * 2.2, 240_000)) / 10_000) * 10_000;
+      Math.round(Math.max(client.monthlyWage * 2.2, 240_000) / 10_000) * 10_000;
 
     created.push({
       id: uid('off'),
@@ -358,4 +438,3 @@ export function maybeGenerateEuropeOffers(state: GameState): Offer[] {
 
   return created;
 }
-

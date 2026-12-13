@@ -14,6 +14,7 @@ import {
 import { clamp, formatMoney, getLifestylePrestige, uid } from './format';
 import { pick, randInt } from './worldGen';
 import { addXp } from './negotiation';
+import { getHorseEffectivePower, HORSE_BREED_PROFILES } from './v7Systems';
 
 // =========================================================================
 // 1. CATALOGO DE BENS (CASAS, CARROS E TERRENOS)
@@ -236,7 +237,7 @@ export function buyAssetAction(
         agent: {
           ...state.agent,
           cash: state.agent.cash - item.price,
-          reputation: clamp(state.agent.reputation + Math.ceil(item.prestigeBonus / 8), 0, 100),
+          reputation: clamp(state.agent.reputation + (item.prestigeBonus >= 30 ? 1 : 0), 0, 100),
         },
         assets: [owned, ...state.assets],
         financeLogs: [
@@ -312,8 +313,9 @@ const HORSE_NAMES = [
 const HORSE_BREEDS: HorseBreed[] = [
   'Puro-Sangue Inglês',
   'Quarto de Milha',
-  'Mangalarga Marchador',
   'Árabe Imperial',
+  'Mangalarga Marchador',
+  'Crioulo Campeiro',
 ];
 
 export function createInitialHaras(): HarasState {
@@ -326,33 +328,56 @@ export function createInitialHaras(): HarasState {
   };
 }
 
-export function generateHorseMarket(count = 5): Horse[] {
+export function generateHorseMarket(count = 6): Horse[] {
+  // Always offer a realistic mix across ALL breeds (from affordable Crioulo/Mangalarga with 5-6yr prime
+  // up to a millionaire Puro-Sangue Inglês with short 3-year explosive prime!)
+  const orderedBreeds: HorseBreed[] = [
+    'Puro-Sangue Inglês',
+    'Quarto de Milha',
+    'Árabe Imperial',
+    'Mangalarga Marchador',
+    'Crioulo Campeiro',
+  ];
   const list: Horse[] = [];
   for (let i = 0; i < count; i++) {
-    const breed = pick(HORSE_BREEDS);
-    const speed = randInt(54, 79);
-    const stamina = randInt(52, 78);
-    const potential = clamp(Math.max(speed, stamina) + randInt(8, 22), 70, 98);
+    const breed = i < orderedBreeds.length ? orderedBreeds[i] : pick(HORSE_BREEDS);
+    const prof = HORSE_BREED_PROFILES[breed];
+    const speed = randInt(prof.speedRange[0], prof.speedRange[1]);
+    const stamina = randInt(prof.staminaRange[0], prof.staminaRange[1]);
+    const potential = clamp(
+      Math.max(speed, stamina) + randInt(4, 11),
+      prof.potRange[0],
+      prof.potRange[1]
+    );
+    const age = randInt(Math.max(2, prof.peakStartAge - 1), Math.min(prof.peakEndAge, prof.peakStartAge + 2));
     const avg = (speed + stamina) / 2;
-    const value = Math.round((Math.pow(Math.max(1, avg - 42), 2.2) * 320 + (potential - avg) * 4_500) / 10_000) * 10_000;
+    const baseVal = Math.pow(Math.max(1, avg - 40), 2.15) * 280 + (potential - avg) * 5_500;
+    const value = Math.max(
+      75_000,
+      Math.round((baseVal * prof.priceMult) / 10_000) * 10_000
+    );
 
     list.push({
       id: uid('hrs'),
       name: pick(HORSE_NAMES) + (Math.random() < 0.3 ? ` ${randInt(2, 9)}` : ''),
       breed,
-      age: randInt(2, 6),
+      age,
+      peakStartAge: prof.peakStartAge,
+      peakEndAge: prof.peakEndAge,
+      maxAge: prof.maxAge,
+      peakYears: prof.peakYears,
       speed,
       stamina,
       potential,
-      value: Math.max(65_000, value),
-      wins: randInt(0, 2),
-      races: randInt(0, 5),
+      value,
+      wins: randInt(0, breed === 'Puro-Sangue Inglês' ? 4 : 2),
+      races: randInt(0, 6),
       trainedThisWeek: false,
       racedThisWeek: false,
-      mood: randInt(72, 94),
+      mood: randInt(74, 94),
     });
   }
-  return list;
+  return list.sort((a, b) => b.value - a.value);
 }
 
 export function buyOrUpgradeHarasAction(state: GameState): { state: GameState; feedback: string } {
@@ -370,7 +395,7 @@ export function buyOrUpgradeHarasAction(state: GameState): { state: GameState; f
         agent: {
           ...state.agent,
           cash: state.agent.cash - tier.cost,
-          reputation: clamp(state.agent.reputation + 4, 0, 100),
+          reputation: clamp(state.agent.reputation + 1, 0, 100),
         },
         haras: {
           owned: true,
@@ -486,7 +511,7 @@ export function raceHorseAction(
     return { state, feedback: `Inscrição custa ${formatMoney(entryFee)}.` };
   }
 
-  const power = (horse.speed * 0.6 + horse.stamina * 0.4) + (horse.mood - 70) * 0.15 + (Math.random() * 18 - 9);
+  const power = getHorseEffectivePower(horse) + (Math.random() * 16 - 8);
   const targetWin = tier === 'nacional' ? 80 : 68;
   const targetPodium = tier === 'nacional' ? 72 : 60;
 
@@ -494,18 +519,19 @@ export function raceHorseAction(
   let won = false;
   let msg = '';
   let valDelta = 0;
+  const eliteMult = horse.value >= 750_000 ? 1.65 : horse.value >= 400_000 ? 1.25 : 1.0;
 
   if (power >= targetWin) {
     won = true;
-    prize = tier === 'nacional' ? 280_000 : 65_000;
-    valDelta = tier === 'nacional' ? 90_000 : 25_000;
-    msg = `🏆 CAMPEÃO! ${horse.name} venceu a prova ${tier === 'nacional' ? 'Nacional' : 'Regional'} e faturou ${formatMoney(prize)}!`;
+    prize = Math.round(((tier === 'nacional' ? 290_000 : 70_000) * eliteMult) / 5_000) * 5_000;
+    valDelta = tier === 'nacional' ? 95_000 : 28_000;
+    msg = `CAMPEÃO! ${horse.name} venceu a prova ${tier === 'nacional' ? 'Nacional' : 'Regional'} e faturou ${formatMoney(prize)}!`;
   } else if (power >= targetPodium) {
-    prize = tier === 'nacional' ? 95_000 : 24_000;
-    valDelta = 10_000;
-    msg = `🥈 PÓDIO! ${horse.name} chegou entre os 3 primeiros e garantiu ${formatMoney(prize)}!`;
+    prize = Math.round(((tier === 'nacional' ? 100_000 : 26_000) * eliteMult) / 5_000) * 5_000;
+    valDelta = 12_000;
+    msg = `PÓDIO! ${horse.name} chegou entre os 3 primeiros e garantiu ${formatMoney(prize)}!`;
   } else {
-    msg = `${horse.name} ficou fora do pódio desta vez. Continue treinando para vencer!`;
+    msg = `${horse.name} ficou fora do pódio desta vez. Continue treinando para aproveitar o auge da raça!`;
   }
 
   const net = prize - entryFee;

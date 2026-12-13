@@ -84,6 +84,13 @@ import {
   succeedCompanyAction,
   treatViceAction,
 } from './engine/v6Systems';
+import {
+  dismissClubPresidentAction,
+  enterOwnHorseInBettingRaceAction,
+  getRequiredReputationForPlayer,
+  hireClubPresidentAction,
+  runClubRevenueCampaignAction,
+} from './engine/v7Systems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -232,9 +239,20 @@ export function App() {
   };
 
   const handleSignProspect = (playerId: string) => {
-    setState((prev) =>
-      prev ? startNegotiation(prev, 'sign_client', playerId, null) : prev
-    );
+    setState((prev) => {
+      if (!prev) return prev;
+      const target = prev.players.find((p) => p.id === playerId);
+      if (target) {
+        const reqRep = getRequiredReputationForPlayer(target);
+        if (prev.agent.reputation < reqRep) {
+          showToast(
+            `${target.name} (OVR ${target.ovr}) só negocia com agências de Reputação ${reqRep}+ (atual: ${prev.agent.reputation}).`
+          );
+          return prev;
+        }
+      }
+      return startNegotiation(prev, 'sign_client', playerId, null);
+    });
   };
 
   const handleRefreshScout = () => {
@@ -465,6 +483,9 @@ export function App() {
               onSelectOwnedClub={(cid) =>
                 setState((prev) => (prev ? selectActiveOwnedClubAction(prev, cid) : prev))
               }
+              onHireClubPresident={(pid) => runFeedbackAction((p) => hireClubPresidentAction(p, pid))}
+              onDismissClubPresident={() => runFeedbackAction((p) => dismissClubPresidentAction(p))}
+              onRunClubRevenueCampaign={(cid) => runFeedbackAction((p) => runClubRevenueCampaignAction(p, cid))}
             />
           )}
 
@@ -502,6 +523,7 @@ export function App() {
               onTreatVice={(kind) => runFeedbackAction((p) => treatViceAction(p, kind))}
               onHaveChild={() => runFeedbackAction((p) => haveChildAction(p))}
               onSucceedCompany={(mode, tid) => runFeedbackAction((p) => succeedCompanyAction(p, mode, tid))}
+              onEnterOwnHorseRace={(hid, stake) => runFeedbackAction((p) => enterOwnHorseInBettingRaceAction(p, hid, stake))}
               onImportSaveText={handleImportSaveText}
               onToast={showToast}
             />
