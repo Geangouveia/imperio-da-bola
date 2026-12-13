@@ -8,6 +8,7 @@ import { createClubPresident } from './v7Systems';
 import { pickInauguralPresidentSponsor } from './v9Systems';
 import { grantDynamicSkillReward } from './v10Systems';
 import { buildReferredStaffMember } from './v12Systems';
+import { openChildChatAction } from './v13ChildSystems';
 
 export function buildRetirementEvent(state: GameState, vet: Player): ActiveEvent {
   const club = findAnyClub(state, vet.clubId);
@@ -1329,6 +1330,8 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
   let corruptionDelta = 0;
   let clientsLostDelta = 0;
   let newStaff: AgencyStaffMember[] = [...(state.agent.staff ?? [])];
+  let newChildren = [...(state.agent.children ?? [])];
+  let openChildChatId: string | null = null;
   let clubStaffBonuses = { ...(state.clubStaffBonuses ?? {}) };
   let coachMarket = [...state.coachMarket];
   let rivalAgencies = [...state.rivalAgencies];
@@ -3618,6 +3621,211 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       }
       break;
     }
+
+    // ===== V13: DEEP CHILDREN IMMERSION EVENTS =====
+    case 'child_refuses_succession': {
+      const cid = evt.extraName ?? '';
+      const child = newChildren.find((c) => c.id === cid);
+      const cname = child?.name ?? 'Seu filho(a)';
+      if (choiceId === 'open_child_talk') {
+        openChildChatId = cid;
+        xpGain = 25;
+        outcomeTitle = `Conversa Aberta com ${cname}`;
+        outcomeText = `Você deixou o celular de lado para conversar frente a frente com ${cname} sobre futuro e sucessão.`;
+      } else if (choiceId === 'support_child_dream') {
+        cashDelta -= 60_000;
+        newChildren = newChildren.map((c) =>
+          c.id === cid
+            ? {
+                ...c,
+                bond: clamp((c.bond ?? 65) + 20, 0, 100),
+                attention: clamp((c.attention ?? 65) + 18, 0, 100),
+                upbringing: clamp((c.upbringing ?? 60) + 10, 0, 100),
+                wantsToInherit: false,
+              }
+            : c
+        );
+        repDelta += 2;
+        xpGain = 35;
+        outcomeTitle = `Sonho de ${cname} Apoiado!`;
+        outcomeText = `${cname} se emocionou com o seu apoio e investimento de R$ 60 mil na própria vocação! O vínculo familiar ficou inabalável!`;
+        tags.push({ label: '+20 Vínculo', positive: true }, { label: '+10 Criação', positive: true });
+      } else {
+        newChildren = newChildren.map((c) =>
+          c.id === cid
+            ? {
+                ...c,
+                bond: clamp((c.bond ?? 65) - 25, 0, 100),
+                upbringing: clamp((c.upbringing ?? 60) - 10, 0, 100),
+                wantsToInherit: false,
+                status: c.status === 'saudavel' && Math.random() < 0.45 ? 'rebelde' : c.status,
+              }
+            : c
+        );
+        outcomeTitle = `Clima Pesado em Casa!`;
+        outcomeText = `${cname} se revoltou com a imposição e bateu a porta do quarto: "Eu não vou viver o seu sonho à força!"`;
+        tags.push({ label: '-25 Vínculo', positive: false }, { label: 'Risco Rebeldia', positive: false });
+      }
+      break;
+    }
+
+    case 'child_sibling_rivalry': {
+      const [cid1, cid2] = (evt.extraName ?? '|').split('|');
+      if (choiceId === 'merit_council') {
+        newChildren = newChildren.map((c) => ({
+          ...c,
+          bond: clamp((c.bond ?? 65) + 12, 0, 100),
+          upbringing: clamp((c.upbringing ?? 60) + 8, 0, 100),
+        }));
+        repDelta += 2;
+        xpGain = 35;
+        outcomeTitle = 'Conselho Familiar Uniu os Irmãos!';
+        outcomeText = `Sua mediação justa acabou com a briga e ensinou meritocracia e respeito entre os filhos!`;
+        tags.push({ label: '+12 Vínculo Todos', positive: true }, { label: '+8 Criação', positive: true });
+      } else if (choiceId === 'name_first_heir') {
+        newChildren = newChildren.map((c) =>
+          c.id === cid1
+            ? { ...c, bond: clamp((c.bond ?? 65) + 15, 0, 100), wantsToInherit: true }
+            : c.id === cid2
+              ? { ...c, bond: clamp((c.bond ?? 65) - 18, 0, 100), wantsToInherit: false }
+              : c
+        );
+        outcomeTitle = 'Sucessor Anunciado — Clima Dividido';
+        outcomeText = `O filho escolhido ficou motivado, mas o irmão se sentiu deixado de lado na família.`;
+        tags.push({ label: 'Herdeiro Definido', positive: true }, { label: '-18 Vínculo Irmão', positive: false });
+      } else {
+        newChildren = newChildren.map((c) => ({
+          ...c,
+          bond: clamp((c.bond ?? 65) - 10, 0, 100),
+        }));
+        outcomeTitle = 'Distanciamento em Casa';
+        outcomeText = `A falta de mediação deixou o clima frio entre os filhos durante toda a semana.`;
+        tags.push({ label: '-10 Vínculo Todos', positive: false });
+      }
+      break;
+    }
+
+    case 'child_startup_pitch': {
+      const cid = evt.extraName ?? '';
+      const child = newChildren.find((c) => c.id === cid);
+      const cname = child?.name ?? 'Seu filho(a)';
+      if (choiceId === 'fund_project') {
+        cashDelta -= 120_000;
+        const success = Math.random() < 0.65;
+        if (success) {
+          const returnAmt = 260_000;
+          cashDelta += returnAmt;
+          newChildren = newChildren.map((c) =>
+            c.id === cid
+              ? {
+                  ...c,
+                  bond: clamp((c.bond ?? 65) + 18, 0, 100),
+                  upbringing: clamp((c.upbringing ?? 60) + 14, 0, 100),
+                  helpsAgency: true,
+                }
+              : c
+          );
+          repDelta += 3;
+          outcomeTitle = `Projeto de ${cname} Bombou!`;
+          outcomeText = `A startup esportiva de ${cname} atraiu clientes rápido, retornou +R$ 260 mil (lucro líquido +R$ 140 mil) e agora colabora direto com a sua agência!`;
+          tags.push({ label: '+R$ 140k Lucro', positive: true }, { label: '+18 Vínculo', positive: true });
+        } else {
+          newChildren = newChildren.map((c) =>
+            c.id === cid
+              ? {
+                  ...c,
+                  bond: clamp((c.bond ?? 65) + 12, 0, 100),
+                  upbringing: clamp((c.upbringing ?? 60) + 10, 0, 100),
+                }
+              : c
+          );
+          outcomeTitle = `Lição Empreendedora com ${cname}`;
+          outcomeText = `O projeto ainda não deu lucro financeiro (-R$ 120 mil), mas ${cname} amadureceu muito com a experiência e agradeceu sua confiança!`;
+          tags.push({ label: '-R$ 120k', positive: false }, { label: '+12 Vínculo', positive: true });
+        }
+      } else if (choiceId === 'mentor_only') {
+        newChildren = newChildren.map((c) =>
+          c.id === cid
+            ? { ...c, bond: clamp((c.bond ?? 65) + 8, 0, 100), upbringing: clamp((c.upbringing ?? 60) + 10, 0, 100) }
+            : c
+        );
+        outcomeTitle = 'Mentoria de Valor';
+        outcomeText = `Você orientou ${cname} a conquistar clientes próprios sem dinheiro fácil — grande lição de vida!`;
+        tags.push({ label: '+8 Vínculo', positive: true }, { label: '+10 Criação', positive: true });
+      } else {
+        newChildren = newChildren.map((c) =>
+          c.id === cid ? { ...c, bond: clamp((c.bond ?? 65) - 12, 0, 100) } : c
+        );
+        outcomeTitle = 'Projeto Recusado';
+        outcomeText = `${cname} guardou a apresentação decepcionado(a).`;
+        tags.push({ label: '-12 Vínculo', positive: false });
+      }
+      break;
+    }
+
+    case 'child_media_pressure': {
+      const cid = evt.extraName ?? '';
+      const child = newChildren.find((c) => c.id === cid);
+      const cname = child?.name ?? 'Seu filho(a)';
+      if (choiceId === 'protect_family_privately') {
+        cashDelta -= 25_000;
+        repDelta += 2;
+        newChildren = newChildren.map((c) =>
+          c.id === cid ? { ...c, bond: clamp((c.bond ?? 65) + 16, 0, 100), attention: clamp((c.attention ?? 65) + 12, 0, 100) } : c
+        );
+        outcomeTitle = `Família Blindada!`;
+        outcomeText = `Seus advogados tiraram a postagem do ar e você passou a noite acolhendo ${cname}. O vínculo cresceu muito!`;
+        tags.push({ label: '+16 Vínculo', positive: true }, { label: '+2 Reputação', positive: true });
+      } else if (choiceId === 'public_interview_together') {
+        repDelta += 3;
+        newChildren = newChildren.map((c) =>
+          c.id === cid ? { ...c, bond: clamp((c.bond ?? 65) + 10, 0, 100) } : c
+        );
+        outcomeTitle = 'Entrevista Conquistou o Público!';
+        outcomeText = `A sinceridade e humildade de vocês dois virou o jogo nas redes sociais!`;
+        tags.push({ label: '+10 Vínculo', positive: true }, { label: '+3 Reputação', positive: true });
+      } else {
+        newChildren = newChildren.map((c) =>
+          c.id === cid ? { ...c, bond: clamp((c.bond ?? 65) - 14, 0, 100) } : c
+        );
+        outcomeTitle = 'Frieza Machucou';
+        outcomeText = `${cname} se sentiu sozinho(a) diante dos ataques virtuais.`;
+        tags.push({ label: '-14 Vínculo', positive: false });
+      }
+      break;
+    }
+
+    case 'child_academic_honor': {
+      const cid = evt.extraName ?? '';
+      const child = newChildren.find((c) => c.id === cid);
+      const cname = child?.name ?? 'Seu filho(a)';
+      if (choiceId === 'celebrate_and_invite') {
+        extraScouts += 2;
+        newChildren = newChildren.map((c) =>
+          c.id === cid
+            ? {
+                ...c,
+                bond: clamp((c.bond ?? 65) + 14, 0, 100),
+                upbringing: clamp((c.upbringing ?? 60) + 10, 0, 100),
+                wantsToInherit: true,
+                helpsAgency: c.age >= 15 ? true : c.helpsAgency,
+              }
+            : c
+        );
+        outcomeTitle = `Orgulho da Família!`;
+        outcomeText = `${cname} brilhou ao acompanhar suas reuniões e se empolgou com a possibilidade de liderar a ${state.agent.agencyName} no futuro! (+2 Olheiros)`;
+        tags.push({ label: '+14 Vínculo', positive: true }, { label: 'Interesse em Herdar!', positive: true });
+      } else {
+        cashDelta -= 15_000;
+        newChildren = newChildren.map((c) =>
+          c.id === cid ? { ...c, bond: clamp((c.bond ?? 65) + 4, 0, 100) } : c
+        );
+        outcomeTitle = 'Presente Enviado';
+        outcomeText = `${cname} agradeceu o presente, mas sentiu falta da sua presença pessoal.`;
+        tags.push({ label: '+4 Vínculo', positive: true });
+      }
+      break;
+    }
   }
 
   if (cashDelta !== 0) {
@@ -3671,6 +3879,7 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       clientsLost: state.agent.clientsLost + clientsLostDelta,
       corruptionRisk: clamp((state.agent.corruptionRisk ?? 0) + corruptionDelta, 0, 100),
       staff: newStaff,
+      children: newChildren,
     },
     clubs,
     players,
@@ -3722,6 +3931,10 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
         },
       };
     }
+  }
+  if (openChildChatId) {
+    const opened = openChildChatAction({ ...nextState, activeEvent: null }, openChildChatId);
+    return opened.state;
   }
   return nextState;
 }

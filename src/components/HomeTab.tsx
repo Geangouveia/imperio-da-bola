@@ -32,8 +32,11 @@ interface HomeTabProps {
   state: GameState;
   autoPlay: boolean;
   autoSpeed: 1 | 2 | 3;
+  pauseOnEvents: boolean;
   onAdvanceWeek: () => void;
   onAdvanceMultipleWeeks: (weeks: number) => void;
+  onSkipSeasons: (seasons: 1 | 2) => void;
+  onTogglePauseOnEvents: () => void;
   onToggleAutoPlay: () => void;
   onSetAutoSpeed: (speed: 1 | 2 | 3) => void;
   onGoToTab: (tab: 'home' | 'clients' | 'market' | 'club' | 'agency') => void;
@@ -44,8 +47,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   state,
   autoPlay,
   autoSpeed,
+  pauseOnEvents,
   onAdvanceWeek,
   onAdvanceMultipleWeeks,
+  onSkipSeasons,
+  onTogglePauseOnEvents,
   onToggleAutoPlay,
   onSetAutoSpeed,
   onGoToTab,
@@ -196,26 +202,26 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           <ArrowRight className="w-4 h-4 stroke-[2.5]" />
         </button>
 
-        {/* Fast-Forward Instant Skip Buttons */}
+        {/* Fast-Forward Instant Skip Buttons (sem interrupção!) */}
         {state.week < WEEKS_PER_SEASON && (
           <div className="grid grid-cols-3 gap-1.5 mt-2">
             <button
               type="button"
-              onClick={() => onAdvanceMultipleWeeks(4)}
+              onClick={() => onAdvanceMultipleWeeks(2)}
               className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 text-[11px] font-black flex items-center justify-center gap-1 active:scale-[0.98] transition cursor-pointer"
-              title="Pula 4 semanas (pausa automaticamente em eventos)"
+              title="Avança exatamente 2 semanas"
             >
               <FastForward className="w-3.5 h-3.5" />
-              +4 Sem.
+              +2 Sem.
             </button>
             <button
               type="button"
-              onClick={() => onAdvanceMultipleWeeks(8)}
+              onClick={() => onAdvanceMultipleWeeks(4)}
               className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-sky-300 text-[11px] font-black flex items-center justify-center gap-1 active:scale-[0.98] transition cursor-pointer"
-              title="Pula 8 semanas (pausa automaticamente em eventos)"
+              title="Avança exatamente 4 semanas (1 mês)"
             >
               <SkipForward className="w-3.5 h-3.5" />
-              +8 Sem.
+              +4 Sem.
             </button>
             <button
               type="button"
@@ -223,7 +229,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 onAdvanceMultipleWeeks(Math.max(1, WEEKS_PER_SEASON - state.week + 1))
               }
               className="py-2 px-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-[11px] font-black flex items-center justify-center gap-1 active:scale-[0.98] transition cursor-pointer"
-              title="Simula até o fim da temporada (pausa em eventos)"
+              title="Pula direto até o encerramento da temporada!"
             >
               <Zap className="w-3.5 h-3.5" />
               Fim Temp.
@@ -231,45 +237,86 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           </div>
         )}
 
-        {/* Auto-Play Continuous Time Control (1x / 2x / 3x Turbo) */}
-        <div className="mt-2 p-2 rounded-xl bg-slate-950/70 border border-slate-800/90 flex items-center justify-between gap-2">
+        {/* Multi-Season Skip (+1 Temporada / +2 Temporadas direto!) */}
+        <div className="grid grid-cols-2 gap-1.5 mt-1.5">
           <button
             type="button"
-            onClick={onToggleAutoPlay}
-            className={`px-3 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1.5 transition cursor-pointer ${
-              autoPlay
-                ? 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse'
-                : 'bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300'
-            }`}
+            onClick={() => onSkipSeasons(1)}
+            className="py-1.5 px-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-[11px] font-black flex items-center justify-center gap-1 active:scale-[0.98] transition cursor-pointer"
           >
-            {autoPlay ? (
-              <>
-                <Pause className="w-3.5 h-3.5" />
-                Pausar Tempo
-              </>
-            ) : (
-              <>
-                <Play className="w-3.5 h-3.5" />
-                Tempo Automático
-              </>
-            )}
+            <Zap className="w-3 h-3" />
+            Pular +1 Temporada
           </button>
+          <button
+            type="button"
+            onClick={() => onSkipSeasons(2)}
+            className="py-1.5 px-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/35 text-purple-200 text-[11px] font-black flex items-center justify-center gap-1 active:scale-[0.98] transition cursor-pointer"
+          >
+            <Zap className="w-3 h-3" />
+            Pular +2 Temporadas
+          </button>
+        </div>
 
-          <div className="flex items-center gap-1">
-            {([1, 2, 3] as const).map((spd) => (
-              <button
-                key={spd}
-                type="button"
-                onClick={() => onSetAutoSpeed(spd)}
-                className={`px-2 py-1 rounded-lg text-[10px] font-black transition cursor-pointer ${
-                  autoSpeed === spd
-                    ? 'bg-emerald-500 text-slate-950 shadow'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                }`}
-              >
-                {spd === 3 ? '3x ⚡' : `${spd}x`}
-              </button>
-            ))}
+        {/* Auto-Play Continuous Time Control (1x / 2x / 3x Turbo) + Pause-on-Events toggle */}
+        <div className="mt-2 p-2 rounded-xl bg-slate-950/70 border border-slate-800/90 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={onToggleAutoPlay}
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1.5 transition cursor-pointer ${
+                autoPlay
+                  ? 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse'
+                  : 'bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300'
+              }`}
+            >
+              {autoPlay ? (
+                <>
+                  <Pause className="w-3.5 h-3.5" />
+                  Pausar Tempo
+                </>
+              ) : (
+                <>
+                  <Play className="w-3.5 h-3.5" />
+                  Tempo Automático
+                </>
+              )}
+            </button>
+
+            <div className="flex items-center gap-1">
+              {([1, 2, 3] as const).map((spd) => (
+                <button
+                  key={spd}
+                  type="button"
+                  onClick={() => onSetAutoSpeed(spd)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-black transition cursor-pointer ${
+                    autoSpeed === spd
+                      ? 'bg-emerald-500 text-slate-950 shadow'
+                      : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                  }`}
+                >
+                  {spd === 3 ? '3x ⚡' : `${spd}x`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-800/80">
+            <span className="text-slate-400">
+              {pauseOnEvents
+                ? 'Pulos param quando surgir evento'
+                : 'Pulos avançam direto sem interrupção'}
+            </span>
+            <button
+              type="button"
+              onClick={onTogglePauseOnEvents}
+              className={`px-2 py-0.5 rounded-md font-black cursor-pointer border ${
+                pauseOnEvents
+                  ? 'bg-amber-500/20 border-amber-400/40 text-amber-200'
+                  : 'bg-slate-900 border-slate-700 text-slate-300'
+              }`}
+            >
+              Pausar Eventos: {pauseOnEvents ? 'SIM' : 'NÃO'}
+            </button>
           </div>
         </div>
 

@@ -2,7 +2,7 @@ import React from 'react';
 import { Award, CheckCircle2, Crown, Vote, XCircle } from 'lucide-react';
 import { GameState } from '../engine/types';
 import { findAnyClub } from '../engine/format';
-import { CEO_INTERVIEW_QUESTIONS } from '../engine/v5Systems';
+import { getCampaignQuestion, getTierInterviewConfig } from '../engine/v5Systems';
 import { ClubBadge } from './ClubBadge';
 
 interface PresidencyCampaignModalProps {
@@ -20,7 +20,10 @@ export const PresidencyCampaignModal: React.FC<PresidencyCampaignModalProps> = (
   if (!camp) return null;
 
   const club = findAnyClub(state, camp.clubId);
-  const currentQ = CEO_INTERVIEW_QUESTIONS[camp.questionIndex];
+  const currentQ = getCampaignQuestion(camp);
+  const totalQs = camp.totalQuestions ?? camp.questionIds?.length ?? 10;
+  const tierCfg = getTierInterviewConfig(camp.tier ?? (camp.isEurope ? 'gigante_mundial' : 'serie_a'));
+  const minPass = camp.minPassScore ?? tierCfg.minPassScore;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
@@ -33,7 +36,7 @@ export const PresidencyCampaignModal: React.FC<PresidencyCampaignModalProps> = (
               <div className="text-[10px] font-black uppercase tracking-wider text-sky-300 flex items-center gap-1">
                 <Crown className="w-3.5 h-3.5" />
                 {camp.stage === 'interview'
-                  ? `Entrevista com CEOs (${camp.questionIndex + 1}/3)`
+                  ? `${tierCfg.label} (${camp.questionIndex + 1}/${totalQs})`
                   : 'Apuração Oficial da Eleição'}
               </div>
               <h2 className="text-lg font-black text-white truncate">{camp.clubName}</h2>
@@ -46,12 +49,20 @@ export const PresidencyCampaignModal: React.FC<PresidencyCampaignModalProps> = (
           {/* CEO Approval Bar */}
           <div className="mt-3.5">
             <div className="flex justify-between text-[11px] font-bold mb-1">
-              <span className="text-slate-300">Aprovação dos CEOs & Conselho</span>
-              <span className="text-sky-300 tabular-nums">{camp.ceoScore}/100</span>
+              <span className="text-slate-300">
+                Aprovação do Conselho (Mín. exigido: {minPass}/100)
+              </span>
+              <span className={`tabular-nums ${camp.ceoScore >= minPass ? 'text-emerald-300' : 'text-amber-300'}`}>
+                {camp.ceoScore}/100
+              </span>
             </div>
-            <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+            <div className="h-2 bg-slate-900 rounded-full overflow-hidden relative">
               <div
-                className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-300"
+                className={`h-full transition-all duration-300 ${
+                  camp.ceoScore >= minPass
+                    ? 'bg-gradient-to-r from-emerald-400 to-teal-300'
+                    : 'bg-gradient-to-r from-sky-400 to-amber-400'
+                }`}
                 style={{ width: `${camp.ceoScore}%` }}
               />
             </div>

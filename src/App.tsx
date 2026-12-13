@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Briefcase,
   CheckCircle2,
@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { AgentSkills, GameState, NegotiationTerms, Offer } from './engine/types';
 import { createNewGame } from './engine/worldGen';
-import { clearSave, importSaveJson, loadGame, saveGame } from './engine/storage';
+import { clearSave, importSaveJson, loadBestGameAsync, loadGame, saveGame } from './engine/storage';
 import { formatMoney } from './engine/format';
 import {
   advanceMultipleWeeks,
@@ -31,6 +31,7 @@ import {
   releaseClientAction,
   scoutPlayerAction,
   sellClubSharesAction,
+  skipSeasonsAction,
   startNextSeason,
   talkToClientAction,
   transferClubFundsAction,
@@ -75,6 +76,7 @@ import {
 import {
   answerCeoInterviewAction,
   closePresidencyCampaign,
+  startDomesticClubPresidencyCampaignAction,
   startPresidencyCampaignAction,
 } from './engine/v5Systems';
 import {
@@ -146,6 +148,24 @@ import {
   openBetSponsoredChatAction,
 } from './engine/v11Systems';
 import { hireExecutiveAdvisorAction } from './engine/v12Systems';
+import {
+  closePresidentTalkAction,
+  hireClubDepartmentStaffAction,
+  hireExecCoachAction,
+  maintainPitchAndIrrigationAction,
+  openPresidentPlayerTalkAction,
+  runClubFanAction,
+  sendPresidentTalkMessageAction,
+  setExecTicketPriceAction,
+  setPitchStyleAction,
+  upgradeExecFacilityAction,
+  upgradePitchSystemAction,
+} from './engine/v13PresidentSystems';
+import {
+  closeChildChatAction,
+  openChildChatAction,
+  sendChildChatMessageAction,
+} from './engine/v13ChildSystems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -162,6 +182,8 @@ import { ClubPurchaseOverlay } from './components/ClubPurchaseOverlay';
 import { BankruptcyModal } from './components/BankruptcyModal';
 import { PlayerChatModal } from './components/PlayerChatModal';
 import { PlayerHistoryModal } from './components/PlayerHistoryModal';
+import { PresidentPlayerTalkModal } from './components/PresidentPlayerTalkModal';
+import { ChildChatModal } from './components/ChildChatModal';
 import { F1RaceModal } from './components/F1RaceModal';
 import { OfflinePwaModal } from './components/OfflinePwaModal';
 import { usePwaOffline } from './pwa';
@@ -179,7 +201,9 @@ export function App() {
   const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [autoPlay, setAutoPlay] = useState(false);
   const [autoSpeed, setAutoSpeed] = useState<1 | 2 | 3>(2);
+  const [pauseOnEvents, setPauseOnEvents] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const latestStateRef = useRef<GameState | null>(null);
   const pwa = usePwaOffline();
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
@@ -216,13 +240,49 @@ export function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Auto-save whenever state changes
+  // Check IndexedDB on mount so saves stored in high-capacity storage are always detected!
   useEffect(() => {
+    let active = true;
+    void loadBestGameAsync().then((best) => {
+      if (active && best) {
+        setSavedExists(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Auto-save whenever state changes (IndexedDB + compacted localStorage, never silent failure!)
+  useEffect(() => {
+    latestStateRef.current = state;
     if (state && state.started) {
-      saveGame(state);
+      const res = saveGame(state);
       setSavedExists(true);
+      if (!res.ok) {
+        showToast('⚠️ Aviso de armazenamento: faça backup em Império → Baixar Save!');
+      }
     }
   }, [state]);
+
+  // Flush save immediately when iPhone Safari / mobile browser goes to background or closes tab
+  useEffect(() => {
+    const flushNow = () => {
+      const cur = latestStateRef.current;
+      if (cur && cur.started) {
+        saveGame(cur);
+      }
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    window.addEventListener('pagehide', flushNow);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('pagehide', flushNow);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
 
   // Auto-Play Continuous Time Loop (1x / 2x / 3x Turbo) with smart pause on modals
   const hasBlockingModal = Boolean(
@@ -231,6 +291,8 @@ export function App() {
       state.activeEvent ||
       state.activeNegotiation ||
       state.activePlayerChat ||
+      state.activePresidentTalk ||
+      state.activeChildChat ||
       state.activeCampaign ||
       state.activeF1Race ||
       state.seasonSummary ||
@@ -253,6 +315,8 @@ export function App() {
           prev.activeEvent ||
           prev.activeNegotiation ||
           prev.activePlayerChat ||
+          prev.activePresidentTalk ||
+          prev.activeChildChat ||
           prev.activeCampaign ||
           prev.activeF1Race ||
           prev.seasonSummary ||
@@ -267,10 +331,24 @@ export function App() {
   }, [autoPlay, autoSpeed, hasBlockingModal]);
 
   const handleContinue = () => {
-    const loaded = loadGame();
-    if (loaded) {
-      setState(loaded);
+    // Load best save across BOTH localStorage and high-capacity IndexedDB!
+    const syncLoaded = loadGame();
+    if (syncLoaded) {
+      setState(syncLoaded);
     }
+    void loadBestGameAsync().then((best) => {
+      if (!best) return;
+      setState((cur) => {
+        if (!cur) return best;
+        const curRank = cur.season * 1000 + cur.week * 10 + (cur.agent?.age ?? 26);
+        const bestRank = best.season * 1000 + best.week * 10 + (best.agent?.age ?? 26);
+        if (bestRank > curRank) {
+          showToast(`✓ Save mais recente recuperado do IndexedDB (Temp. ${best.season}, Idade ${best.agent.age}a)!`);
+          return best;
+        }
+        return cur;
+      });
+    });
   };
 
   const handleStartNew = (agentName: string, agencyName: string) => {
@@ -354,7 +432,12 @@ export function App() {
 
   const handleAdvanceMultipleWeeks = (weeks: number) => {
     if (autoPlay) setAutoPlay(false);
-    runFeedbackAction((prev) => advanceMultipleWeeks(prev, weeks));
+    runFeedbackAction((prev) => advanceMultipleWeeks(prev, weeks, pauseOnEvents));
+  };
+
+  const handleSkipSeasons = (seasons: 1 | 2) => {
+    if (autoPlay) setAutoPlay(false);
+    runFeedbackAction((prev) => skipSeasonsAction(prev, seasons));
   };
 
   const handleToggleAutoPlay = () => {
@@ -630,8 +713,11 @@ export function App() {
               state={state}
               autoPlay={autoPlay}
               autoSpeed={autoSpeed}
+              pauseOnEvents={pauseOnEvents}
               onAdvanceWeek={handleAdvanceWeek}
               onAdvanceMultipleWeeks={handleAdvanceMultipleWeeks}
+              onSkipSeasons={handleSkipSeasons}
+              onTogglePauseOnEvents={() => setPauseOnEvents((v) => !v)}
               onToggleAutoPlay={handleToggleAutoPlay}
               onSetAutoSpeed={(spd) => setAutoSpeed(spd)}
               onGoToTab={(tab) => setActiveTab(tab)}
@@ -692,6 +778,9 @@ export function App() {
               onClubSellPlayer={handleClubSellPlayer}
               onSignOwnClubPlayerAsClient={handleSignProspect}
               onAcceptGiantInvite={(invId) => runFeedbackAction((p) => startPresidencyCampaignAction(p, invId))}
+              onRunDomesticPresidency={(cid) =>
+                runFeedbackAction((p) => startDomesticClubPresidencyCampaignAction(p, cid))
+              }
               onResignExecutive={() => runFeedbackAction((p) => resignExecutivePresidencyAction(p))}
               onHostClubEvent={(evType) => runFeedbackAction((p) => hostClubEventAction(p, evType))}
               onSponsorClub={(cid) => runFeedbackAction((p) => sponsorClubAction(p, cid))}
@@ -724,6 +813,15 @@ export function App() {
               onLaunchSponsorCampaign={() =>
                 runFeedbackAction((p) => launchClubSponsorCampaignAction(p))
               }
+              onMaintainPitch={() => runFeedbackAction((p) => maintainPitchAndIrrigationAction(p))}
+              onSetPitchStyle={(st) => runFeedbackAction((p) => setPitchStyleAction(p, st))}
+              onUpgradePitchSystem={(sys) => runFeedbackAction((p) => upgradePitchSystemAction(p, sys))}
+              onUpgradeExecFacility={(f) => runFeedbackAction((p) => upgradeExecFacilityAction(p, f))}
+              onRunFanAction={(k) => runFeedbackAction((p) => runClubFanAction(p, k))}
+              onHireDeptStaff={(cid) => runFeedbackAction((p) => hireClubDepartmentStaffAction(p, cid))}
+              onHireExecCoach={(cid) => runFeedbackAction((p) => hireExecCoachAction(p, cid))}
+              onSetExecTicketPrice={(pr) => runFeedbackAction((p) => setExecTicketPriceAction(p, pr))}
+              onOpenPresidentTalk={(pid) => runFeedbackAction((p) => openPresidentPlayerTalkAction(p, pid))}
             />
           )}
 
@@ -768,6 +866,15 @@ export function App() {
               onSpendTimeWithChild={(cid, k) =>
                 runFeedbackAction((p) => spendTimeWithChildAction(p, cid, k))
               }
+              onOpenChildChat={(cid) => runFeedbackAction((p) => openChildChatAction(p, cid))}
+              onForceSave={() => {
+                const res = saveGame(state);
+                showToast(
+                  res.ok
+                    ? `💾 Save gravado com sucesso (${Math.round(res.bytes / 1024)} KB • ${res.mode === 'indexeddb+local' ? 'IndexedDB + Local' : res.mode})!`
+                    : '⚠️ Armazenamento local cheio! Use Baixar para salvar o arquivo .json.'
+                );
+              }}
               onCoupleActivity={(k) => runFeedbackAction((p) => coupleActivityAction(p, k))}
               onExtendedCoupleActivity={(k) =>
                 runFeedbackAction((p) => extendedCoupleActivityAction(p, k))
@@ -1005,6 +1112,30 @@ export function App() {
             state={state}
             playerId={inspectHistoryPlayerId}
             onClose={() => setInspectHistoryPlayerId(null)}
+          />
+        )}
+
+        {state.activePresidentTalk && !state.bankrupt && (
+          <PresidentPlayerTalkModal
+            state={state}
+            onSend={(txt, tone) =>
+              setState((prev) => (prev ? sendPresidentTalkMessageAction(prev, txt, tone) : prev))
+            }
+            onClose={() =>
+              setState((prev) => (prev ? closePresidentTalkAction(prev) : prev))
+            }
+          />
+        )}
+
+        {state.activeChildChat && !state.bankrupt && (
+          <ChildChatModal
+            state={state}
+            onSend={(txt) =>
+              setState((prev) => (prev ? sendChildChatMessageAction(prev, txt) : prev))
+            }
+            onClose={() =>
+              setState((prev) => (prev ? closeChildChatAction(prev) : prev))
+            }
           />
         )}
       </div>

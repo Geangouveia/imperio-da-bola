@@ -801,7 +801,7 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
       terms.transferFee * (Math.min(12, terms.commissionPct) / 100) * 0.65 +
         terms.signOnBonus * 0.15
     );
-    const commissionEarned = Math.round(grossCommission * 0.78); // after taxes & legal fees
+    const commissionEarned = Math.round(grossCommission * 0.68); // V13: 32% IRPJ, ISS e taxas FIFA/jurídicas
     let loanPaidOffNote = '';
     let netCommission = commissionEarned;
 
@@ -828,10 +828,10 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
     cashDelta = netCommission;
     totalCommissions += commissionEarned;
     repDelta = isTargetEurope
-      ? 9
+      ? 6
       : 'division' in targetClub && targetClub.division === 1
-        ? 5
-        : 3;
+        ? 3
+        : 2;
     xpGain = isTargetEurope ? 120 : 70;
     if (isTargetEurope) newsCategory = 'europa';
 

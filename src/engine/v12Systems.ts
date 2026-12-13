@@ -22,7 +22,7 @@ export const EXECUTIVE_ADVISORS: ExecutiveAdvisor[] = [
     specialty: 'Relatórios Básicos',
     rating: 62,
     accuracy: 0.62,
-    weeklySalary: 3_000,
+    weeklySalary: 1_200,
     hireCost: 0,
     bio: 'Barato e esforçado, mas às vezes se confunde nos números e dá conselhos arriscados.',
   },

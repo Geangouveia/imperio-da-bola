@@ -473,10 +473,10 @@ export function closePlayerChatAction(state: GameState): GameState {
 
 export function getExtraFacilityUpgradeCost(level: number): number {
   const costs: Record<number, number> = {
-    1: 220_000,
-    2: 540_000,
-    3: 1_250_000,
-    4: 2_600_000,
+    1: 420_000,
+    2: 1_050_000,
+    3: 2_400_000,
+    4: 5_200_000,
   };
   return costs[level] ?? 0;
 }
@@ -553,25 +553,25 @@ export const STADIUM_LAND_TIERS = [
     id: 'land_62k',
     tierName: 'Terreno Arena Moderna (62.000 lugares)',
     targetCapacity: 62_000,
-    landCost: 2_200_000,
-    buildCost: 4_800_000,
-    buildWeeks: 12,
+    landCost: 4_500_000,
+    buildCost: 9_800_000,
+    buildWeeks: 14,
   },
   {
     id: 'land_92k',
     tierName: 'Mega Terreno Metropolitano (92.000 lugares)',
     targetCapacity: 92_000,
-    landCost: 4_800_000,
-    buildCost: 10_500_000,
-    buildWeeks: 16,
+    landCost: 9_600_000,
+    buildCost: 21_000_000,
+    buildWeeks: 18,
   },
   {
     id: 'land_115k',
     tierName: 'Complexo Arena Padrão Copa (115.000 lugares)',
     targetCapacity: 115_000,
-    landCost: 8_800_000,
-    buildCost: 19_000_000,
-    buildWeeks: 20,
+    landCost: 17_500_000,
+    buildCost: 38_000_000,
+    buildWeeks: 22,
   },
 ];
 

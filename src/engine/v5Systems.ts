@@ -5,6 +5,8 @@ import {
   NewsItem,
   Player,
   PresidencyCampaignState,
+  PresidencyTier,
+  PresidentInvite,
   RivalAgency,
 } from './types';
 import {
@@ -456,6 +458,7 @@ export function applyEndOfSeasonGlobalAwards(state: GameState): {
 // =========================================================================
 
 export interface InterviewQuestion {
+  id: string;
   asker: string;
   question: string;
   options: {
@@ -466,83 +469,299 @@ export interface InterviewQuestion {
   }[];
 }
 
-export const CEO_INTERVIEW_QUESTIONS: InterviewQuestion[] = [
+export const BOARD_INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
-    asker: 'CEO do Conselho Executivo',
+    id: 'q_ffp',
+    asker: 'CFO & Comitê de Fair Play Financeiro',
     question:
-      '"Como você pretende equilibrar contratações de estrelas globais com o Fair Play Financeiro e a saúde do caixa do clube?"',
+      '"Como você vai equilibrar contratações de impacto com o teto do Fair Play Financeiro sem quebrar o fluxo de caixa do clube?"',
     options: [
       {
-        id: 'balanced_growth',
-        label: 'Unir base forte, receitas de arena/shows e contratações cirúrgicas',
-        scoreDelta: 24,
-        reaction: 'Os CEOs acenaram em aprovação — visão moderna e sustentável!',
+        id: 'ffp_spend_all',
+        label: 'Fazer empréstimos bancários pesados e comprar 4 estrelas já nesta janela',
+        scoreDelta: -10,
+        reaction: 'O CFO fechou a pasta irritado — risco grave de punição esportiva e dívida!',
       },
       {
-        id: 'spend_all',
-        label: 'Gastar todo o caixa em galácticos já na primeira semana!',
-        scoreDelta: 6,
-        reaction: 'O diretor financeiro franziu a testa com o risco de endividamento.',
+        id: 'ffp_balanced',
+        label: 'Receita recorrente de arena/patrocínios + base estruturada e compras cirúrgicas',
+        scoreDelta: 11,
+        reaction: 'Excelente! O comitê financeiro elogiou a disciplina e sustentabilidade.',
       },
       {
-        id: 'only_youth',
-        label: 'Vender as estrelas e jogar apenas com garotos de 18 anos',
-        scoreDelta: 10,
-        reaction: 'Os conselheiros duvidaram se isso garante títulos imediatos.',
+        id: 'ffp_only_youth',
+        label: 'Vender metade dos titulares imediatamente e jogar só com sub-20',
+        scoreDelta: -3,
+        reaction: 'Os conselheiros temem queda técnica brusca e revolta nas arquibancadas.',
       },
     ],
   },
   {
+    id: 'q_conflict',
     asker: 'Presidente do Conselho Deliberativo',
     question:
-      '"Você construiu fama como empresário de jogadores. Como garante aos sócios que não haverá conflito de interesses ao assumir o clube?"',
+      '"Você construiu carreira como empresário de atletas. Que garantias institucionais dará aos sócios contra conflito de interesses?"',
     options: [
       {
-        id: 'full_resign_audit',
-        label: 'Renúncia total à agência + auditoria independente em cada transferência',
-        scoreDelta: 26,
-        reaction: 'Aplausos na sala! Transparência total conquistou os votos indecisos.',
+        id: 'conf_full_audit',
+        label: 'Renúncia formal à agência + compliance independente auditando cada negociação',
+        scoreDelta: 12,
+        reaction: 'Aplausos no conselho! Transparência total ganhou os votos indecisos.',
       },
       {
-        id: 'trust_me',
-        label: 'Minha palavra basta — conheço todo mundo no futebol!',
-        scoreDelta: 8,
-        reaction: 'Parte do conselho achou a resposta arrogante e pouco institucional.',
+        id: 'conf_trust',
+        label: 'Minha palavra basta — conheço o mercado melhor do que qualquer auditor',
+        scoreDelta: -5,
+        reaction: 'Soou arrogante; conselheiros mais conservadores ficaram desconfiados.',
       },
       {
-        id: 'family_run',
-        label: 'Vou passar a agência para um parente administrar por fora',
-        scoreDelta: -10,
-        reaction: 'VAIAS! Os CEOs odiaram a ideia de conflito de interesse disfarçado!',
+        id: 'conf_relative',
+        label: 'Passar minha agência para um parente administrar nos bastidores',
+        scoreDelta: -14,
+        reaction: 'VAIAS! O conselho rejeitou duramente qualquer conflito disfarçado!',
       },
     ],
   },
   {
-    asker: 'Diretor de Futebol & Representante dos Sócios',
+    id: 'q_dressing_room',
+    asker: 'Diretor de Futebol & Ídolo Histórico',
     question:
-      '"Qual é o seu compromisso de resultado na primeira temporada se vencer a eleição hoje?"',
+      '"Um craque titular absoluto chega atrasado em dois treinos antes de um clássico decisivo e ameaça ir à imprensa se for barrado. O que você faz?"',
     options: [
       {
-        id: 'ambitious_smart',
-        label: 'Brigar por títulos com futebol dominante e estádio sempre lotado!',
-        scoreDelta: 24,
-        reaction: 'Discurso firme e realista — a chapa de oposição sentiu o golpe!',
+        id: 'dr_private_firm',
+        label: 'Reunião fechada com treinador e atleta: multa interna disciplinar, mas proteção pública ao vestiário',
+        scoreDelta: 11,
+        reaction: 'Liderança madura! Autoridade sem transformar o vestiário em circo midiático.',
       },
       {
-        id: 'modest_safe',
-        label: 'Apenas arrumar a casa e ficar no meio da tabela',
-        scoreDelta: 4,
-        reaction: 'Os sócios de um gigante esperam muito mais ambição!',
+        id: 'dr_ignore',
+        label: 'Fingir que nada aconteceu porque precisamos dos gols dele no clássico',
+        scoreDelta: -9,
+        reaction: 'O ídolo balançou a cabeça: "Isso destrói o respeito de todo o elenco!"',
       },
       {
-        id: 'impossible_promise',
-        label: 'Prometo vencer 100% dos jogos sem empatar nenhum!',
-        scoreDelta: 9,
-        reaction: 'Alguns riram — soou populista demais para os investidores.',
+        id: 'dr_public_fight',
+        label: 'Dar coletiva detonando o jogador ao vivo na TV para mostrar quem manda',
+        scoreDelta: -7,
+        reaction: 'Os diretores alertaram que isso desvaloriza o passe e racha o vestiário.',
+      },
+    ],
+  },
+  {
+    id: 'q_crisis',
+    asker: 'Representante das Torcidas & Sócios',
+    question:
+      '"O time perde 3 partidas seguidas, a torcida protesta no CT e a imprensa pede a cabeça do técnico. Qual é a sua postura como Presidente?"',
+    options: [
+      {
+        id: 'cr_panic_fire',
+        label: 'Demitir o treinador no vestiário mesmo antes da coletiva para acalmar as redes',
+        scoreDelta: -8,
+        reaction: 'Conselho reprovou: gestão por impulso nas redes sociais custa caro.',
+      },
+      {
+        id: 'cr_eval_data',
+        label: 'Avaliar desempenho interno com Diretor Esportivo, blindar elenco e só trocar com substituto planejado',
+        scoreDelta: 11,
+        reaction: 'Os executivos aprovaram o sangue frio e o planejamento profissional!',
+      },
+      {
+        id: 'cr_blame_fans',
+        label: 'Criticar publicamente a torcida por não apoiar o clube nas derrotas',
+        scoreDelta: -12,
+        reaction: 'PÉSSIMA REAÇÃO! Comprar briga com a arquibancada afundou sua aprovação!',
+      },
+    ],
+  },
+  {
+    id: 'q_stadium_pitch',
+    asker: 'Diretor de Operações & Infraestrutura',
+    question:
+      '"O estádio precisa de modernização no gramado, irrigação e camarotes VIP, mas o departamento de futebol pede reforços imediatos. Como priorizar?"',
+    options: [
+      {
+        id: 'st_phased',
+        label: 'Plano em fases: irrigação e gramado agora (reduz lesões) + reforma de arena financiada por naming rights',
+        scoreDelta: 11,
+        reaction: 'Visão de CEO de elite! Resolve performance em campo sem asfixiar o caixa.',
+      },
+      {
+        id: 'st_ignore_pitch',
+        label: 'Esquecer gramado e estádio; torcida só quer saber de contratação bombástica',
+        scoreDelta: -7,
+        reaction: 'Departamento médico alertou que gramado ruim causa lesões milionárias.',
+      },
+      {
+        id: 'st_halt_football',
+        label: 'Congelar contratações por 3 anos para construir camarotes de luxo',
+        scoreDelta: -4,
+        reaction: 'Risco esportivo alto demais — sem resultado em campo a arena esvazia.',
+      },
+    ],
+  },
+  {
+    id: 'q_global_brand',
+    asker: 'VP de Marketing & Direitos Comerciais',
+    question:
+      '"Como você pretende multiplicar as receitas comerciais e internacionais do clube nos próximos dois anos?"',
+    options: [
+      {
+        id: 'mk_jack_tickets',
+        label: 'Triplicar o preço de todos os ingressos populares imediatamente',
+        scoreDelta: -11,
+        reaction: 'Conselheiros protestaram: esvazia o estádio e afasta a alma da torcida!',
+      },
+      {
+        id: 'mk_ecosystem',
+        label: 'Segmentar ingressos (popular + camarotes), eventos na arena, sócio-torcedor e turnês/patrocínios globais',
+        scoreDelta: 11,
+        reaction: 'O VP de Marketing anotou tudo — estratégia comercial impecável!',
+      },
+      {
+        id: 'mk_wait',
+        label: 'Esperar apenas pela cota tradicional de TV e venda eventual de jogadores',
+        scoreDelta: -6,
+        reaction: 'Modelo ultrapassado — o conselho busca expansão moderna de receitas.',
+      },
+    ],
+  },
+  {
+    id: 'q_veteran_idol',
+    asker: 'Comitê de Contratos & Elenco',
+    question:
+      '"Um ídolo de 34 anos entra no último ano de contrato exigindo 4 anos de renovação com o maior salário do elenco. Qual sua estratégia?"',
+    options: [
+      {
+        id: 'vet_perf_clause',
+        label: 'Propor 1+1 ano com salário-base equilibrado + bônus altos por jogos, gols e títulos + plano pós-carreira',
+        scoreDelta: 12,
+        reaction: 'Brilhante! Respeita o ídolo protegendo o orçamento do clube.',
+      },
+      {
+        id: 'vet_give_all',
+        label: 'Assinar os 4 anos com salário recorde para evitar qualquer desgaste na imprensa',
+        scoreDelta: -8,
+        reaction: 'O diretor financeiro alertou que isso engessa a folha por anos!',
+      },
+      {
+        id: 'vet_bench_force',
+        label: 'Afastar o ídolo para treinar separado até ele aceitar reduzir o salário à força',
+        scoreDelta: -10,
+        reaction: 'O vestiário e a torcida odiariam essa falta de respeito com um ídolo.',
+      },
+    ],
+  },
+  {
+    id: 'q_academy_vs_stars',
+    asker: 'Chefe de Scout & Categorias de Base',
+    question:
+      '"Qual o equilíbrio ideal entre formar joias da base e contratar jogadores prontos no mercado?"',
+    options: [
+      {
+        id: 'ac_hybrid',
+        label: 'Espinha dorsal experiente aliada à transição real de 3 a 4 joias da base por temporada com scout global',
+        scoreDelta: 11,
+        reaction: 'Aprovado em unanimidade — modelo dos clubes mais vencedores do planeta!',
+      },
+      {
+        id: 'ac_sell_kids',
+        label: 'Vender toda joia de 17 anos na primeira proposta para comprar veteranos de 32 anos',
+        scoreDelta: -8,
+        reaction: 'O chefe da base reprovou: "Assim nunca teremos retorno esportivo nem financeiro!"',
+      },
+      {
+        id: 'ac_no_transfers',
+        label: 'Proibir contratações externas e depender 100% da base',
+        scoreDelta: -3,
+        reaction: 'Idealista demais para um clube pressionado por resultados imediatos.',
+      },
+    ],
+  },
+  {
+    id: 'q_media_leaks',
+    asker: 'Diretor de Comunicação & Compliance',
+    question:
+      '"Um jornalista influente vaza valores confidenciais de uma negociação sigilosa e pressiona por uma entrevista exclusiva. Como reagir?"',
+    options: [
+      {
+        id: 'md_calm_audit',
+        label: 'Manter silêncio institucional na negociação, investigar vazamento interno e falar só com contrato assinado',
+        scoreDelta: 10,
+        reaction: 'Postura de clube grande! Protegeu o poder de barganha nas tratativas.',
+      },
+      {
+        id: 'md_leak_more',
+        label: 'Vazar salários do rival em retaliação para desviar o assunto',
+        scoreDelta: -9,
+        reaction: 'O conselho considerou a atitude amadora e perigosa juridicamente.',
+      },
+      {
+        id: 'md_confirm_live',
+        label: 'Confirmar todos os números ao vivo na TV para ganhar curtidas da torcida',
+        scoreDelta: -8,
+        reaction: 'Isso inflaciona o passe do jogador e pode melar a contratação na hora!',
+      },
+    ],
+  },
+  {
+    id: 'q_first_year_goal',
+    asker: 'Conselho Geral dos Sócios & Acionistas',
+    question:
+      '"Para encerrar esta sabatina: qual é o seu compromisso concreto de resultado na primeira temporada se vencer a eleição hoje?"',
+    options: [
+      {
+        id: 'fg_realistic_ambition',
+        label: 'Brigar pelo topo das competições com futebol competitivo, casa cheia e gestão auditada!',
+        scoreDelta: 11,
+        reaction: 'Discurso firme, ambicioso e realista — a chapa de oposição sentiu o golpe!',
+      },
+      {
+        id: 'fg_modest',
+        label: 'Apenas arrumar a papelada sem prometer briga por objetivos esportivos',
+        scoreDelta: -6,
+        reaction: 'Os sócios esperam muito mais garra e ambição esportiva!',
+      },
+      {
+        id: 'fg_populist',
+        label: 'Prometo vencer 100% dos jogos do ano sem empatar ou perder nenhum!',
+        scoreDelta: -7,
+        reaction: 'Os CEOs riram — promessa populista sem credibilidade profissional.',
       },
     ],
   },
 ];
+
+export const CEO_INTERVIEW_QUESTIONS = BOARD_INTERVIEW_QUESTIONS;
+
+export function getTierInterviewConfig(tier: PresidencyTier): {
+  totalQuestions: number;
+  minPassScore: number;
+  baseScore: number;
+  label: string;
+} {
+  if (tier === 'gigante_mundial') {
+    return { totalQuestions: 10, minPassScore: 80, baseScore: 14, label: 'Sabatina Rígida • Gigante Mundial' };
+  }
+  if (tier === 'serie_a') {
+    return { totalQuestions: 7, minPassScore: 70, baseScore: 22, label: 'Entrevista Forte • Clube Série A' };
+  }
+  if (tier === 'serie_bc') {
+    return { totalQuestions: 5, minPassScore: 60, baseScore: 30, label: 'Entrevista Mediana • Série B/C' };
+  }
+  return { totalQuestions: 3, minPassScore: 50, baseScore: 38, label: 'Conversa Direta • Série D' };
+}
+
+export function getCampaignQuestion(
+  camp: PresidencyCampaignState
+): InterviewQuestion | null {
+  const ids = camp.questionIds;
+  if (ids && ids.length > 0) {
+    const qid = ids[camp.questionIndex];
+    return BOARD_INTERVIEW_QUESTIONS.find((q) => q.id === qid) ?? null;
+  }
+  return BOARD_INTERVIEW_QUESTIONS[camp.questionIndex] ?? null;
+}
 
 const OPPONENT_NAMES = [
   'Rodolfo Landim Jr.',
@@ -551,16 +770,16 @@ const OPPONENT_NAMES = [
   'Leila Monteiro',
   'Joan Laporta Filho',
   'Marco Aurélio Cunha Neto',
+  'Bap Teixeira',
+  'Mário Bittencourt Neto',
 ];
 
-export function startPresidencyCampaignAction(
+function launchPresidencyCampaignInternal(
   state: GameState,
-  inviteId: string
+  invite: PresidentInvite
 ): { state: GameState; feedback: string } {
-  const invite = state.presidentInvites.find((i) => i.id === inviteId);
-  if (!invite) return { state, feedback: 'Convite não encontrado.' };
   if (state.executivePresidency) {
-    return { state, feedback: 'Você já preside um clube gigante!' };
+    return { state, feedback: 'Você já preside um clube!' };
   }
   const blockedUntil = state.failedElections?.[invite.clubId];
   if (blockedUntil && state.season < blockedUntil) {
@@ -588,23 +807,37 @@ export function startPresidencyCampaignAction(
     };
   }
 
+  const tier: PresidencyTier =
+    invite.tier ?? (invite.isEurope ? 'gigante_mundial' : 'serie_a');
+  const cfg = getTierInterviewConfig(tier);
+  const selectedIds = BOARD_INTERVIEW_QUESTIONS.slice(0, cfg.totalQuestions).map((q) => q.id);
+  const opponentName = pick(OPPONENT_NAMES);
+
+  const hasInvite = state.presidentInvites.some((i) => i.id === invite.id);
+  const nextInvites = hasInvite ? state.presidentInvites : [...state.presidentInvites, invite];
+
   const campaign: PresidencyCampaignState = {
     inviteId: invite.id,
     clubId: invite.clubId,
     clubName: invite.clubName,
     isEurope: invite.isEurope,
+    tier,
+    totalQuestions: cfg.totalQuestions,
+    minPassScore: cfg.minPassScore,
+    questionIds: selectedIds,
     stage: 'interview',
     questionIndex: 0,
-    ceoScore: 22 + Math.floor(state.agent.skills.influence * 1.5),
-    opponentName: pick(OPPONENT_NAMES),
+    ceoScore: clamp(cfg.baseScore + Math.floor(state.agent.skills.influence * 0.9), 10, 48),
+    opponentName,
     feedbackLog: [
-      `Campanha oficializada no ${invite.clubName}! Você vai encarar 3 perguntas dos CEOs antes da votação do Conselho contra ${pick(OPPONENT_NAMES)}.`,
+      `${cfg.label} no ${invite.clubName}! Você encarará ${cfg.totalQuestions} perguntas rigorosas (meta mínima: ${cfg.minPassScore}/100) antes da votação contra ${opponentName}.`,
     ],
   };
 
   return {
     state: {
       ...state,
+      presidentInvites: nextInvites,
       agent: {
         ...state.agent,
         cash: state.agent.cash - invite.campaignCost,
@@ -622,8 +855,53 @@ export function startPresidencyCampaignAction(
         ...state.financeLogs,
       ].slice(0, 60),
     },
-    feedback: `🏛️ Candidatura registrada no ${invite.clubName}! Encare a entrevista com os CEOs!`,
+    feedback: `🏛️ Candidatura registrada no ${invite.clubName}! Encare as ${cfg.totalQuestions} perguntas da sabatina!`,
   };
+}
+
+export function startPresidencyCampaignAction(
+  state: GameState,
+  inviteId: string
+): { state: GameState; feedback: string } {
+  const invite = state.presidentInvites.find((i) => i.id === inviteId);
+  if (!invite) return { state, feedback: 'Convite não encontrado.' };
+  return launchPresidencyCampaignInternal(state, invite);
+}
+
+export function startDomesticClubPresidencyCampaignAction(
+  state: GameState,
+  clubId: string
+): { state: GameState; feedback: string } {
+  const club = state.clubs.find((c) => c.id === clubId);
+  if (!club) return { state, feedback: 'Clube não encontrado.' };
+
+  const tier: PresidencyTier =
+    club.division === 1 ? 'serie_a' : club.division <= 3 ? 'serie_bc' : 'serie_d';
+  const minRep =
+    club.division === 1 ? 68 : club.division === 2 ? 46 : club.division === 3 ? 34 : 20;
+  const minDeals =
+    club.division === 1 ? 8 : club.division === 2 ? 5 : club.division === 3 ? 3 : 1;
+  const campaignCost =
+    club.division === 1 ? 320_000 : club.division === 2 ? 140_000 : club.division === 3 ? 65_000 : 28_000;
+  const weeklySalary =
+    club.division === 1 ? 85_000 : club.division === 2 ? 42_000 : club.division === 3 ? 22_000 : 12_000;
+
+  const existing = state.presidentInvites.find((i) => i.clubId === club.id);
+  const invite: PresidentInvite = existing ?? {
+    id: `inv_dom_${club.id}`,
+    clubId: club.id,
+    clubName: club.name,
+    isEurope: false,
+    tier,
+    weeklySalary,
+    transferBudget: Math.max(club.cash, club.division === 1 ? 18_000_000 : 2_000_000),
+    minReputation: minRep,
+    minDealsClosed: minDeals,
+    campaignCost,
+    targetDescription: `${getTierInterviewConfig(tier).totalQuestions} perguntas • Exige Rep ${minRep} e ${minDeals}+ negócios`,
+  };
+
+  return launchPresidencyCampaignInternal(state, invite);
 }
 
 export function answerCeoInterviewAction(
@@ -633,16 +911,21 @@ export function answerCeoInterviewAction(
   const camp = state.activeCampaign;
   if (!camp || camp.stage !== 'interview') return state;
 
-  const q = CEO_INTERVIEW_QUESTIONS[camp.questionIndex];
+  const q = getCampaignQuestion(camp);
   const opt = q?.options.find((o) => o.id === optionId);
   if (!opt) return state;
 
-  const nextScore = clamp(camp.ceoScore + opt.scoreDelta, 5, 100);
-  const nextLog = [...camp.feedbackLog, `Pergunta ${camp.questionIndex + 1}: ${opt.reaction}`];
+  const totalQs = camp.totalQuestions ?? camp.questionIds?.length ?? BOARD_INTERVIEW_QUESTIONS.length;
+  const tier: PresidencyTier = camp.tier ?? (camp.isEurope ? 'gigante_mundial' : 'serie_a');
+  const cfg = getTierInterviewConfig(tier);
+
+  const stepScale = totalQs <= 3 ? 1.85 : totalQs <= 5 ? 1.35 : totalQs <= 7 ? 1.1 : 0.85;
+  const scaledDelta = Math.round(opt.scoreDelta * stepScale);
+  const nextScore = clamp(camp.ceoScore + scaledDelta, 0, 100);
+  const nextLog = [...camp.feedbackLog, `P${camp.questionIndex + 1}/${totalQs}: ${opt.reaction}`];
   const nextIndex = camp.questionIndex + 1;
 
-  // Still more questions?
-  if (nextIndex < CEO_INTERVIEW_QUESTIONS.length) {
+  if (nextIndex < totalQs) {
     return {
       ...state,
       activeCampaign: {
@@ -654,20 +937,26 @@ export function answerCeoInterviewAction(
     };
   }
 
-  // FINAL STAGE: ELECTION COUNTING!
-  // Tough realistic formula: needs great CEO interview + high reputation + influence!
-  const repFactor = (state.agent.reputation - 55) * 0.35;
-  const influenceFactor = state.agent.skills.influence * 1.1;
-  const trophyBonus = state.agent.trophiesAsOwner * 4;
-  const randomness = randInt(-6, 6);
+  const minPass = camp.minPassScore ?? cfg.minPassScore;
+  const passedBoard = nextScore >= minPass;
 
-  const playerVotePct = clamp(
-    Math.round(nextScore * 0.56 + repFactor + influenceFactor + trophyBonus + randomness),
-    18,
-    78
+  const repBonus =
+    (state.agent.reputation - (tier === 'gigante_mundial' ? 75 : tier === 'serie_a' ? 60 : 35)) *
+    0.25;
+  const influenceFactor = state.agent.skills.influence * 0.85;
+  const trophyBonus = state.agent.trophiesAsOwner * 3;
+  const randomness = randInt(-5, 5);
+
+  let playerVotePct = clamp(
+    Math.round(nextScore * 0.62 + repBonus + influenceFactor + trophyBonus + randomness),
+    14,
+    82
   );
+  if (!passedBoard && playerVotePct > 48) {
+    playerVotePct = clamp(Math.round(nextScore * 0.55), 18, 47);
+  }
   const opponentVotePct = 100 - playerVotePct;
-  const won = playerVotePct > 50;
+  const won = passedBoard && playerVotePct > 50;
 
   let nextState: GameState = {
     ...state,
@@ -675,7 +964,12 @@ export function answerCeoInterviewAction(
       ...camp,
       stage: 'election_result',
       ceoScore: nextScore,
-      feedbackLog: nextLog,
+      feedbackLog: [
+        ...nextLog,
+        passedBoard
+          ? `✅ Aprovado na sabatina (${nextScore}/${minPass} mín.)! Urnas abertas...`
+          : `❌ Reprovado na sabatina rigorosa (${nextScore}/100 — mínimo exigido: ${minPass}/100)!`,
+      ],
       playerVotePct,
       opponentVotePct,
       won,
@@ -683,7 +977,6 @@ export function answerCeoInterviewAction(
   };
 
   if (won) {
-    // Officially assume giant club presidency (resigning agency!)
     nextState = acceptGiantPresidencyAction(nextState, camp.inviteId).state;
     nextState = {
       ...nextState,
@@ -691,14 +984,13 @@ export function answerCeoInterviewAction(
         ...camp,
         stage: 'election_result',
         ceoScore: nextScore,
-        feedbackLog: nextLog,
+        feedbackLog: nextState.activeCampaign?.feedbackLog ?? nextLog,
         playerVotePct,
         opponentVotePct,
         won: true,
       },
     };
   } else {
-    // Lost election! Blocked until next season + press headline
     nextState = {
       ...nextState,
       agent: {
@@ -717,7 +1009,9 @@ export function answerCeoInterviewAction(
           category: 'clube' as const,
           highlight: true,
           headline: `🗳️ DERROTA NAS URNAS! ${state.agent.name} perde eleição no ${camp.clubName} (${playerVotePct}%)`,
-          body: `O candidato ${camp.opponentName} venceu com ${opponentVotePct}% dos votos do conselho e barrou a entrada do empresário.`,
+          body: passedBoard
+            ? `O candidato ${camp.opponentName} venceu com ${opponentVotePct}% dos votos do conselho.`
+            : `O conselho reprovou o candidato na entrevista técnica (${nextScore}/${minPass} exigidos) e elegeu ${camp.opponentName}.`,
         },
         ...nextState.news,
       ].slice(0, 45),

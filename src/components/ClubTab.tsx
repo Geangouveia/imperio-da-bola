@@ -20,7 +20,7 @@ import {
   UserCog,
   Users,
 } from 'lucide-react';
-import { Club, Division, GameState, Player } from '../engine/types';
+import { Club, ClubDepartmentStaff, ClubPitchOps, ClubPitchStyle, Division, GameState, Player } from '../engine/types';
 import {
   findAnyClub,
   formatMoney,
@@ -50,6 +50,12 @@ import {
   getClubWeeklyNetEstimate,
   getFacilityUpgradeCost,
 } from '../engine/simulation';
+import {
+  CLUB_DEPT_ROLE_LABELS,
+  CLUB_STAFF_CANDIDATES,
+  ELITE_COACH_CANDIDATES,
+} from '../engine/v13PresidentSystems';
+import { createDefaultPitchOps } from '../engine/storage';
 import { ClubBadge } from './ClubBadge';
 
 interface ClubTabProps {
@@ -64,6 +70,7 @@ interface ClubTabProps {
   onClubSellPlayer: (playerId: string, buyerClubId: string) => void;
   onSignOwnClubPlayerAsClient: (playerId: string) => void;
   onAcceptGiantInvite: (inviteId: string) => void;
+  onRunDomesticPresidency: (clubId: string) => void;
   onResignExecutive: () => void;
   onHostClubEvent: (eventType: 'promo_tickets' | 'mega_show' | 'fan_fest' | 'stadium_tour') => void;
   onSponsorClub: (clubId: string) => void;
@@ -84,6 +91,16 @@ interface ClubTabProps {
   onDelegateSponsorsToPresident: () => void;
   onRefreshClubSponsorOffers: () => void;
   onLaunchSponsorCampaign: () => void;
+  // V13 FM/FIFA President Immersion Actions
+  onMaintainPitch: () => void;
+  onSetPitchStyle: (style: ClubPitchStyle) => void;
+  onUpgradePitchSystem: (system: 'irrigation' | 'drainage' | 'lighting') => void;
+  onUpgradeExecFacility: (facility: 'stadium' | 'training' | 'youth') => void;
+  onRunFanAction: (kind: 'mosaico_3d' | 'reuniao_organizada' | 'show_intervalo' | 'treino_aberto') => void;
+  onHireDeptStaff: (candidateId: string) => void;
+  onHireExecCoach: (coachId: string) => void;
+  onSetExecTicketPrice: (price: number) => void;
+  onOpenPresidentTalk: (playerId: string) => void;
 }
 
 const STADIUM_CAPACITIES: Record<number, string> = {
@@ -106,6 +123,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   onClubSellPlayer,
   onSignOwnClubPlayerAsClient,
   onAcceptGiantInvite,
+  onRunDomesticPresidency,
   onResignExecutive,
   onHostClubEvent,
   onSponsorClub,
@@ -126,6 +144,15 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   onDelegateSponsorsToPresident,
   onRefreshClubSponsorOffers,
   onLaunchSponsorCampaign,
+  onMaintainPitch,
+  onSetPitchStyle,
+  onUpgradePitchSystem,
+  onUpgradeExecFacility,
+  onRunFanAction,
+  onHireDeptStaff,
+  onHireExecCoach,
+  onSetExecTicketPrice,
+  onOpenPresidentTalk,
 }) => {
   const ownedClub = state.ownedClubId
     ? state.clubs.find((c) => c.id === state.ownedClubId) ?? null
@@ -134,8 +161,19 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   const execClub = exec ? findAnyClub(state, exec.clubId) : null;
 
   const [presidentSubTab, setPresidentSubTab] = useState<
-    'overview' | 'campaign' | 'events' | 'sponsors' | 'president' | 'squad' | 'buy' | 'coach' | 'market_clubs'
+    | 'overview'
+    | 'pitch_ops'
+    | 'dept_staff'
+    | 'campaign'
+    | 'events'
+    | 'sponsors'
+    | 'president'
+    | 'squad'
+    | 'buy'
+    | 'coach'
+    | 'market_clubs'
   >('overview');
+  const [execSubTab, setExecSubTab] = useState<'pitch' | 'fans' | 'staff' | 'squad' | 'table'>('pitch');
   const [arenaNameInput, setArenaNameInput] = useState('');
   const [clubDivFilter, setClubDivFilter] = useState<Division | 'giants' | 'nations'>(4);
   const [posFilter, setPosFilter] = useState<string>('ALL');
@@ -229,13 +267,322 @@ export const ClubTab: React.FC<ClubTabProps> = ({
     </div>
   );
 
-  // ===== EXECUTIVE PRESIDENCY OF A EUROPEAN GIANT (e.g., MANCHESTER CITY / REAL MADRID) =====
+  // ===== V13 SHARED FM/FIFA PANELS: GRAMADO/IRRIGAÇÃO, TORCIDA & PROFISSIONAIS =====
+  const renderPitchAndFansPanel = (
+    clubName: string,
+    pitchOps: ClubPitchOps,
+    fanSat: number,
+    isEuropeExec: boolean,
+    execMeta?: { stadiumLevel: number; trainingLevel: number; youthLevel: number; ticketPrice: number }
+  ) => (
+    <div className="space-y-3">
+      {/* Gramado & Irrigação */}
+      <div className="bg-[#101927] border border-emerald-500/35 rounded-2xl p-3.5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-black uppercase text-emerald-300">
+            🌱 Gramado, Irrigação & Arena — {clubName}
+          </div>
+          <span className="text-xs font-black text-emerald-400 tabular-nums">
+            Qualidade {pitchOps.grassQuality}%
+          </span>
+        </div>
+        <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+          <div
+            className={`h-full transition-all ${
+              pitchOps.grassQuality >= 75
+                ? 'bg-emerald-500'
+                : pitchOps.grassQuality >= 50
+                  ? 'bg-amber-400'
+                  : 'bg-rose-500'
+            }`}
+            style={{ width: `${pitchOps.grassQuality}%` }}
+          />
+        </div>
+
+        <button
+          type="button"
+          disabled={pitchOps.maintainedThisWeek}
+          onClick={onMaintainPitch}
+          className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-black cursor-pointer transition"
+        >
+          {pitchOps.maintainedThisWeek
+            ? '💧 Irrigação & Corte Feitos Esta Semana ✓'
+            : `💧 Acionar Irrigação & Manutenção Semanal (${isEuropeExec ? 'R$ 45k' : 'R$ 18k'})`}
+        </button>
+
+        {/* Estilo do Gramado */}
+        <div>
+          <div className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">
+            Preparação Tática do Gramado
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                { id: 'rapido_molhado', label: '⚡ Rápido/Molhado' },
+                { id: 'padrao', label: '⚽ Padrão FIFA' },
+                { id: 'pesado_alto', label: '🛡️ Grama Alta' },
+              ] as const
+            ).map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => onSetPitchStyle(st.id)}
+                className={`py-2 px-1.5 rounded-xl border text-[10px] font-black cursor-pointer transition ${
+                  pitchOps.pitchStyle === st.id
+                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-600'
+                }`}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Sistemas Técnicos da Arena */}
+        <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-800">
+          {(
+            [
+              { id: 'irrigation', label: '💧 Irrigação', lv: pitchOps.irrigationLevel },
+              { id: 'drainage', label: '🌧️ Drenagem', lv: pitchOps.drainageLevel },
+              { id: 'lighting', label: '💡 LED 4K', lv: pitchOps.lightingLevel },
+            ] as const
+          ).map((sys) => (
+            <button
+              key={sys.id}
+              type="button"
+              disabled={sys.lv >= 5}
+              onClick={() => onUpgradePitchSystem(sys.id)}
+              className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-45 border border-slate-700 text-center cursor-pointer"
+            >
+              <div className="text-[10px] font-black text-white">{sys.label}</div>
+              <div className="text-[10px] text-emerald-300 font-bold">Nv.{sys.lv}/5</div>
+              <div className="text-[9px] text-amber-300 mt-0.5">
+                {sys.lv >= 5 ? 'MÁX' : 'Melhorar ↑'}
+              </div>
+            </button>
+          ))}
+        </div>
+
+        {/* Executive-Only Stadium / CT / Academy & Ticket Price controls */}
+        {execMeta && (
+          <div className="pt-2.5 border-t border-slate-800 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300 font-bold">🎟️ Ingresso Médio: R$ {execMeta.ticketPrice}</span>
+              <div className="flex gap-1">
+                {[60, 120, 180, 250].map((pr) => (
+                  <button
+                    key={pr}
+                    type="button"
+                    onClick={() => onSetExecTicketPrice(pr)}
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-black cursor-pointer ${
+                      execMeta.ticketPrice === pr
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-slate-800 text-slate-300'
+                    }`}
+                  >
+                    R${pr}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: 'stadium', label: '🏟️ Arena', lv: execMeta.stadiumLevel, cost: '4.5M' },
+                  { id: 'training', label: '🏋️ CT Elite', lv: execMeta.trainingLevel, cost: '2.6M' },
+                  { id: 'youth', label: '🎓 Base', lv: execMeta.youthLevel, cost: '2.6M' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  disabled={f.lv >= 5}
+                  onClick={() => onUpgradeExecFacility(f.id)}
+                  className="p-2 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 disabled:opacity-40 border border-sky-500/35 text-center cursor-pointer"
+                >
+                  <div className="text-[10px] font-black text-white">{f.label}</div>
+                  <div className="text-[10px] text-sky-300 font-bold">Nv.{f.lv}/5</div>
+                  <div className="text-[9px] text-amber-300">{f.lv >= 5 ? 'MÁX' : `R$ ${f.cost}`}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Torcida & Dia de Jogo */}
+      <div className="bg-[#101927] border border-amber-500/35 rounded-2xl p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-black uppercase text-amber-300">
+            🔥 Comando de Torcida & Arquibancada
+          </div>
+          <span className="text-[11px] font-black text-emerald-300">Torcida {fanSat}%</span>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            disabled={Boolean(state.executivePresidency?.fanActionDoneThisWeek)}
+            onClick={() => onRunFanAction('mosaico_3d')}
+            className="p-2.5 rounded-xl bg-slate-900 hover:bg-amber-500/15 disabled:opacity-40 border border-slate-700 text-left cursor-pointer"
+          >
+            <div className="text-[11px] font-black text-white">🎆 Mosaico 3D</div>
+            <div className="text-[9px] text-slate-400">+11 Torcida • +7 Moral</div>
+          </button>
+          <button
+            type="button"
+            disabled={Boolean(state.executivePresidency?.fanActionDoneThisWeek)}
+            onClick={() => onRunFanAction('reuniao_organizada')}
+            className="p-2.5 rounded-xl bg-slate-900 hover:bg-amber-500/15 disabled:opacity-40 border border-slate-700 text-left cursor-pointer"
+          >
+            <div className="text-[11px] font-black text-white">🗣️ Organizadas</div>
+            <div className="text-[9px] text-slate-400">Grátis • Paz e apoio</div>
+          </button>
+          <button
+            type="button"
+            disabled={Boolean(state.executivePresidency?.fanActionDoneThisWeek)}
+            onClick={() => onRunFanAction('show_intervalo')}
+            className="p-2.5 rounded-xl bg-slate-900 hover:bg-amber-500/15 disabled:opacity-40 border border-slate-700 text-left cursor-pointer"
+          >
+            <div className="text-[11px] font-black text-white">🎤 Show Intervalo</div>
+            <div className="text-[9px] text-slate-400">+10 Torcida • +5 Conselho</div>
+          </button>
+          <button
+            type="button"
+            disabled={Boolean(state.executivePresidency?.fanActionDoneThisWeek)}
+            onClick={() => onRunFanAction('treino_aberto')}
+            className="p-2.5 rounded-xl bg-slate-900 hover:bg-amber-500/15 disabled:opacity-40 border border-slate-700 text-left cursor-pointer"
+          >
+            <div className="text-[11px] font-black text-white">⚽ Treino Aberto</div>
+            <div className="text-[9px] text-slate-400">10k • +8 Moral elenco</div>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderClubStaffPanel = (
+    clubName: string,
+    deptStaff: ClubDepartmentStaff[],
+    isEuropeExec: boolean,
+    coachInfo?: { name: string; rating: number; style: string }
+  ) => (
+    <div className="space-y-3">
+      {/* Equipe Atual */}
+      <div className="bg-[#101927] border border-sky-500/35 rounded-2xl p-3.5 space-y-2">
+        <div className="text-xs font-black uppercase text-sky-300">
+          👔 Diretoria & Comissão Técnica — {clubName}
+        </div>
+        {coachInfo && (
+          <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/35 flex items-center justify-between text-xs">
+            <div>
+              <div className="text-[9px] uppercase font-bold text-emerald-300">Treinador Principal</div>
+              <div className="font-black text-white">{coachInfo.name}</div>
+              <div className="text-[10px] text-slate-300">Estilo: {coachInfo.style}</div>
+            </div>
+            <span className="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-black tabular-nums">
+              Nv.{coachInfo.rating}
+            </span>
+          </div>
+        )}
+        {deptStaff.length === 0 ? (
+          <p className="text-[11px] text-slate-400">
+            Nenhum dirigente/especialista contratado ainda. Contrate Diretor Esportivo, Auxiliar Técnico, Preparador Físico e Chefe de Scout abaixo!
+          </p>
+        ) : (
+          <div className="space-y-1.5">
+            {deptStaff.map((m) => (
+              <div key={m.id} className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <div className="text-[9px] font-black uppercase text-amber-300">
+                    {CLUB_DEPT_ROLE_LABELS[m.role]}
+                  </div>
+                  <div className="font-black text-white truncate">{m.name}</div>
+                  <div className="text-[10px] text-slate-400">{m.specialty}</div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-xs font-black text-emerald-400">Nv.{m.rating}</div>
+                  <div className="text-[9px] text-slate-400">{formatMoney(m.weeklySalary)}/s</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Mercado de Profissionais */}
+      <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2">
+        <div className="text-xs font-black uppercase text-amber-300">
+          Mercado de Profissionais (Dirigentes, Auxiliares, Preparadores & Scouts)
+        </div>
+        <div className="space-y-1.5">
+          {CLUB_STAFF_CANDIDATES.map((cand) => {
+            const already = deptStaff.some((m) => m.name === cand.name);
+            return (
+              <div key={cand.id} className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[9px] font-black uppercase text-sky-300">
+                    {CLUB_DEPT_ROLE_LABELS[cand.role]} • Nv.{cand.rating}
+                  </div>
+                  <div className="text-xs font-extrabold text-white truncate">{cand.name}</div>
+                  <div className="text-[10px] text-slate-400">{cand.specialty}</div>
+                </div>
+                <button
+                  type="button"
+                  disabled={already}
+                  onClick={() => onHireDeptStaff(cand.id)}
+                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[10px] font-black shrink-0 cursor-pointer"
+                >
+                  {already ? 'No Clube ✓' : formatMoney(cand.hireCost)}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Mercado de Treinadores de Elite para Presidente Executivo */}
+      {isEuropeExec && (
+        <div className="bg-[#101927] border border-purple-500/35 rounded-2xl p-3.5 space-y-2">
+          <div className="text-xs font-black uppercase text-purple-300">
+            📋 Contratar Treinador de Elite
+          </div>
+          <div className="space-y-1.5">
+            {ELITE_COACH_CANDIDATES.map((tc) => (
+              <div key={tc.id} className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-black text-white">
+                    {tc.name} <span className="text-emerald-400">Nv.{tc.rating}</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Estilo {tc.style} • {formatMoney(tc.weeklySalary)}/sem
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={coachInfo?.name === tc.name}
+                  onClick={() => onHireExecCoach(tc.id)}
+                  className="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[10px] font-black cursor-pointer"
+                >
+                  {coachInfo?.name === tc.name ? 'Atual ✓' : formatMoney(tc.hireCost)}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  // ===== EXECUTIVE PRESIDENCY OF A EUROPEAN GIANT (e.g., MANCHESTER CITY / REAL MADRID — FULL FM/FIFA COMMAND!) =====
   if (exec && execClub && exec.isEurope && 'league' in execClub) {
     const leagueTable = [...state.europeClubs.filter((c) => c.league === execClub.league)].sort(
       (a, b) => b.table.points - a.table.points
     );
     const rank = leagueTable.findIndex((c) => c.id === execClub.id) + 1;
-    const squad = state.players.filter((p) => p.clubId === execClub.id).sort((a, b) => b.ovr - a.ovr);
+    const squad = state.players.filter((p) => p.clubId === execClub.id && !p.retired).sort((a, b) => b.ovr - a.ovr);
+    const pitchOps = exec.pitchOps ?? createDefaultPitchOps(4);
+    const deptStaff = exec.deptStaff ?? [];
 
     return (
       <div className="space-y-3.5 pb-6 animate-fade-in">
@@ -277,24 +624,121 @@ export const ClubTab: React.FC<ClubTabProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-800/80">
-            <span className="text-slate-400">Orçamento do Clube:</span>
-            <span className="font-black text-amber-300 tabular-nums">{formatMoney(execClub.budget)}</span>
+          <div className="grid grid-cols-3 gap-2 text-center pt-2 border-t border-slate-800/80 text-xs">
+            <div className="bg-slate-900/70 rounded-xl p-1.5">
+              <div className="text-[9px] text-slate-400 uppercase">Orçamento</div>
+              <div className="font-black text-amber-300 tabular-nums">{formatMoney(execClub.budget)}</div>
+            </div>
+            <div className="bg-slate-900/70 rounded-xl p-1.5">
+              <div className="text-[9px] text-slate-400 uppercase">Gramado</div>
+              <div className="font-black text-emerald-400 tabular-nums">{pitchOps.grassQuality}%</div>
+            </div>
+            <div className="bg-slate-900/70 rounded-xl p-1.5">
+              <div className="text-[9px] text-slate-400 uppercase">Torcida</div>
+              <div className="font-black text-sky-300 tabular-nums">{exec.fanSatisfaction ?? 74}%</div>
+            </div>
           </div>
         </div>
 
-        {renderEventsPanel(execClub.name, true)}
+        {/* Full FM/FIFA Executive Command Tabs */}
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {(
+            [
+              { id: 'pitch', label: '🌱 Gramado & Arena' },
+              { id: 'squad', label: `💬 Elenco IA (${squad.length})` },
+              { id: 'staff', label: '👔 Staff & Técnico' },
+              { id: 'fans', label: '🎉 Shows & Promo' },
+              { id: 'table', label: '📊 Tabela Liga' },
+            ] as const
+          ).map((tb) => (
+            <button
+              key={tb.id}
+              type="button"
+              onClick={() => setExecSubTab(tb.id)}
+              className={`px-3 py-2 rounded-xl text-xs font-black whitespace-nowrap border cursor-pointer transition ${
+                execSubTab === tb.id
+                  ? 'bg-sky-400 text-slate-950 border-sky-300'
+                  : 'bg-[#101927] text-slate-400 border-slate-800 hover:text-white'
+              }`}
+            >
+              {tb.label}
+            </button>
+          ))}
+        </div>
 
-        {/* Real stars in squad */}
-        {squad.length > 0 && (
+        {execSubTab === 'pitch' &&
+          renderPitchAndFansPanel(execClub.name, pitchOps, exec.fanSatisfaction ?? 74, true, {
+            stadiumLevel: exec.stadiumLevel ?? 4,
+            trainingLevel: exec.trainingLevel ?? 4,
+            youthLevel: exec.youthLevel ?? 4,
+            ticketPrice: exec.ticketPrice ?? 165,
+          })}
+
+        {execSubTab === 'fans' && renderEventsPanel(execClub.name, true)}
+
+        {execSubTab === 'staff' &&
+          renderClubStaffPanel(execClub.name, deptStaff, true, {
+            name: exec.coachName ?? 'Carlo Ancelotti',
+            rating: exec.coachRating ?? 91,
+            style: exec.coachStyle ?? 'Ofensivo',
+          })}
+
+        {execSubTab === 'squad' && (
           <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2">
-            <div className="text-xs font-extrabold uppercase text-slate-300">
-              Craques do {execClub.name}
+            <div className="text-xs font-extrabold uppercase text-sky-300">
+              💬 Reuniões Diretas com o Elenco (Estilo Football Manager / FIFA)
             </div>
+            <p className="text-[11px] text-slate-400">
+              Chame qualquer astro na sua sala da presidência para negociar renovação, motivar, cobrar entrega ou ouvir se ele quer falar com o empresário!
+            </p>
             {squad.map((p) => (
-              <div key={p.id} className="flex items-center justify-between bg-slate-900/80 rounded-xl px-3 py-2 text-xs">
-                <span className="font-bold text-white">{p.name} ({p.position})</span>
-                <span className="font-black text-emerald-400 tabular-nums">OVR {p.ovr}</span>
+              <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                <div className="min-w-0">
+                  <div className="font-black text-white truncate">
+                    {p.name} <span className="text-emerald-400">OVR {p.ovr}</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400 flex flex-wrap items-center gap-1.5">
+                    <span>{p.position} • {p.age}a • Moral {p.morale}%</span>
+                    {p.pendingAgentDecision && (
+                      <span className="text-amber-300 font-bold">⏳ Falando c/ Empresário</span>
+                    )}
+                    {p.wantsTransfer && (
+                      <span className="text-rose-400 font-bold">🚨 Pediu p/ Sair</span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenPresidentTalk(p.id)}
+                  className="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[10px] font-black shrink-0 cursor-pointer"
+                >
+                  💬 Reunião IA
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {execSubTab === 'table' && (
+          <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-1.5">
+            <div className="text-xs font-black uppercase text-amber-300 mb-2">
+              Classificação — {execClub.country}
+            </div>
+            {leagueTable.map((tc, i) => (
+              <div
+                key={tc.id}
+                className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs ${
+                  tc.id === execClub.id
+                    ? 'bg-sky-500/20 border border-sky-400/40 font-black text-white'
+                    : 'bg-slate-900/60 text-slate-300'
+                }`}
+              >
+                <span>
+                  {i + 1}º {tc.name}
+                </span>
+                <span className="tabular-nums">
+                  {tc.table.points} pts ({tc.table.won}V {tc.table.drawn}E {tc.table.lost}D)
+                </span>
               </div>
             ))}
           </div>
@@ -771,6 +1215,15 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                           Patrocinar Clube ({formatMoney(sponsorInfo.cost)} • +{sponsorInfo.repGain} Rep & +14 Paciência)
                         </button>
                       )}
+                      {!state.executivePresidency && (
+                        <button
+                          type="button"
+                          onClick={() => onRunDomesticPresidency(club.id)}
+                          className="w-full py-1.5 px-2.5 rounded-xl bg-sky-500/12 hover:bg-sky-500/25 border border-sky-500/35 text-sky-200 text-[11px] font-extrabold transition cursor-pointer"
+                        >
+                          🏛️ Concorrer à Presidência ({club.division === 1 ? '7 perguntas' : club.division <= 3 ? '5 perguntas' : '3 perguntas'})
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <button
@@ -928,11 +1381,13 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         {(
           [
             { id: 'overview', label: 'Obras & Arena' },
+            { id: 'pitch_ops', label: '🌱 Gramado & Torcida' },
+            { id: 'dept_staff', label: '👔 Diretoria & Staff' },
             { id: 'campaign', label: '📅 Campanha' },
-            { id: 'events', label: 'Ingressos & Torcida' },
+            { id: 'events', label: 'Ingressos & Shows' },
             ...(!exec ? [{ id: 'sponsors', label: 'Patrocínios' }] : []),
             ...(!exec ? [{ id: 'president', label: 'Presidente' }] : []),
-            { id: 'squad', label: `Elenco (${mySquad.length})` },
+            { id: 'squad', label: `💬 Elenco (${mySquad.length})` },
             { id: 'buy', label: 'Contratar' },
             { id: 'coach', label: 'Técnico' },
             { id: 'market_clubs', label: 'Bolsa' },
@@ -951,6 +1406,28 @@ export const ClubTab: React.FC<ClubTabProps> = ({
           </button>
         ))}
       </div>
+
+      {/* ===== V13: GRAMADO, IRRIGAÇÃO & TORCIDA (SAF & EXEC DOMÉSTICO) ===== */}
+      {presidentSubTab === 'pitch_ops' &&
+        renderPitchAndFansPanel(
+          managedDomesticClub.name,
+          managedDomesticClub.pitchOps ?? createDefaultPitchOps(managedDomesticClub.division === 1 ? 3 : 2),
+          managedDomesticClub.fanSatisfaction,
+          false
+        )}
+
+      {/* ===== V13: PROFISSIONAIS & DIRETORIA DO CLUBE ===== */}
+      {presidentSubTab === 'dept_staff' &&
+        renderClubStaffPanel(
+          managedDomesticClub.name,
+          managedDomesticClub.deptStaff ?? [],
+          false,
+          {
+            name: managedDomesticClub.coach.name,
+            rating: managedDomesticClub.coach.rating,
+            style: managedDomesticClub.coach.style,
+          }
+        )}
 
       {/* ===== V12: CAMPANHA COMPLETA DO CLUBE — TODAS AS RODADAS & PRÓXIMOS JOGOS! ===== */}
       {presidentSubTab === 'campaign' && (() => {
@@ -1771,9 +2248,22 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                 <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
                   {p.age}a • POT {p.pot} • {formatMoney(p.monthlyWage)}/m •{' '}
                   <strong className="text-amber-300">{formatMoney(p.marketValue)}</strong>
+                  {p.pendingAgentDecision && (
+                    <span className="ml-1.5 text-amber-300 font-bold">⏳ Falando c/ Empresário</span>
+                  )}
+                  {p.wantsTransfer && (
+                    <span className="ml-1.5 text-rose-400 font-bold">🚨 Quer Sair</span>
+                  )}
                 </div>
               </div>
               <div className="flex flex-col gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onOpenPresidentTalk(p.id)}
+                  className="px-2 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[10px] font-black cursor-pointer"
+                >
+                  💬 Reunião IA
+                </button>
                 {!p.isClient && !state.agent.agencyResigned && (
                   <button
                     onClick={() => onSignOwnClubPlayerAsClient(p.id)}

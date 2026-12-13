@@ -33,6 +33,7 @@ import {
 } from './worldGen';
 import { buildRetirementEvent, maybeGenerateWeeklyEvent } from './events';
 import { addXp, getNegotiationBlockKey } from './negotiation';
+import { pruneStateForSave } from './storage';
 import {
   createCopaDoBrasil,
   maybeGenerateEuropeOffers,
@@ -82,6 +83,8 @@ import {
   createSeasonInternationalTournaments,
   processWeeklyInternationalCups,
 } from './v12Competitions';
+import { processWeeklyClubOpsAndTalks } from './v13PresidentSystems';
+import { maybeBuildChildImmersionEvent } from './v13ChildSystems';
 
 function simulateMatch(
   home: Club,
@@ -1023,6 +1026,9 @@ export function advanceWeek(state: GameState): GameState {
   // V12: Libertadores, Sul-Americana, Champions League, Mundial Anual, Super Mundial (4 anos) & Copa de Seleções!
   nextState = processWeeklyInternationalCups(nextState, nextWeek);
 
+  // V13: Process pending FM/FIFA player agent responses, club staff salaries & pitch/irrigation maintenance!
+  nextState = processWeeklyClubOpsAndTalks(nextState);
+
   // V5: Run Official Seleção Brasileira Data FIFA Call-Up on Weeks 10 & 23!
   nextState = runNationalTeamCallup(nextState, nextWeek);
 
@@ -1140,6 +1146,28 @@ export function advanceWeek(state: GameState): GameState {
     }
   }
 
+  // V13: Deep Children Immersion Events (refuses to inherit, sibling rivalry, startup pitch, media pressure!)
+  if (
+    !nextState.activeEvent &&
+    (nextState.agent.children ?? []).some((c) => c.status !== 'falecido' && c.age >= 8) &&
+    Math.random() < 0.24
+  ) {
+    const childEvt = maybeBuildChildImmersionEvent(nextState);
+    if (childEvt) {
+      return {
+        ...nextState,
+        activeEvent: childEvt,
+        usedEventTemplatesThisSeason: Array.from(
+          new Set([...(nextState.usedEventTemplatesThisSeason ?? []), childEvt.templateId])
+        ),
+        recentEventHistory: [
+          childEvt.templateId,
+          ...(nextState.recentEventHistory ?? []).filter((id) => id !== childEvt.templateId),
+        ].slice(0, 14),
+      };
+    }
+  }
+
   // V11: Spontaneous Wife / Partner Demand Event (while you're busy running club/agency!)
   if (!nextState.activeEvent && nextState.partner && Math.random() < 0.22) {
     const spouseEvt = maybeBuildSpouseDemandEvent(nextState);
@@ -1180,27 +1208,44 @@ export function advanceWeek(state: GameState): GameState {
 
 export function advanceMultipleWeeks(
   state: GameState,
-  targetWeeks: number
+  targetWeeks: number,
+  pauseOnEvents = false
 ): { state: GameState; feedback: string; weeksAdvanced: number } {
-  const maxSteps = Math.max(1, Math.min(WEEKS_PER_SEASON + 1, targetWeeks));
+  const maxSteps = Math.max(1, Math.min(WEEKS_PER_SEASON + 2, targetWeeks));
   let cur = state;
   let advanced = 0;
   let stopReason: string | null = null;
+  let skippedEvents = 0;
 
   for (let i = 0; i < maxSteps; i++) {
+    if (cur.bankrupt || cur.seasonSummary) {
+      break;
+    }
     if (
-      cur.bankrupt ||
-      cur.activeEvent ||
-      cur.activeNegotiation ||
-      cur.activePlayerChat ||
-      cur.activeCampaign ||
-      cur.activeF1Race ||
-      cur.seasonSummary
+      pauseOnEvents &&
+      (cur.activeEvent ||
+        cur.activeNegotiation ||
+        cur.activePlayerChat ||
+        cur.activePresidentTalk ||
+        cur.activeChildChat ||
+        cur.activeCampaign ||
+        cur.activeF1Race)
     ) {
       break;
     }
 
-    const next = advanceWeek(cur);
+    // When skipping directly without pauses, dismiss routine popups so the jump finishes!
+    const prepared = !pauseOnEvents
+      ? {
+          ...cur,
+          activeEvent: null,
+          activePlayerChat: null,
+          activePresidentTalk: null,
+          activeChildChat: null,
+        }
+      : cur;
+
+    const next = advanceWeek(prepared);
     cur = next;
     advanced += 1;
 
@@ -1213,25 +1258,80 @@ export function advanceMultipleWeeks(
       break;
     }
     if (cur.activeEvent) {
-      stopReason = `Evento aguardando decisão (${cur.activeEvent.title})`;
-      break;
+      if (pauseOnEvents) {
+        stopReason = `Evento aguardando decisão (${cur.activeEvent.title})`;
+        break;
+      }
+      // On the last week of a short skip (<= 4 weeks), keep no modal blocking; count skipped
+      skippedEvents += 1;
+      cur = { ...cur, activeEvent: null };
     }
-    if (cur.activePlayerChat) {
-      stopReason = 'Um atleta chamou você para conversar!';
-      break;
-    }
-    if (cur.activeNegotiation || cur.activeCampaign || cur.lastPurchasedClubId) {
+    if (pauseOnEvents && (cur.activePlayerChat || cur.activeNegotiation || cur.activeCampaign || cur.lastPurchasedClubId)) {
       stopReason = 'Decisão importante aguardando você!';
       break;
     }
   }
 
   const label = advanced === 1 ? '1 semana' : `${advanced} semanas`;
+  const skipNote = skippedEvents > 0 ? ` (${skippedEvents} evento(s) rotineiro(s) pulado(s))` : '';
   const feedback = stopReason
-    ? `⏩ Avançou ${label} e pausou: ${stopReason}`
-    : `⏩ Avançou ${label} (Temp. ${cur.season} • Sem ${cur.week}/${WEEKS_PER_SEASON})!`;
+    ? `⏩ Avançou ${label}: ${stopReason}`
+    : `⏩ Avançou ${label} → Temp. ${cur.season} • Sem ${cur.week}/${WEEKS_PER_SEASON}${skipNote}!`;
 
   return { state: cur, feedback, weeksAdvanced: advanced };
+}
+
+export function skipSeasonsAction(
+  state: GameState,
+  seasonsToSkip: 1 | 2
+): { state: GameState; feedback: string; seasonsCompleted: number } {
+  let cur: GameState = {
+    ...state,
+    activeEvent: null,
+    activePlayerChat: null,
+    activePresidentTalk: null,
+    activeChildChat: null,
+    activeNegotiation: null,
+    activeCampaign: null,
+    activeF1Race: null,
+  };
+  let completed = 0;
+  const startAge = cur.agent.age;
+
+  for (let s = 0; s < seasonsToSkip; s++) {
+    if (cur.bankrupt) break;
+    // Finish current season if not already at seasonSummary
+    let safety = 0;
+    while (!cur.seasonSummary && !cur.bankrupt && safety < WEEKS_PER_SEASON + 4) {
+      cur = advanceWeek({
+        ...cur,
+        activeEvent: null,
+        activePlayerChat: null,
+        activePresidentTalk: null,
+        activeChildChat: null,
+      });
+      safety++;
+    }
+    if (cur.bankrupt) break;
+    if (cur.seasonSummary) {
+      cur = startNextSeason(cur);
+      completed += 1;
+    }
+  }
+
+  if (cur.bankrupt) {
+    return {
+      state: cur,
+      feedback: `🚨 Simulação interrompida na Temp. ${cur.season}: alerta de falência!`,
+      seasonsCompleted: completed,
+    };
+  }
+
+  return {
+    state: cur,
+    feedback: `⚡ Pulou ${completed} temporada(s)! Agora: Temp. ${cur.season} (Idade ${startAge}→${cur.agent.age}a) • Caixa ${formatMoney(cur.agent.cash)}!`,
+    seasonsCompleted: completed,
+  };
 }
 
 export function startNextSeason(state: GameState): GameState {
@@ -1470,7 +1570,7 @@ export function startNextSeason(state: GameState): GameState {
   const playersWithHistory = recordSeasonEndPlayerSnapshots(state, players);
   const nextIntlCups = createSeasonInternationalTournaments(nextSeason, clubs, resetEuropeClubs);
 
-  return {
+  return pruneStateForSave({
     ...state,
     season: nextSeason,
     week: 1,
@@ -1547,7 +1647,7 @@ export function startNextSeason(state: GameState): GameState {
       },
       ...state.news,
     ].slice(0, 45),
-  };
+  });
 }
 
 // ===== INTERACTIVE AGENT & CLUB ACTIONS =====
@@ -1985,10 +2085,10 @@ export function sellClubSharesAction(
 
 export function getFacilityUpgradeCost(level: number): number {
   const costs: Record<number, number> = {
-    1: 350_000,
-    2: 850_000,
-    3: 1_900_000,
-    4: 4_200_000,
+    1: 650_000,
+    2: 1_650_000,
+    3: 3_800_000,
+    4: 8_500_000,
   };
   return costs[level] ?? 0;
 }

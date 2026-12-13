@@ -1,4 +1,4 @@
-# Império da Bola — Empresário & Presidente FC (V12 • 100% Offline PWA)
+# Império da Bola — Empresário & Presidente FC (V13 • 100% Offline PWA)
 
 Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dinastia no futebol brasileiro e mundial.
 
@@ -7,7 +7,15 @@ Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dina
 
 *(**100% Offline no iPhone, Android e PC!** No iPhone, abra no **Safari**, toque em **Compartilhar → "Adicionar à Tela de Início"** e abra o ícone 1 vez com internet — depois jogue até no Modo Avião! Use **Exportar/Importar Save** para transferir sua carreira entre aparelhos.)*
 
-## Novidades da V12
+## Novidades da V13
+- **Save Blindado para Carreiras Infinitas (Correção do bug dos 36→40 anos)**: agora o jogo limpa agentes livres obsoletos a cada temporada (mantendo o save leve em ~650–850 KB mesmo após 30+ temporadas!), grava em armazenamento duplo de alta capacidade (**IndexedDB + LocalStorage com backup automático**) e salva instantaneamente ao minimizar no celular (`pagehide` / `visibilitychange`).
+- **Pulo Real de Datas Sem Interrupção**: botões **`+2 Sem.`**, **`+4 Sem.`**, **`Fim Temp.`**, **`Pular +1 Temporada`** e **`Pular +2 Temporadas`** avançam direto sem travar em popups rotineiros (com opção de ativar *"Pausar Eventos"* se preferir) + **Tempo Automático `1x / 2x / 3x ⚡`**.
+- **Imersão Football Manager / EA FC para Presidente de Clube (Gigantes Europeus & SAF)**: comande **Gramado, Irrigação Semanal, Drenagem, Iluminação LED 4K**, estilo de corte do campo, **Ações de Torcida (Mosaico 3D, Organizadas, Show no Intervalo, Treino Aberto)**, contrate **Diretor Esportivo, Auxiliar Técnico, Preparador Físico, Chefe de Scout e Treinadores de Elite** (Guardiola, Ancelotti, Klopp, Xabi Alonso, Abel Ferreira...) e faça **Reuniões IA estilo FM/FIFA** com qualquer jogador do elenco (tom de voz + linguagem corporal ao vivo — o atleta pode **renovar na hora**, dizer que **"vai falar com o empresário para pensar"** ou **pedir para sair**!).
+- **Entrevista Rígida Escalonada por Porte do Clube**: **10 perguntas rígidas** para gigantes mundiais (*Real Madrid, Man City, Barcelona, PSG* — mín. 80/100), **7 perguntas** para Série A (*Flamengo, Palmeiras, Fluminense...*), **5 perguntas** para Série B/C e **3 perguntas** para Série D!
+- **Filhos com Personalidade, Vocação, Recusa em Herdar & Chat Livre**: seus filhos agora têm vocações próprias (*Tecnologia, Música, Jogador, Medicina, Futuro CEO*) e eventos aleatórios exclusivos (*filho recusando assumir a empresa, rivalidade entre irmãos pela sucessão, startup própria, pressão da mídia*) — converse livremente com cada filho para apoiar o sonho dele ou convencê-lo no diálogo a assumir sua empresa!
+- **Economia & Progressão Muito Mais Desafiadoras**: começo humilde (R\$ 45 mil, Rep 12, promessas de Série C/D), impostos realistas (32% nas comissões), patrocínios exigindo reputação real e preços de clubes/estádios calibrados para impedir "zerar na 1ª temporada".
+
+## Recursos Consolidados (V1–V12)
 - **Autonomia Real de Sócios & Embaixadores (Messi, CR7 e equipe)**: ex-jogadores na sua empresa agora agem por conta própria — indicando executivos para contratar, abrindo parcerias ou negociações com seus antigos clubes gigantes (ex: *Messi negociando com o Barcelona*) e injetando capital próprio (ou resgatando a agência em crise!) conforme seu nível de fama (*Lenda Mundial R\$ 5M–10M, Estrela R\$ 1,2M–3,2M, Veterano R\$ 280k–750k*)!
 - **Conversas a Cada 3 Semanas & Idade Realista para Aposentadoria**: o chat livre com cada atleta tem intervalo realista de **3 semanas**, e jogadores jovens (`<= 27 anos`) recusam se aposentar para trabalhar na empresa — quanto mais experiente (`33 → 35 → 36 → 38+ anos`), maiores as chances de aceitar!
 - **Animação Cinematográfica de Compra de Clube (3 Estágios)**: agora toda aquisição 100% de clube exibe cerimônia animada completa (*Assinatura em Cartório → Martelo Batido "100% SAF" → Fogos, Confetes e Holofotes do Estádio*).

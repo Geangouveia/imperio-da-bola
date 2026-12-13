@@ -7,16 +7,17 @@ import {
 import { clamp, formatMoney, uid } from './format';
 import { pick, randInt } from './worldGen';
 import { addXp } from './negotiation';
+import { createInitialChildTraits } from './v13ChildSystems';
 
 // =========================================================================
 // 1. MULTI-CLUBES: REQUISITO DE REPUTAÇÃO & SELEÇÃO DE CLUBE DO GRUPO
 // =========================================================================
 
 export function getClubOwnershipMinRep(division: Division): number {
-  if (division === 1) return 72;
-  if (division === 2) return 52;
-  if (division === 3) return 36;
-  return 22;
+  if (division === 1) return 80;
+  if (division === 2) return 60;
+  if (division === 3) return 44;
+  return 30;
 }
 
 export function selectActiveOwnedClubAction(state: GameState, clubId: string): GameState {
@@ -42,9 +43,9 @@ export const BETTING_CO_TIERS: Record<
   number,
   { name: string; cost: number; minRep: number; weeklyProfit: number; maxSponsored: number }
 > = {
-  1: { name: 'Bet Regional Oficial', cost: 650_000, minRep: 28, weeklyProfit: 18_000, maxSponsored: 4 },
-  2: { name: 'Bet Nacional Sports', cost: 1_900_000, minRep: 46, weeklyProfit: 52_000, maxSponsored: 8 },
-  3: { name: 'Bet Global Império', cost: 4_800_000, minRep: 68, weeklyProfit: 135_000, maxSponsored: 16 },
+  1: { name: 'Bet Regional Oficial', cost: 1_450_000, minRep: 36, weeklyProfit: 14_000, maxSponsored: 4 },
+  2: { name: 'Bet Nacional Sports', cost: 4_200_000, minRep: 55, weeklyProfit: 42_000, maxSponsored: 8 },
+  3: { name: 'Bet Global Império', cost: 10_500_000, minRep: 74, weeklyProfit: 110_000, maxSponsored: 16 },
 };
 
 export function openOrUpgradeBettingCompanyAction(
@@ -212,17 +213,17 @@ export function buyLotteryTicketAction(state: GameState): { state: GameState; fe
   let headline = '';
   let feedback = '';
 
-  if (roll < 0.0065) {
-    // JACKPOT 10 MILLION! (~1 in 154)
+  if (roll < 0.0022) {
+    // JACKPOT 10 MILLION! (~1 in 455 — verdadeira sorte grande!)
     prize = 10_000_000;
     headline = `LOTERIA! ${state.agent.name} acerta as 6 dezenas e ganha R$ 10 MILHÕES!`;
     feedback = `BILHETE PREMIADO (${ticketStr})! VOCÊ GANHOU R$ 10.000.000 NA MEGA DA BOLA!! Sua vida acabou de virar!`;
-  } else if (roll < 0.032) {
-    prize = 220_000;
-    headline = `${state.agent.name} fatura Quina na loteria esportiva (+R$ 220 mil)!`;
+  } else if (roll < 0.014) {
+    prize = 140_000;
+    headline = `${state.agent.name} fatura Quina na loteria esportiva (+R$ 140 mil)!`;
     feedback = `QUINA (${ticketStr})! Você acertou 5 números e levou ${formatMoney(prize)}!`;
-  } else if (roll < 0.125) {
-    prize = 15_000;
+  } else if (roll < 0.07) {
+    prize = 9_000;
     feedback = `QUADRA (${ticketStr})! Você ganhou ${formatMoney(prize)} no sorteio!`;
   } else {
     feedback = `Bilhete ${ticketStr} não premiado desta vez. Quem sabe na próxima semana!`;
@@ -594,6 +595,7 @@ export function haveChildAction(state: GameState): { state: GameState; feedback:
   }
 
   const lastName = state.agent.name.split(' ').slice(-1)[0] || 'Silva';
+  const traits = createInitialChildTraits(children.length);
   const child: AgentChild = {
     id: uid('chd'),
     name: `${pick(CHILD_FIRST_NAMES)} ${lastName}`,
@@ -605,6 +607,11 @@ export function haveChildAction(state: GameState): { state: GameState; feedback:
     status: 'saudavel',
     caredThisWeek: false,
     helpsAgency: false,
+    ambition: traits.ambition,
+    personality: traits.personality,
+    wantsToInherit: traits.wantsToInherit,
+    bond: traits.bond,
+    talkedThisWeek: false,
   };
 
   return {
@@ -703,6 +710,12 @@ export function succeedCompanyAction(
       return {
         state,
         feedback: `${child.name} recusou assumir a empresa por causa da criação ausente! Recupere a relação e a atenção primeiro.`,
+      };
+    }
+    if (child.wantsToInherit === false) {
+      return {
+        state,
+        feedback: `${child.name} não quer assumir a agência no momento (quer seguir outra carreira)! Clique em "💬 Conversar com Filho" para convencê-lo(a) ou escolha outro filho!`,
       };
     }
     newName = child.name;

@@ -67,6 +67,33 @@ export interface NewStadiumProject {
   totalBuildWeeks: number;
 }
 
+export type ClubPitchStyle = 'rapido_molhado' | 'padrao' | 'pesado_alto';
+
+export interface ClubPitchOps {
+  grassQuality: number; // 0..100
+  irrigationLevel: number; // 1..5
+  drainageLevel: number; // 1..5
+  lightingLevel: number; // 1..5
+  pitchStyle: ClubPitchStyle;
+  maintainedThisWeek: boolean;
+}
+
+export type ClubDepartmentRole =
+  | 'diretor_esportivo'
+  | 'auxiliar_tecnico'
+  | 'preparador_fisico'
+  | 'chefe_scout';
+
+export interface ClubDepartmentStaff {
+  id: string;
+  role: ClubDepartmentRole;
+  name: string;
+  rating: number; // 60..96
+  weeklySalary: number;
+  specialty: string;
+  hiredSeason: number;
+}
+
 export interface Club {
   id: string;
   name: string;
@@ -89,6 +116,8 @@ export interface Club {
   customStadiumCapacity?: number;
   newStadiumProject?: NewStadiumProject | null;
   sponsorDeals?: ClubSponsorDeal[]; // V9 patrocinadores reais escolhidos por dono/presidente
+  pitchOps?: ClubPitchOps; // V13 Gramado, irrigação, drenagem & iluminação
+  deptStaff?: ClubDepartmentStaff[]; // V13 Diretor Esportivo, Auxiliar, Preparador Físico, Chefe de Scout
   coach: Coach;
   fanSatisfaction: number; // 0..100
   boardGoal: 'Título' | 'G4 / Acesso' | 'Meio de Tabela' | 'Permanência';
@@ -254,6 +283,14 @@ export interface Player {
   lastChatAbsWeek?: number; // V12 cooldown de 3 semanas entre conversas com o mesmo atleta
   careerHistory?: PlayerCareerEntry[]; // V12 histórico real + histórico no jogo!
   ovrHistory?: PlayerOvrSnapshot[]; // V12 curva de desenvolvimento por temporada!
+  // V13 FM/FIFA President-Player Talks
+  wantsTransfer?: boolean;
+  pendingAgentDecision?: {
+    clubId: string;
+    proposedWage: number;
+    weeksUntilReply: number;
+    context: 'renewal' | 'stay';
+  } | null;
 }
 
 export type OfferKind = 'transfer' | 'renewal' | 'free_agent' | 'europe_transfer';
@@ -609,11 +646,14 @@ export interface FootballBet {
   round: number;
 }
 
+export type PresidencyTier = 'gigante_mundial' | 'serie_a' | 'serie_bc' | 'serie_d';
+
 export interface PresidentInvite {
   id: string;
   clubId: string;
   clubName: string;
   isEurope: boolean;
+  tier?: PresidencyTier; // V13 entrevista escalonada (10, 7, 5 ou 3 perguntas!)
   weeklySalary: number;
   transferBudget: number;
   minReputation: number;
@@ -636,8 +676,12 @@ export interface PresidencyCampaignState {
   clubId: string;
   clubName: string;
   isEurope: boolean;
+  tier?: PresidencyTier;
+  totalQuestions?: number; // 10 gigante, 7 grande, 5 médio, 3 Série D
+  minPassScore?: number; // 80, 70, 60, 50
+  questionIds?: string[]; // V13 selected questions for this interview
   stage: 'interview' | 'election_result';
-  questionIndex: number; // 0, 1, 2
+  questionIndex: number;
   ceoScore: number; // 0..100
   opponentName: string;
   feedbackLog: string[];
@@ -655,6 +699,43 @@ export interface ExecutivePresidency {
   weeksInCharge: number;
   stadiumPromoUsedThisWeek: boolean;
   showHostedThisWeek: boolean;
+  // V13 Full FM/FIFA Club Command for Executive Presidents too!
+  pitchOps?: ClubPitchOps;
+  deptStaff?: ClubDepartmentStaff[];
+  stadiumLevel?: number;
+  trainingLevel?: number;
+  youthLevel?: number;
+  ticketPrice?: number;
+  fanSatisfaction?: number;
+  coachName?: string;
+  coachRating?: number;
+  coachStyle?: CoachStyle;
+  fanActionDoneThisWeek?: boolean;
+}
+
+export type PresidentTalkTone = 'amigavel' | 'motivador' | 'profissional' | 'firme';
+
+export interface PresidentTalkMessage {
+  id: string;
+  sender: 'president' | 'player' | 'system';
+  text: string;
+  bodyLanguage?: string;
+  deltaNote?: string;
+}
+
+export interface PresidentPlayerTalkSession {
+  id: string;
+  playerId: string;
+  clubId: string;
+  clubName: string;
+  playerRole: 'Estrela Absoluta' | 'Titular' | 'Rotação' | 'Reserva';
+  bodyLanguage: 'Calmo' | 'Motivado' | 'Lisonjeado' | 'Desconfiado' | 'Irritado' | 'Pensativo';
+  trust: number; // 0..100
+  turnsUsed: number;
+  maxTurns: number;
+  messages: PresidentTalkMessage[];
+  status: 'active' | 'renewed' | 'agent_pending' | 'wants_out' | 'motivated' | 'closed';
+  outcomeSummary?: string;
 }
 
 export interface ClubSponsorship {
@@ -688,6 +769,19 @@ export interface AgencyStaffMember {
 
 export type ChildSchoolTier = 'nenhuma' | 'publica' | 'particular' | 'internacional';
 export type ChildLifeStatus = 'saudavel' | 'rebelde' | 'viciado' | 'falecido';
+export type ChildAmbition =
+  | 'herdeiro'
+  | 'jogador'
+  | 'musica_arte'
+  | 'tecnologia'
+  | 'medicina'
+  | 'indeciso';
+export type ChildPersonality =
+  | 'ambicioso'
+  | 'sonhador'
+  | 'rebelde'
+  | 'estudioso'
+  | 'carismatico';
 
 export interface AgentChild {
   id: string;
@@ -701,6 +795,36 @@ export interface AgentChild {
   caredThisWeek?: boolean;
   helpsAgency?: boolean;
   rehabCount?: number;
+  // V13 Deep Family & Succession Immersion
+  ambition?: ChildAmbition;
+  personality?: ChildPersonality;
+  wantsToInherit?: boolean; // false = recusou assumir a empresa até você conversar e convencê-lo!
+  bond?: number; // 0..100 vínculo afetivo
+  talkedThisWeek?: boolean;
+}
+
+export interface ChildChatMessage {
+  id: string;
+  sender: 'parent' | 'child' | 'system';
+  text: string;
+  emotion?: string;
+  deltaNote?: string;
+}
+
+export interface ChildChatSession {
+  id: string;
+  childId: string;
+  childName: string;
+  childAge: number;
+  ambition: ChildAmbition;
+  wantsToInherit: boolean;
+  bond: number;
+  persuasionToInherit: number; // 0..100 (>= 72 convence a assumir a empresa!)
+  turnsUsed: number;
+  maxTurns: number;
+  messages: ChildChatMessage[];
+  status: 'active' | 'convinced_heir' | 'supported_dream' | 'strained' | 'closed';
+  outcomeSummary?: string;
 }
 
 export interface AgentVices {
@@ -967,6 +1091,10 @@ export interface GameState {
   superClubWorldCup?: IntlTournamentState | null;
   nationalTeamCup?: IntlTournamentState | null;
   superWorldCupQualifiedClubs?: IntlCupTeam[];
+  // V13 Systems: FM/FIFA President Talks, Child Chat & Save Health
+  activePresidentTalk?: PresidentPlayerTalkSession | null;
+  activeChildChat?: ChildChatSession | null;
+  lastSavedAt?: number;
 }
 
 export const WEEKS_PER_SEASON = 32;

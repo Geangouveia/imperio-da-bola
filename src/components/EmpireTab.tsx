@@ -76,7 +76,7 @@ import {
   RACING_CAR_CATALOG,
   RACING_TEAM_TIERS,
 } from '../engine/v8Systems';
-import { exportSaveJson } from '../engine/storage';
+import { exportSaveJson, getLastSaveResult } from '../engine/storage';
 import { CHILD_SCHOOLS } from '../engine/v10Systems';
 import {
   getPlayerFriendship,
@@ -84,6 +84,7 @@ import {
   PLAYER_GIFT_CATALOG,
   PlayerGiftId,
 } from '../engine/v11Systems';
+import { CHILD_AMBITION_META } from '../engine/v13ChildSystems';
 
 interface EmpireTabProps {
   state: GameState;
@@ -121,6 +122,8 @@ interface EmpireTabProps {
   onHaveChild: () => void;
   onEnrollChildSchool: (childId: string, school: ChildSchoolTier) => void;
   onSpendTimeWithChild: (childId: string, kind: 'passeio' | 'mentoria' | 'clinica_filho') => void;
+  onOpenChildChat: (childId: string) => void;
+  onForceSave: () => void;
   onCoupleActivity: (kind: 'family_dinner' | 'therapy' | 'anniversary' | 'joint_business') => void;
   onExtendedCoupleActivity: (kind: 'yacht_trip' | 'vip_show' | 'renew_vows' | 'country_weekend') => void;
   onBribePfOfficer: (officerId: string) => void;
@@ -179,6 +182,8 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
   onHaveChild,
   onEnrollChildSchool,
   onSpendTimeWithChild,
+  onOpenChildChat,
+  onForceSave,
   onCoupleActivity,
   onExtendedCoupleActivity,
   onBribePfOfficer,
@@ -749,14 +754,40 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
             )}
           </div>
 
-          {/* EXPORT / IMPORT SAVE (PC <-> CELULAR) */}
+          {/* EXPORT / IMPORT SAVE + V13 SAVE HEALTH (INDEXEDDB + LOCAL) */}
           <div className="bg-[#101927] border border-sky-500/30 rounded-2xl p-4 space-y-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
-              <Download className="w-4 h-4" />
-              Exportar / Importar Save (PC ↔ Celular)
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
+                <Download className="w-4 h-4" />
+                Save Blindado & Backup (PC ↔ Celular)
+              </h3>
+              <button
+                type="button"
+                onClick={onForceSave}
+                className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-[10px] font-black cursor-pointer"
+              >
+                💾 Salvar Agora
+              </button>
+            </div>
+            {(() => {
+              const sv = getLastSaveResult();
+              const kb = sv.bytes > 0 ? Math.round(sv.bytes / 1024) : 0;
+              return (
+                <div
+                  className={`text-[10px] font-bold px-2.5 py-1.5 rounded-xl border ${
+                    sv.ok
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                      : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                  }`}
+                >
+                  {sv.ok
+                    ? `✓ Save Blindado Ativo (${sv.mode === 'indexeddb+local' ? 'IndexedDB + Local' : sv.mode.toUpperCase()}${kb > 0 ? ` • ${kb} KB` : ''}) — Temp. ${state.season}, Sem ${state.week} (Idade ${agent.age}a)`
+                    : `⚠️ Aviso no save local (${sv.error ?? 'espaço'}) — clique em Baixar para backup!`}
+                </div>
+              );
+            })()}
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Leve sua carreira entre celular e computador copiando o código ou baixando o arquivo `.json`.
+              Seu progresso agora salva em armazenamento duplo de alta capacidade (IndexedDB + Local) sem limite de temporadas. Leve entre celular e PC copiando ou baixando o `.json`.
             </p>
             <div className="grid grid-cols-3 gap-1.5">
               <button
@@ -2432,6 +2463,32 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
 
                       {!isDead && (
                         <>
+                          {/* V13: Vocação, Vínculo e Vontade de Assumir a Empresa */}
+                          {(() => {
+                            const amb = CHILD_AMBITION_META[ch.ambition ?? 'indeciso'];
+                            const wants = ch.wantsToInherit ?? true;
+                            const bondVal = ch.bond ?? att;
+                            return (
+                              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                                <span className="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 font-bold">
+                                  {amb.emoji} {amb.label}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-lg bg-pink-500/15 border border-pink-400/30 text-pink-200 font-bold">
+                                  ❤️ Vínculo {bondVal}%
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-lg border font-black ${
+                                    wants
+                                      ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                                      : 'bg-amber-500/20 border-amber-400/40 text-amber-200'
+                                  }`}
+                                >
+                                  {wants ? '✅ Aceita Herdar' : '⚠️ Não Quer Assumir a Empresa'}
+                                </span>
+                              </div>
+                            );
+                          })()}
+
                           <div className="grid grid-cols-2 gap-2 text-[10px]">
                             <div>
                               <div className="flex justify-between mb-0.5 font-bold">
@@ -2484,7 +2541,19 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
                             </div>
                           )}
 
-                          {/* Ações de cuidado / mentoria / clínica */}
+                          {/* Ações de cuidado / mentoria / chat profundo com filho */}
+                          <button
+                            type="button"
+                            disabled={ch.age < 5}
+                            onClick={() => onOpenChildChat(ch.id)}
+                            className="w-full py-2 px-3 rounded-xl bg-pink-600/85 hover:bg-pink-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[11px] font-black cursor-pointer transition"
+                          >
+                            {ch.age < 5
+                              ? `💬 Conversa Profunda liberada aos 5 anos (${ch.age}a)`
+                              : ch.wantsToInherit === false
+                                ? `💬 Conversar com ${ch.name} (Convencer sobre a Empresa!)`
+                                : `💬 Conversar com ${ch.name} (Futuro & Família)`}
+                          </button>
                           <div className="grid grid-cols-2 gap-1.5">
                             <button
                               type="button"

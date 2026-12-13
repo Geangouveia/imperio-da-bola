@@ -1,4 +1,4 @@
-import { GameState, OFFICE_CONFIG } from './types';
+import { ClubPitchOps, GameState, OFFICE_CONFIG, WEEKS_PER_SEASON } from './types';
 import { createCopaDoBrasil, createEuropeClubs } from './competitions';
 import {
   createInitialHaras,
@@ -21,6 +21,103 @@ import { createInitialRacingTeam, getIdealTicketPrice } from './v8Systems';
 import { createSeasonInternationalTournaments } from './v12Competitions';
 
 const SAVE_KEY = 'imperio_da_bola_save_v1';
+const IDB_NAME = 'imperio_da_bola_idb_v1';
+const IDB_STORE = 'saves';
+
+export interface SaveResult {
+  ok: boolean;
+  bytes: number;
+  savedAt: number;
+  mode: 'indexeddb+local' | 'indexeddb' | 'local' | 'error';
+  error?: string;
+}
+
+export function createDefaultPitchOps(level = 2): ClubPitchOps {
+  return {
+    grassQuality: 78,
+    irrigationLevel: Math.min(5, Math.max(1, level)),
+    drainageLevel: Math.min(5, Math.max(1, level)),
+    lightingLevel: Math.min(5, Math.max(1, level)),
+    pitchStyle: 'padrao',
+    maintainedThisWeek: false,
+  };
+}
+
+/**
+ * V13 CRITICAL SAVE FIX:
+ * Prevents unbounded player & metadata bloat across 10+ seasons (age 26 -> 36 -> 60+).
+ * Previously, expired NPC contracts accumulated ~210 free agents per season until JSON hit ~2.5MB
+ * (~5MB UTF-16 in Safari localStorage) around age 36, causing silent QuotaExceededError!
+ */
+export function pruneStateForSave(state: GameState): GameState {
+  const nowAbs = (state.season - 1) * WEEKS_PER_SEASON + state.week;
+  const keepIds = new Set<string>([
+    ...(state.scoutPoolIds ?? []),
+    ...(state.bettingCompany?.sponsoredPlayerIds ?? []),
+    ...(state.offers ?? []).map((o) => o.playerId),
+    ...(state.loans ?? []).map((l) => l.collateralPlayerId).filter((x): x is string => Boolean(x)),
+  ]);
+  if (state.activeNegotiation?.playerId) keepIds.add(state.activeNegotiation.playerId);
+  if (state.activePlayerChat?.playerId) keepIds.add(state.activePlayerChat.playerId);
+  if (state.activePresidentTalk?.playerId) keepIds.add(state.activePresidentTalk.playerId);
+  if (state.activeEvent?.playerId) keepIds.add(state.activeEvent.playerId);
+
+  const essentialPlayers = [];
+  const freeAgentPool = [];
+  for (const p of state.players) {
+    if (p.retired && !p.isClient && !keepIds.has(p.id)) continue;
+    if (p.isClient || p.clubId !== null || keepIds.has(p.id)) {
+      essentialPlayers.push(p);
+    } else {
+      freeAgentPool.push(p);
+    }
+  }
+
+  // Keep top 40 unattached free agents by OVR + POT (prevents +200/season memory leak!)
+  freeAgentPool.sort((a, b) => b.ovr * 1.3 + b.pot - (a.ovr * 1.3 + a.pot));
+  const keptFreeAgents = freeAgentPool.slice(0, 40);
+
+  const compactedPlayers = [...essentialPlayers, ...keptFreeAgents].map((p) => {
+    if (p.isClient || p.isRealPlayer) {
+      // Preserve rich history for all clients & real players (cap at 18 snapshots)
+      return {
+        ...p,
+        ovrHistory: p.ovrHistory && p.ovrHistory.length > 18 ? p.ovrHistory.slice(-18) : p.ovrHistory,
+        careerHistory:
+          p.careerHistory && p.careerHistory.length > 16 ? p.careerHistory.slice(-16) : p.careerHistory,
+      };
+    }
+    // Generic NPCs only need last 3 OVR snapshots & no bloated career history array
+    return {
+      ...p,
+      ovrHistory: p.ovrHistory && p.ovrHistory.length > 3 ? p.ovrHistory.slice(-3) : p.ovrHistory,
+      careerHistory: undefined,
+    };
+  });
+
+  // Prune expired cooldown maps
+  const nextBlocked: Record<string, number> = {};
+  for (const [k, until] of Object.entries(state.blockedNegotiations ?? {})) {
+    if (until > nowAbs) nextBlocked[k] = until;
+  }
+  const nextBuyoutCooldowns: Record<string, number> = {};
+  for (const [k, until] of Object.entries(state.clubBuyoutCooldowns ?? {})) {
+    if (until > nowAbs) nextBuyoutCooldowns[k] = until;
+  }
+
+  return {
+    ...state,
+    players: compactedPlayers,
+    blockedNegotiations: nextBlocked,
+    clubBuyoutCooldowns: nextBuyoutCooldowns,
+    news: (state.news ?? []).slice(0, 45),
+    financeLogs: (state.financeLogs ?? []).slice(0, 60),
+    agent: {
+      ...state.agent,
+      milestones: (state.agent.milestones ?? []).slice(0, 30),
+    },
+  };
+}
 
 const LEGACY_CLUB_RENAME: Record<string, { name: string; shortName: string; city: string }> = {
   clb_fla: { name: 'Flamengo', shortName: 'FLA', city: 'Rio de Janeiro' },
@@ -107,17 +204,19 @@ export function migrateGameState(raw: unknown): GameState | null {
     }
   }
 
-  // Inject any missing real players from V7 expanded 230+ catalog (so legacy saves get ALL real players!)
-  const validIds = new Set([...clubs.map((c) => c.id), ...europeClubs.map((e) => e.id)]);
-  const existingNames = new Set(players.map((p) => p.name.toLowerCase()));
-  const missingRealOnes = createRealPlayersList(clubs, europeClubs).filter(
-    (rp) => rp.clubId && validIds.has(rp.clubId) && !existingNames.has(rp.name.toLowerCase())
-  );
-  if (missingRealOnes.length > 0) {
-    players = [...missingRealOnes, ...players];
+  // Inject missing real players ONLY when upgrading pre-V10 saves (never re-clone retired players on future reloads!)
+  if ((obj.version ?? 1) < 10) {
+    const validIds = new Set([...clubs.map((c) => c.id), ...europeClubs.map((e) => e.id)]);
+    const existingNames = new Set(players.map((p) => p.name.toLowerCase()));
+    const missingRealOnes = createRealPlayersList(clubs, europeClubs).filter(
+      (rp) => rp.clubId && validIds.has(rp.clubId) && !existingNames.has(rp.name.toLowerCase())
+    );
+    if (missingRealOnes.length > 0) {
+      players = [...missingRealOnes, ...players];
+    }
   }
 
-  // Ensure clubs have V7 president / promo fields initialized
+  // Ensure clubs have V7–V13 fields initialized
   clubs = clubs.map((c) => ({
     ...c,
     weeklyPromoIncome: c.weeklyPromoIncome ?? 0,
@@ -127,6 +226,8 @@ export function migrateGameState(raw: unknown): GameState | null {
     medicalLevel: c.medicalLevel ?? 1,
     storeLevel: c.storeLevel ?? 1,
     sponsorDeals: Array.isArray(c.sponsorDeals) ? c.sponsorDeals : [],
+    pitchOps: c.pitchOps ?? createDefaultPitchOps(c.division === 1 ? 3 : c.division === 2 ? 2 : 1),
+    deptStaff: Array.isArray(c.deptStaff) ? c.deptStaff : [],
     president: c.president ?? null,
     nextElectionSeason:
       c.sharesOwned >= 100 && !c.nextElectionSeason ? (obj.season ?? 2026) + 2 : c.nextElectionSeason,
@@ -178,7 +279,7 @@ export function migrateGameState(raw: unknown): GameState | null {
   );
 
   const migrated: GameState = {
-    version: 12,
+    version: 13,
     started: obj.started ?? true,
     season: obj.season ?? 2026,
     week: obj.week ?? 1,
@@ -192,7 +293,7 @@ export function migrateGameState(raw: unknown): GameState | null {
       pfBribedOfficerName: obj.agent.pfBribedOfficerName ?? null,
       staff: Array.isArray(obj.agent.staff) ? obj.agent.staff : [],
       children: Array.isArray(obj.agent.children)
-        ? obj.agent.children.map((ch) => ({
+        ? obj.agent.children.map((ch, idx) => ({
             ...ch,
             school: ch.school ?? (ch.age >= 5 ? 'publica' : 'nenhuma'),
             attention: ch.attention ?? 68,
@@ -200,6 +301,15 @@ export function migrateGameState(raw: unknown): GameState | null {
             status: ch.status ?? 'saudavel',
             caredThisWeek: ch.caredThisWeek ?? false,
             helpsAgency: ch.helpsAgency ?? false,
+            ambition:
+              ch.ambition ??
+              (['herdeiro', 'tecnologia', 'musica_arte', 'jogador'] as const)[idx % 4],
+            personality:
+              ch.personality ??
+              (['ambicioso', 'sonhador', 'estudioso', 'carismatico'] as const)[idx % 4],
+            wantsToInherit: ch.wantsToInherit ?? idx === 0,
+            bond: ch.bond ?? Math.max(45, ch.attention ?? 68),
+            talkedThisWeek: ch.talkedThisWeek ?? false,
           }))
         : [],
       vices: { ...getDefaultVices(), ...(obj.agent.vices ?? {}) },
@@ -234,7 +344,31 @@ export function migrateGameState(raw: unknown): GameState | null {
       obj.scoutsRemaining ?? OFFICE_CONFIG[obj.agent.officeLevel || 1].scoutsPerWeek,
     ownedClubId: obj.ownedClubId ?? null,
     ownedClubIds,
-    executivePresidency: obj.executivePresidency ?? null,
+    executivePresidency: obj.executivePresidency
+      ? {
+          ...obj.executivePresidency,
+          pitchOps:
+            obj.executivePresidency.pitchOps ??
+            createDefaultPitchOps(obj.executivePresidency.isEurope ? 4 : 3),
+          deptStaff: Array.isArray(obj.executivePresidency.deptStaff)
+            ? obj.executivePresidency.deptStaff
+            : [],
+          stadiumLevel:
+            obj.executivePresidency.stadiumLevel ?? (obj.executivePresidency.isEurope ? 4 : 3),
+          trainingLevel:
+            obj.executivePresidency.trainingLevel ?? (obj.executivePresidency.isEurope ? 4 : 3),
+          youthLevel:
+            obj.executivePresidency.youthLevel ?? (obj.executivePresidency.isEurope ? 4 : 3),
+          ticketPrice:
+            obj.executivePresidency.ticketPrice ?? (obj.executivePresidency.isEurope ? 160 : 85),
+          fanSatisfaction: obj.executivePresidency.fanSatisfaction ?? 72,
+          coachName: obj.executivePresidency.coachName ?? 'Carlo Ancelotti Jr.',
+          coachRating:
+            obj.executivePresidency.coachRating ?? (obj.executivePresidency.isEurope ? 88 : 78),
+          coachStyle: obj.executivePresidency.coachStyle ?? 'Ofensivo',
+          fanActionDoneThisWeek: obj.executivePresidency.fanActionDoneThisWeek ?? false,
+        }
+      : null,
     presidentInvites: createPresidentInvites(),
     clubEventUsedThisWeek: obj.clubEventUsedThisWeek ?? false,
     seasonSummary: obj.seasonSummary ?? null,
@@ -338,25 +472,181 @@ export function migrateGameState(raw: unknown): GameState | null {
     superWorldCupQualifiedClubs: Array.isArray(obj.superWorldCupQualifiedClubs)
       ? obj.superWorldCupQualifiedClubs
       : [],
+    activePresidentTalk: null,
+    activeChildChat: null,
+    lastSavedAt: obj.lastSavedAt ?? Date.now(),
   };
 
   if (migrated.sponsorOffers.length < 4 && migrated.agencySponsors.length < 6) {
     migrated.sponsorOffers = generateAgencySponsorOffers(migrated);
   }
 
-  return migrated;
+  return pruneStateForSave(migrated);
 }
 
-export function saveGame(state: GameState): void {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-  } catch {
-    // ignore quota error
+// ===== INDEXEDDB HIGH-CAPACITY PERSISTENCE (100+ MB QUOTA FOR IPHONE/CHROME/DESKTOP) =====
+function openSaveDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeIdbSave(payload: string): Promise<boolean> {
+  const db = await openSaveDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      const store = tx.objectStore(IDB_STORE);
+      const getPrev = store.get('primary');
+      getPrev.onsuccess = () => {
+        if (typeof getPrev.result === 'string' && getPrev.result.length > 100) {
+          store.put(getPrev.result, 'backup');
+        }
+        store.put(payload, 'primary');
+      };
+      tx.oncomplete = () => {
+        db.close();
+        resolve(true);
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve(false);
+      };
+    } catch {
+      db.close();
+      resolve(false);
+    }
+  });
+}
+
+async function readIdbSave(key: 'primary' | 'backup' = 'primary'): Promise<string | null> {
+  const db = await openSaveDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(key);
+      req.onsuccess = () => {
+        db.close();
+        resolve(typeof req.result === 'string' ? req.result : null);
+      };
+      req.onerror = () => {
+        db.close();
+        resolve(null);
+      };
+    } catch {
+      db.close();
+      resolve(null);
+    }
+  });
+}
+
+async function clearIdbSave(): Promise<void> {
+  const db = await openSaveDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete('primary');
+      tx.objectStore(IDB_STORE).delete('backup');
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+let lastSaveResult: SaveResult = {
+  ok: true,
+  bytes: 0,
+  savedAt: 0,
+  mode: 'local',
+};
+
+export function getLastSaveResult(): SaveResult {
+  return lastSaveResult;
+}
+
+export function saveGame(state: GameState): SaveResult {
+  const savedAt = Date.now();
+  const compacted = pruneStateForSave({ ...state, lastSavedAt: savedAt });
+  let payload = JSON.stringify(compacted);
+  let localOk = false;
+  let errMsg: string | undefined;
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(SAVE_KEY, payload);
+      localOk = true;
+    } catch (e) {
+      // Emergency ultra-compact pass if localStorage is tight on an old device
+      try {
+        const ultraCompact: GameState = {
+          ...compacted,
+          seasonMatches: (compacted.seasonMatches ?? []).slice(-120),
+          news: (compacted.news ?? []).slice(0, 25),
+          financeLogs: (compacted.financeLogs ?? []).slice(0, 30),
+        };
+        const smallPayload = JSON.stringify(ultraCompact);
+        localStorage.setItem(SAVE_KEY, smallPayload);
+        localOk = true;
+        payload = smallPayload;
+      } catch {
+        errMsg = e instanceof Error ? e.message : 'QuotaExceededError';
+      }
+    }
   }
+
+  // Always mirror full compacted save asynchronously to IndexedDB (100+ MB quota!)
+  const hasIdb = typeof indexedDB !== 'undefined';
+  if (hasIdb) {
+    void writeIdbSave(payload).then((idbOk) => {
+      if (idbOk) {
+        lastSaveResult = {
+          ok: true,
+          bytes: payload.length,
+          savedAt,
+          mode: localOk ? 'indexeddb+local' : 'indexeddb',
+        };
+      }
+    });
+  }
+
+  lastSaveResult = {
+    ok: localOk || hasIdb,
+    bytes: payload.length,
+    savedAt,
+    mode: localOk ? (hasIdb ? 'indexeddb+local' : 'local') : hasIdb ? 'indexeddb' : 'error',
+    error: localOk ? undefined : errMsg,
+  };
+  return lastSaveResult;
 }
 
 export function loadGame(): GameState | null {
   try {
+    if (typeof localStorage === 'undefined') return null;
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     return migrateGameState(JSON.parse(raw));
@@ -365,16 +655,66 @@ export function loadGame(): GameState | null {
   }
 }
 
-export function clearSave(): void {
+function getProgressRank(s: GameState): number {
+  return (s.season ?? 2026) * 1000 + (s.week ?? 1) * 10 + (s.agent?.age ?? 28);
+}
+
+/**
+ * Checks BOTH localStorage and IndexedDB (primary + backup) and ALWAYS returns the newest valid save!
+ * Guarantees zero lost seasons even if localStorage ever hits a device quota.
+ */
+export async function loadBestGameAsync(): Promise<GameState | null> {
+  const candidates: GameState[] = [];
+  const fromLocal = loadGame();
+  if (fromLocal) candidates.push(fromLocal);
+
   try {
-    localStorage.removeItem(SAVE_KEY);
+    const idbPrimary = await readIdbSave('primary');
+    if (idbPrimary) {
+      const m = migrateGameState(JSON.parse(idbPrimary));
+      if (m) candidates.push(m);
+    }
+  } catch {
+    // ignore corrupt primary, try backup
+  }
+
+  try {
+    const idbBackup = await readIdbSave('backup');
+    if (idbBackup) {
+      const m = migrateGameState(JSON.parse(idbBackup));
+      if (m) candidates.push(m);
+    }
   } catch {
     // ignore
   }
+
+  if (candidates.length === 0) return null;
+
+  candidates.sort((a, b) => {
+    const rankDiff = getProgressRank(b) - getProgressRank(a);
+    if (rankDiff !== 0) return rankDiff;
+    return (b.lastSavedAt ?? 0) - (a.lastSavedAt ?? 0);
+  });
+
+  const best = candidates[0];
+  // Heal localStorage if IndexedDB had a newer save
+  saveGame(best);
+  return best;
+}
+
+export function clearSave(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(SAVE_KEY);
+    }
+  } catch {
+    // ignore
+  }
+  void clearIdbSave();
 }
 
 export function exportSaveJson(state: GameState): string {
-  return JSON.stringify(state);
+  return JSON.stringify(pruneStateForSave(state));
 }
 
 export function importSaveJson(rawText: string): GameState | null {
