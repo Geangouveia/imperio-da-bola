@@ -6,6 +6,7 @@ import { generateDatingPool } from './lifestyle';
 import { maybeBuildRivalRetaliationEvent } from './v5Systems';
 import { createClubPresident } from './v7Systems';
 import { pickInauguralPresidentSponsor } from './v9Systems';
+import { grantDynamicSkillReward } from './v10Systems';
 
 export function buildRetirementEvent(state: GameState, vet: Player): ActiveEvent {
   const club = findAnyClub(state, vet.clubId);
@@ -3133,6 +3134,152 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       }
       break;
     }
+
+    // ===== V10: CONFLITO DE CAMPANHA DE PATROCINADOR (CLUBE × MARCA!) =====
+    case 'sponsor_campaign_conflict': {
+      const targetClub = evt.clubId ? clubs.find((c) => c.id === evt.clubId) : null;
+      const bonus = evt.amount ?? 320_000;
+      const fine = Math.round((bonus * 0.48) / 10_000) * 10_000;
+      const brand = evt.extraName ?? 'Patrocinador';
+
+      if (targetClub) {
+        if (choiceId === 'release_for_campaign') {
+          clubs = clubs.map((c) =>
+            c.id === targetClub.id
+              ? {
+                  ...c,
+                  cash: c.cash + bonus,
+                  nextMatchPenalty: (c.nextMatchPenalty ?? 0) + 7.5,
+                  fanSatisfaction: clamp(c.fanSatisfaction - 4, 0, 100),
+                  coach: { ...c.coach, morale: clamp(c.coach.morale - 10, 15, 100) },
+                }
+              : c
+          );
+          xpGain = 35;
+          repDelta += 1;
+          financeLogs = [
+            {
+              id: uid('fin'),
+              season: state.season,
+              week: state.week,
+              label: `Campanha ${brand} (${targetClub.shortName})`,
+              amount: bonus,
+              scope: 'club' as const,
+            },
+            ...financeLogs,
+          ];
+          news = [
+            {
+              id: uid('news'),
+              season: state.season,
+              week: state.week,
+              category: 'clube' as const,
+              headline: `📺 ${targetClub.name} libera titulares para campanha da ${brand} e técnico reclama!`,
+              body: `Os cofres do clube receberam ${formatMoney(bonus)}, mas a comissão técnica teme desgaste físico na próxima partida.`,
+            },
+            ...news,
+          ];
+          outcomeTitle = `Caixa Cheio, Elenco Desgastado`;
+          outcomeText = `Os titulares gravaram a campanha da ${brand} por 2 dias e renderam ${formatMoney(bonus)} ao ${targetClub.name}. Porém, perderam o treino tático e chegam muito desgastados para o próximo jogo!`;
+          tags.push(
+            { label: `+${formatMoney(bonus)} Clube`, positive: true },
+            { label: 'Desgaste no Próximo Jogo', positive: false },
+            { label: '-10 Moral Técnico', positive: false }
+          );
+        } else if (choiceId === 'refuse_protect_squad') {
+          const dropDeal = Math.random() < 0.28;
+          clubs = clubs.map((c) => {
+            if (c.id !== targetClub.id) return c;
+            const deals = c.sponsorDeals ?? [];
+            const nextDeals = dropDeal
+              ? deals.filter((d) => d.brand !== brand)
+              : deals.map((d) =>
+                  d.brand === brand
+                    ? { ...d, weeklyIncome: Math.max(15_000, Math.round(d.weeklyIncome * 0.85)) }
+                    : d
+                );
+            return {
+              ...c,
+              cash: c.cash - fine,
+              nextMatchBoost: (c.nextMatchBoost ?? 0) + 6.5,
+              fanSatisfaction: clamp(c.fanSatisfaction + 8, 0, 100),
+              coach: { ...c.coach, morale: clamp(c.coach.morale + 10, 15, 100) },
+              sponsorDeals: nextDeals,
+            };
+          });
+          xpGain = 35;
+          repDelta += 2;
+          financeLogs = [
+            {
+              id: uid('fin'),
+              season: state.season,
+              week: state.week,
+              label: `Multa contratual ${brand} (${targetClub.shortName})`,
+              amount: -fine,
+              scope: 'club' as const,
+            },
+            ...financeLogs,
+          ];
+          outcomeTitle = dropDeal
+            ? `Elenco Blindado, mas ${brand} Rompeu o Contrato!`
+            : `Foco Total em Campo (Multa de ${formatMoney(fine)})`;
+          outcomeText = dropDeal
+            ? `O técnico e a torcida aplaudiram sua postura firme pelo futebol (+Força no próximo jogo!), mas a ${brand} aplicou a multa e rescindiu o patrocínio!`
+            : `O elenco treinou completo e chega voando para a rodada! Em contrapartida, a ${brand} cobrou multa de ${formatMoney(fine)} e cortou 15% do repasse semanal.`;
+          tags.push(
+            { label: '+Força no Próximo Jogo', positive: true },
+            { label: '+8 Torcida', positive: true },
+            { label: `-${formatMoney(fine)} Multa`, positive: false },
+            { label: dropDeal ? 'Contrato Rescindido!' : '-15% Repasse Marca', positive: false }
+          );
+        } else {
+          // negotiate_compromise
+          const score = state.agent.skills.negotiation * 4 + state.agent.skills.influence * 3;
+          const success = Math.random() * 100 < clamp(38 + score, 35, 88);
+          if (success) {
+            const halfBonus = Math.round((bonus * 0.55) / 10_000) * 10_000;
+            clubs = clubs.map((c) =>
+              c.id === targetClub.id
+                ? {
+                    ...c,
+                    cash: c.cash + halfBonus,
+                    nextMatchBoost: (c.nextMatchBoost ?? 0) + 2,
+                    fanSatisfaction: clamp(c.fanSatisfaction + 4, 0, 100),
+                  }
+                : c
+            );
+            xpGain = 55;
+            repDelta += 3;
+            outcomeTitle = 'Diplomacia de Mestre!';
+            outcomeText = `Você convenceu a ${brand} a gravar em apenas um turno pós-treino com 1 titular e 2 reservas! O ${targetClub.name} faturou ${formatMoney(halfBonus)} e manteve o elenco 100% focado!`;
+            tags.push(
+              { label: `+${formatMoney(halfBonus)} Clube`, positive: true },
+              { label: 'Sem Perda no Jogo', positive: true },
+              { label: '+3 Reputação', positive: true }
+            );
+          } else {
+            const minorFine = Math.round((fine * 0.5) / 10_000) * 10_000;
+            clubs = clubs.map((c) =>
+              c.id === targetClub.id
+                ? {
+                    ...c,
+                    cash: c.cash - minorFine,
+                    nextMatchPenalty: (c.nextMatchPenalty ?? 0) + 3,
+                  }
+                : c
+            );
+            xpGain = 25;
+            outcomeTitle = 'Acordo Mal Costurado';
+            outcomeText = `A ${brand} não engoliu o improviso e cobrou taxa de reagendamento de ${formatMoney(minorFine)}, enquanto a agenda corrida atrapalhou o último treino.`;
+            tags.push(
+              { label: `-${formatMoney(minorFine)} Clube`, positive: false },
+              { label: 'Leve Desgaste', positive: false }
+            );
+          }
+        }
+      }
+      break;
+    }
   }
 
   if (cashDelta !== 0) {
@@ -3202,6 +3349,33 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
   };
 
   nextState = addXp(nextState, xpGain);
+  if (xpGain >= 20) {
+    const preferred =
+      evt.category === 'imprensa' || evt.category === 'patrocinio'
+        ? 'influence'
+        : evt.category === 'clube' || evt.category === 'presidente'
+          ? 'management'
+          : evt.category === 'atleta'
+            ? 'negotiation'
+            : undefined;
+    const dyn = grantDynamicSkillReward(nextState, preferred, 0.28, 0.28);
+    nextState = dyn.state;
+    if (dyn.rewardNote && nextState.activeEvent?.resolved) {
+      nextState = {
+        ...nextState,
+        activeEvent: {
+          ...nextState.activeEvent,
+          resolved: {
+            ...nextState.activeEvent.resolved,
+            tags: [
+              ...nextState.activeEvent.resolved.tags,
+              { label: `⚡ ${dyn.rewardNote}`, positive: true },
+            ],
+          },
+        },
+      };
+    }
+  }
   return nextState;
 }
 

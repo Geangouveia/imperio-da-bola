@@ -18,6 +18,7 @@ import { calculateMonthlyWage, pick } from './worldGen';
 import { applyRivalPoachConsequences } from './v5Systems';
 import { getRequiredReputationForPlayer } from './v7Systems';
 import { buildWageDebateChat } from './v9Systems';
+import { getPlayerMediaProfile, grantDynamicSkillReward } from './v10Systems';
 
 export function getNegotiationBlockKey(
   mode: NegotiationMode,
@@ -103,7 +104,7 @@ export function startNegotiation(
   const staffNegBonus = (state.agent.staff ?? []).filter(
     (s) => s.role === 'Ajudante de Negociação'
   ).length;
-  const negSkill = Math.min(12, state.agent.skills.negotiation + staffNegBonus);
+  const negSkill = Math.min(17, state.agent.skills.negotiation + staffNegBonus);
   const repBonus = state.agent.reputation / 100;
   const sponsorsTargetClub = Boolean(
     targetClub && state.clubSponsorships.some((sp) => sp.clubId === targetClub.id)
@@ -133,27 +134,34 @@ export function startNegotiation(
         ? 'Pai e Representante Legal'
         : `Atleta Livre de Agência (${player.personality})`;
 
+    const mediaProfile = getPlayerMediaProfile(player);
     // Poaching from a rival agency costs buyout premium (+55%+), reduced -35% if your betting company already sponsors him!
     const rawPoachMult = rivalAgency ? 1.58 + rivalAgency.rivalry / 180 : 1.0;
     const poachMult = bettingSponsorsPlayer ? Math.max(0.75, rawPoachMult * 0.65) : rawPoachMult;
     if (rivalAgency && !bettingSponsorsPlayer) startPatience = Math.max(50, startPatience - 12);
 
     const expectedBonus = Math.max(
-      25_000,
+      mediaProfile.minSigningBonus,
       Math.round(
-        (player.marketValue * 0.055 * poachMult * (1.2 - repBonus * 0.32)) / 5_000
+        (player.marketValue *
+          0.055 *
+          mediaProfile.multiplier *
+          poachMult *
+          (1.2 - repBonus * 0.32)) /
+          5_000
       ) * 5_000
     );
     const maxComm = clamp(
       Math.round(
         8 +
-          negSkill * 0.45 +
+          negSkill * 0.42 +
           repBonus * 3 -
           (player.personality === 'Estrela' ? 2 : 0) -
+          (mediaProfile.tier === 'icone_mundial' ? 2 : mediaProfile.tier === 'internacional' ? 1 : 0) -
           (rivalAgency ? 1 : 0)
       ),
       5,
-      13
+      14
     );
 
     terms = {
@@ -171,11 +179,19 @@ export function startNegotiation(
       commissionPct: maxComm,
       signOnBonus: expectedBonus,
     };
+    const mediaTag =
+      mediaProfile.tier === 'icone_mundial'
+        ? ` [⭐ ${mediaProfile.label}: direitos de imagem milionários exigidos!]`
+        : mediaProfile.tier === 'internacional'
+          ? ` [🔥 ${mediaProfile.label}: forte valorização de imagem]`
+          : mediaProfile.tier === 'nacional'
+            ? ` [📢 ${mediaProfile.label}]`
+            : '';
     openingMsg = rivalAgency
-      ? `${bettingSponsorsPlayer ? `Como a sua casa de apostas (${state.bettingCompany.name}) já me patrocina, aceito te ouvir! ` : ''}Eu tenho contrato com a ${rivalAgency.name} (${rivalAgency.bossName}). Para quebrar a exclusividade, preciso de luvas fortes e comissão enxuta.`
+      ? `${bettingSponsorsPlayer ? `Como a sua casa de apostas (${state.bettingCompany.name}) já me patrocina, aceito te ouvir! ` : ''}Eu tenho contrato com a ${rivalAgency.name} (${rivalAgency.bossName}). Para quebrar a exclusividade, preciso de luvas fortes e comissão enxuta.${mediaTag}`
       : isYoung
-        ? `Prazer, ${state.agent.name}. O ${player.name} tem muito futuro e já recebemos sondagens. Queremos luvas de assinatura justas e uma comissão dentro da realidade para entregar a carreira dele à ${state.agent.agencyName}.`
-        : `Fala, ${state.agent.name}. Ouvi falar da sua agência. Mostre números realistas na mesa que a gente fecha parceria.`;
+        ? `Prazer, ${state.agent.name}. O ${player.name} tem muito futuro e já recebemos sondagens. Queremos luvas de assinatura justas e uma comissão dentro da realidade para entregar a carreira dele à ${state.agent.agencyName}.${mediaTag}`
+        : `Fala, ${state.agent.name}. Ouvi falar da sua agência. Mostre números realistas na mesa que a gente fecha parceria.${mediaTag}`;
   } else if (mode === 'transfer') {
     const clubName = targetClub?.name ?? 'Clube Interessado';
     counterpartName = isTargetEurope ? 'Diretor Esportivo Europeu' : pick(DIRECTOR_NAMES);
@@ -1074,6 +1090,17 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
   };
 
   nextState = addXp(nextState, xpGain);
+  const skillBoost = grantDynamicSkillReward(nextState, 'negotiation', 0.25, 0.25);
+  nextState = skillBoost.state;
+  if (skillBoost.rewardNote && nextState.activeNegotiation) {
+    nextState = {
+      ...nextState,
+      activeNegotiation: {
+        ...nextState.activeNegotiation,
+        resultSummary: `${nextState.activeNegotiation.resultSummary ?? ''} • ⚡ Bônus RPG: ${skillBoost.rewardNote}!`,
+      },
+    };
+  }
   return nextState;
 }
 

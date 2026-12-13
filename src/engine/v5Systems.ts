@@ -25,11 +25,19 @@ import { acceptGiantPresidencyAction } from './v3Systems';
 
 export function createRivalAgencies(): RivalAgency[] {
   return [
-    { id: 'ag_mendes', name: 'Gestifute Global', bossName: 'Jorge Mendão', prestige: 94, rivalry: 5, poachedByPlayer: 0 },
-    { id: 'ag_pimenta', name: 'Prime Football FIFA', bossName: 'Rafaela Pimenta Jr.', prestige: 90, rivalry: 5, poachedByPlayer: 0 },
-    { id: 'ag_berto', name: 'Bertolucci & Partners', bossName: 'Giuliano Bertoni', prestige: 87, rivalry: 8, poachedByPlayer: 0 },
-    { id: 'ag_cury', name: 'Cury Talent Brasil', bossName: 'André Curioso', prestige: 83, rivalry: 10, poachedByPlayer: 0 },
-    { id: 'ag_sampa', name: 'Sampaio Pro Sports', bossName: 'Wagner Ribeiro Neto', prestige: 78, rivalry: 6, poachedByPlayer: 0 },
+    { id: 'ag_mendes', name: 'Gestifute Global', bossName: 'Jorge Mendão', prestige: 95, rivalry: 6, poachedByPlayer: 0 },
+    { id: 'ag_stellar', name: 'CAA Stellar Sports', bossName: 'Jonathan Barnett Jr.', prestige: 94, rivalry: 5, poachedByPlayer: 0 },
+    { id: 'ag_pimenta', name: 'Prime Football FIFA', bossName: 'Rafaela Pimenta Jr.', prestige: 92, rivalry: 5, poachedByPlayer: 0 },
+    { id: 'ag_wasserman', name: 'Wasserman World Football', bossName: 'Casey Wasserman', prestige: 91, rivalry: 4, poachedByPlayer: 0 },
+    { id: 'ag_rocnation', name: 'Roc Nation Sports Brasil', bossName: 'Frederico Pena', prestige: 90, rivalry: 7, poachedByPlayer: 0 },
+    { id: 'ag_zahavi', name: 'Gol International FIFA', bossName: 'Pini Zahavi', prestige: 89, rivalry: 8, poachedByPlayer: 0 },
+    { id: 'ag_berto', name: 'Bertolucci & Partners', bossName: 'Giuliano Bertoni', prestige: 88, rivalry: 9, poachedByPlayer: 0 },
+    { id: 'ag_cury', name: 'Cury Talent Brasil', bossName: 'André Curioso', prestige: 85, rivalry: 10, poachedByPlayer: 0 },
+    { id: 'ag_tfm', name: 'TFM Elite Management', bossName: 'Thiago Freitas', prestige: 83, rivalry: 6, poachedByPlayer: 0 },
+    { id: 'ag_rogon', name: 'Rogon International', bossName: 'Roger Wittmann', prestige: 82, rivalry: 6, poachedByPlayer: 0 },
+    { id: 'ag_elenko', name: 'Elenko Sports BR', bossName: 'Fernando Garcia', prestige: 80, rivalry: 7, poachedByPlayer: 0 },
+    { id: 'ag_un1que', name: 'Un1que Football', bossName: 'Nick Arcuri', prestige: 79, rivalry: 5, poachedByPlayer: 0 },
+    { id: 'ag_sampa', name: 'Sampaio Pro Sports', bossName: 'Wagner Ribeiro Neto', prestige: 77, rivalry: 6, poachedByPlayer: 0 },
     { id: 'ag_base', name: 'Base Forte Agenciamento', bossName: 'Eduardo Braga', prestige: 72, rivalry: 4, poachedByPlayer: 0 },
   ];
 }
@@ -40,16 +48,16 @@ export function assignRivalAgenciesToPlayers(
 ): Player[] {
   return players.map((p) => {
     if (p.isClient || p.rivalAgencyId !== undefined) return p;
-    // ~68% of players already have a rival agent; ~32% are unrepresented!
-    if (Math.random() > 0.68) {
+    // ~72% of players already have a rival agent; ~28% are unrepresented!
+    if (Math.random() > 0.72) {
       return { ...p, rivalAgencyId: null };
     }
     const pool =
-      p.ovr >= 78
-        ? agencies.slice(0, 3)
-        : p.ovr >= 68
-          ? agencies.slice(1, 5)
-          : agencies.slice(3);
+      p.ovr >= 82
+        ? agencies.slice(0, 6)
+        : p.ovr >= 74
+          ? agencies.slice(2, 10)
+          : agencies.slice(6);
     const ag = pick(pool.length > 0 ? pool : agencies);
     return { ...p, rivalAgencyId: ag.id };
   });
@@ -323,6 +331,8 @@ export function applyEndOfSeasonGlobalAwards(state: GameState): {
   laLigaChampion: string;
   bundesligaChampion: string;
   serieAItaliaChampion: string;
+  saudiChampion: string;
+  mlsChampion: string;
 } {
   const activePlayers = state.players.filter((p) => !p.retired);
 
@@ -404,7 +414,7 @@ export function applyEndOfSeasonGlobalAwards(state: GameState): {
     };
   });
 
-  const topEuro = (league: 'ENG' | 'ESP' | 'GER' | 'ITA') =>
+  const topEuro = (league: 'ENG' | 'ESP' | 'GER' | 'ITA' | 'SAU' | 'USA') =>
     [...state.europeClubs.filter((c) => c.league === league)].sort(
       (a, b) => b.table.points - a.table.points
     )[0]?.name ?? 'N/A';
@@ -436,6 +446,8 @@ export function applyEndOfSeasonGlobalAwards(state: GameState): {
     laLigaChampion: topEuro('ESP'),
     bundesligaChampion: topEuro('GER'),
     serieAItaliaChampion: topEuro('ITA'),
+    saudiChampion: topEuro('SAU'),
+    mlsChampion: topEuro('USA'),
   };
 }
 

@@ -154,10 +154,13 @@ export function migrateGameState(raw: unknown): GameState | null {
   const serieCIds = clubs.filter((c) => c.division === 3).map((c) => c.id);
   const serieDIds = clubs.filter((c) => c.division === 4).map((c) => c.id);
 
-  const rivalAgencies =
-    Array.isArray(obj.rivalAgencies) && obj.rivalAgencies.length > 0
-      ? obj.rivalAgencies
-      : createRivalAgencies();
+  const baseRivals = createRivalAgencies();
+  const existingRivals = Array.isArray(obj.rivalAgencies) ? obj.rivalAgencies : [];
+  const existingRivalIds = new Set(existingRivals.map((r) => r.id));
+  const rivalAgencies = [
+    ...existingRivals,
+    ...baseRivals.filter((r) => !existingRivalIds.has(r.id)),
+  ];
   players = assignRivalAgenciesToPlayers(players, rivalAgencies);
 
   const ownedClubIds =
@@ -168,7 +171,7 @@ export function migrateGameState(raw: unknown): GameState | null {
         : [];
 
   const migrated: GameState = {
-    version: 9,
+    version: 10,
     started: obj.started ?? true,
     season: obj.season ?? 2026,
     week: obj.week ?? 1,
@@ -179,8 +182,18 @@ export function migrateGameState(raw: unknown): GameState | null {
       agencyResigned: obj.agent.agencyResigned ?? false,
       corruptionRisk: obj.agent.corruptionRisk ?? 0,
       staff: Array.isArray(obj.agent.staff) ? obj.agent.staff : [],
-      children: Array.isArray(obj.agent.children) ? obj.agent.children : [],
-      vices: obj.agent.vices ?? getDefaultVices(),
+      children: Array.isArray(obj.agent.children)
+        ? obj.agent.children.map((ch) => ({
+            ...ch,
+            school: ch.school ?? (ch.age >= 5 ? 'publica' : 'nenhuma'),
+            attention: ch.attention ?? 68,
+            upbringing: ch.upbringing ?? 60,
+            status: ch.status ?? 'saudavel',
+            caredThisWeek: ch.caredThisWeek ?? false,
+            helpsAgency: ch.helpsAgency ?? false,
+          }))
+        : [],
+      vices: { ...getDefaultVices(), ...(obj.agent.vices ?? {}) },
       generation: obj.agent.generation ?? 1,
     },
     clubs,
@@ -298,9 +311,11 @@ export function migrateGameState(raw: unknown): GameState | null {
     activePlayerChat: null,
     europeRecentMatches: Array.isArray(obj.europeRecentMatches) ? obj.europeRecentMatches : [],
     clubSponsorOffers: Array.isArray(obj.clubSponsorOffers) ? obj.clubSponsorOffers : [],
+    activeF1Race: null,
+    randomTrainingDoneThisWeek: obj.randomTrainingDoneThisWeek ?? false,
   };
 
-  if (migrated.sponsorOffers.length === 0 && migrated.agencySponsors.length < 3) {
+  if (migrated.sponsorOffers.length < 4 && migrated.agencySponsors.length < 6) {
     migrated.sponsorOffers = generateAgencySponsorOffers(migrated);
   }
 

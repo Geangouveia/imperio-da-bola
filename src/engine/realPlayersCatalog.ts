@@ -617,4 +617,101 @@ export const REAL_PLAYERS_CATALOG: RealPlayerSeed[] = [
   { name: 'Malik Tillman', age: 23, position: 'MEI', ovr: 82, pot: 87, clubId: 'eur_psv', isEurope: true, personality: 'Ambicioso' },
   { name: 'Dávid Hancko', age: 27, position: 'ZAG', ovr: 83, pot: 85, clubId: 'eur_fey', isEurope: true, personality: 'Profissional' },
   { name: 'Pierre-Emile Højbjerg', age: 29, position: 'MEI', ovr: 82, pot: 82, clubId: 'eur_oma', isEurope: true, personality: 'Leal' },
+
+  // =========================================================================
+  // V10: SAUDI PRO LEAGUE (ARÁBIA SAUDITA — CR7, BENZEMA, KANTÉ, MANÉ & +)
+  // =========================================================================
+  // Al-Nassr
+  { name: 'Cristiano Ronaldo', age: 40, position: 'ATA', ovr: 88, pot: 88, clubId: 'sau_nas', isEurope: true, personality: 'Estrela' },
+  { name: 'Sadio Mané', age: 33, position: 'ATA', ovr: 84, pot: 84, clubId: 'sau_nas', isEurope: true, personality: 'Profissional' },
+  { name: 'Jhon Durán', age: 21, position: 'ATA', ovr: 82, pot: 90, clubId: 'sau_nas', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Marcelo Brozović', age: 32, position: 'MEI', ovr: 83, pot: 83, clubId: 'sau_nas', isEurope: true, personality: 'Profissional' },
+  { name: 'Otávio', age: 30, position: 'MEI', ovr: 82, pot: 82, clubId: 'sau_nas', isEurope: true, personality: 'Leal' },
+  { name: 'Aymeric Laporte', age: 31, position: 'ZAG', ovr: 84, pot: 84, clubId: 'sau_nas', isEurope: true, personality: 'Profissional' },
+  { name: 'Bento Krepski', age: 26, position: 'GOL', ovr: 82, pot: 86, clubId: 'sau_nas', isEurope: true, personality: 'Profissional' },
+  { name: 'Mohamed Simakan', age: 25, position: 'ZAG', ovr: 81, pot: 86, clubId: 'sau_nas', isEurope: true, personality: 'Ambicioso' },
+  // Al-Hilal
+  { name: 'Aleksandar Mitrović', age: 30, position: 'ATA', ovr: 85, pot: 85, clubId: 'sau_hil', isEurope: true, personality: 'Estrela' },
+  { name: 'Malcom', age: 28, position: 'ATA', ovr: 84, pot: 85, clubId: 'sau_hil', isEurope: true, personality: 'Estrela' },
+  { name: 'Marcos Leonardo', age: 22, position: 'ATA', ovr: 81, pot: 89, clubId: 'sau_hil', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Sergej Milinković-Savić', age: 30, position: 'MEI', ovr: 85, pot: 85, clubId: 'sau_hil', isEurope: true, personality: 'Estrela' },
+  { name: 'Rúben Neves', age: 28, position: 'MEI', ovr: 84, pot: 85, clubId: 'sau_hil', isEurope: true, personality: 'Profissional' },
+  { name: 'João Cancelo', age: 31, position: 'LAT', ovr: 85, pot: 85, clubId: 'sau_hil', isEurope: true, personality: 'Estrela' },
+  { name: 'Renan Lodi', age: 27, position: 'LAT', ovr: 80, pot: 82, clubId: 'sau_hil', isEurope: true, personality: 'Profissional' },
+  { name: 'Kalidou Koulibaly', age: 34, position: 'ZAG', ovr: 83, pot: 83, clubId: 'sau_hil', isEurope: true, personality: 'Leal' },
+  { name: 'Yassine Bounou (Bono)', age: 34, position: 'GOL', ovr: 85, pot: 85, clubId: 'sau_hil', isEurope: true, personality: 'Profissional' },
+  { name: 'Salem Al-Dawsari', age: 33, position: 'ATA', ovr: 81, pot: 81, clubId: 'sau_hil', isEurope: true, personality: 'Leal' },
+  // Al-Ittihad
+  { name: 'Karim Benzema', age: 37, position: 'ATA', ovr: 87, pot: 87, clubId: 'sau_itt', isEurope: true, personality: 'Estrela' },
+  { name: 'N\'Golo Kanté', age: 34, position: 'MEI', ovr: 86, pot: 86, clubId: 'sau_itt', isEurope: true, personality: 'Leal' },
+  { name: 'Moussa Diaby', age: 26, position: 'ATA', ovr: 83, pot: 86, clubId: 'sau_itt', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Fabinho', age: 31, position: 'MEI', ovr: 83, pot: 83, clubId: 'sau_itt', isEurope: true, personality: 'Profissional' },
+  { name: 'Houssem Aouar', age: 27, position: 'MEI', ovr: 81, pot: 83, clubId: 'sau_itt', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Danilo Pereira', age: 33, position: 'ZAG', ovr: 81, pot: 81, clubId: 'sau_itt', isEurope: true, personality: 'Profissional' },
+  { name: 'Predrag Rajković', age: 29, position: 'GOL', ovr: 81, pot: 82, clubId: 'sau_itt', isEurope: true, personality: 'Profissional' },
+  // Al-Ahli Saudi
+  { name: 'Riyad Mahrez', age: 34, position: 'ATA', ovr: 85, pot: 85, clubId: 'sau_ahl', isEurope: true, personality: 'Estrela' },
+  { name: 'Roberto Firmino', age: 33, position: 'ATA', ovr: 82, pot: 82, clubId: 'sau_ahl', isEurope: true, personality: 'Leal' },
+  { name: 'Ivan Toney', age: 29, position: 'ATA', ovr: 83, pot: 84, clubId: 'sau_ahl', isEurope: true, personality: 'Polêmico' },
+  { name: 'Galeno', age: 27, position: 'ATA', ovr: 82, pot: 84, clubId: 'sau_ahl', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Franck Kessié', age: 28, position: 'MEI', ovr: 83, pot: 84, clubId: 'sau_ahl', isEurope: true, personality: 'Profissional' },
+  { name: 'Roger Ibañez', age: 26, position: 'ZAG', ovr: 82, pot: 85, clubId: 'sau_ahl', isEurope: true, personality: 'Profissional' },
+  { name: 'Édouard Mendy', age: 33, position: 'GOL', ovr: 82, pot: 82, clubId: 'sau_ahl', isEurope: true, personality: 'Profissional' },
+  // Al-Qadsiah / Al-Shabab / Al-Ettifaq / Al-Taawoun
+  { name: 'Pierre-Emerick Aubameyang', age: 36, position: 'ATA', ovr: 82, pot: 82, clubId: 'sau_qad', isEurope: true, personality: 'Estrela' },
+  { name: 'Nacho Fernández', age: 35, position: 'ZAG', ovr: 82, pot: 82, clubId: 'sau_qad', isEurope: true, personality: 'Leal' },
+  { name: 'Julián Quiñones', age: 28, position: 'ATA', ovr: 80, pot: 81, clubId: 'sau_qad', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Koen Casteels', age: 33, position: 'GOL', ovr: 82, pot: 82, clubId: 'sau_qad', isEurope: true, personality: 'Profissional' },
+  { name: 'Yannick Carrasco', age: 31, position: 'ATA', ovr: 82, pot: 82, clubId: 'sau_sha', isEurope: true, personality: 'Estrela' },
+  { name: 'Abderrazak Hamdallah', age: 34, position: 'ATA', ovr: 79, pot: 79, clubId: 'sau_sha', isEurope: true, personality: 'Polêmico' },
+  { name: 'Giacomo Bonaventura', age: 35, position: 'MEI', ovr: 79, pot: 79, clubId: 'sau_sha', isEurope: true, personality: 'Profissional' },
+  { name: 'Georginio Wijnaldum', age: 34, position: 'MEI', ovr: 80, pot: 80, clubId: 'sau_ett', isEurope: true, personality: 'Profissional' },
+  { name: 'Moussa Dembélé', age: 29, position: 'ATA', ovr: 79, pot: 80, clubId: 'sau_ett', isEurope: true, personality: 'Ambicioso' },
+  { name: 'João Costa', age: 20, position: 'ATA', ovr: 75, pot: 84, clubId: 'sau_ett', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Musa Barrow', age: 26, position: 'ATA', ovr: 78, pot: 81, clubId: 'sau_taa', isEurope: true, personality: 'Profissional' },
+  { name: 'Mailson Tenório', age: 28, position: 'GOL', ovr: 77, pot: 79, clubId: 'sau_taa', isEurope: true, personality: 'Leal' },
+  { name: 'Flávio Medeiros', age: 29, position: 'MEI', ovr: 77, pot: 78, clubId: 'sau_taa', isEurope: true, personality: 'Profissional' },
+
+  // =========================================================================
+  // V10: MAJOR LEAGUE SOCCER — MLS (EUA — MESSI, SUÁREZ, BUSQUETS, REUS & +)
+  // =========================================================================
+  // Inter Miami
+  { name: 'Lionel Messi', age: 38, position: 'ATA', ovr: 90, pot: 90, clubId: 'usa_mia', isEurope: true, personality: 'Estrela' },
+  { name: 'Luis Suárez', age: 38, position: 'ATA', ovr: 84, pot: 84, clubId: 'usa_mia', isEurope: true, personality: 'Polêmico' },
+  { name: 'Sergio Busquets', age: 37, position: 'MEI', ovr: 83, pot: 83, clubId: 'usa_mia', isEurope: true, personality: 'Profissional' },
+  { name: 'Jordi Alba', age: 36, position: 'LAT', ovr: 83, pot: 83, clubId: 'usa_mia', isEurope: true, personality: 'Leal' },
+  { name: 'Federico Redondo', age: 22, position: 'MEI', ovr: 78, pot: 87, clubId: 'usa_mia', isEurope: true, personality: 'Profissional' },
+  { name: 'Telasco Segovia', age: 22, position: 'MEI', ovr: 76, pot: 85, clubId: 'usa_mia', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Tomás Avilés', age: 21, position: 'ZAG', ovr: 76, pot: 85, clubId: 'usa_mia', isEurope: true, personality: 'Profissional' },
+  { name: 'Óscar Ustari', age: 39, position: 'GOL', ovr: 76, pot: 76, clubId: 'usa_mia', isEurope: true, personality: 'Leal' },
+  // Los Angeles FC
+  { name: 'Denis Bouanga', age: 30, position: 'ATA', ovr: 82, pot: 82, clubId: 'usa_lafc', isEurope: true, personality: 'Estrela' },
+  { name: 'Olivier Giroud', age: 38, position: 'ATA', ovr: 81, pot: 81, clubId: 'usa_lafc', isEurope: true, personality: 'Profissional' },
+  { name: 'Hugo Lloris', age: 38, position: 'GOL', ovr: 81, pot: 81, clubId: 'usa_lafc', isEurope: true, personality: 'Leal' },
+  { name: 'Igor Jesus (LAFC)', age: 22, position: 'MEI', ovr: 76, pot: 84, clubId: 'usa_lafc', isEurope: true, personality: 'Ambicioso' },
+  // LA Galaxy
+  { name: 'Marco Reus', age: 36, position: 'MEI', ovr: 82, pot: 82, clubId: 'usa_lag', isEurope: true, personality: 'Leal' },
+  { name: 'Riqui Puig', age: 26, position: 'MEI', ovr: 82, pot: 85, clubId: 'usa_lag', isEurope: true, personality: 'Estrela' },
+  { name: 'Gabriel Pec', age: 24, position: 'ATA', ovr: 81, pot: 87, clubId: 'usa_lag', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Joseph Paintsil', age: 27, position: 'ATA', ovr: 79, pot: 81, clubId: 'usa_lag', isEurope: true, personality: 'Ambicioso' },
+  // Columbus Crew
+  { name: 'Diego Rossi', age: 27, position: 'ATA', ovr: 80, pot: 82, clubId: 'usa_clb', isEurope: true, personality: 'Profissional' },
+  { name: 'Darlington Nagbe', age: 35, position: 'MEI', ovr: 78, pot: 78, clubId: 'usa_clb', isEurope: true, personality: 'Leal' },
+  { name: 'Patrick Schulte', age: 24, position: 'GOL', ovr: 78, pot: 85, clubId: 'usa_clb', isEurope: true, personality: 'Profissional' },
+  // FC Cincinnati
+  { name: 'Evander', age: 27, position: 'MEI', ovr: 82, pot: 85, clubId: 'usa_cin', isEurope: true, personality: 'Estrela' },
+  { name: 'Kevin Denkey', age: 24, position: 'ATA', ovr: 80, pot: 86, clubId: 'usa_cin', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Miles Robinson', age: 28, position: 'ZAG', ovr: 78, pot: 80, clubId: 'usa_cin', isEurope: true, personality: 'Profissional' },
+  // Atlanta United
+  { name: 'Miguel Almirón', age: 31, position: 'MEI', ovr: 81, pot: 81, clubId: 'usa_atl', isEurope: true, personality: 'Leal' },
+  { name: 'Emmanuel Latte Lath', age: 26, position: 'ATA', ovr: 80, pot: 84, clubId: 'usa_atl', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Aleksei Miranchuk', age: 29, position: 'MEI', ovr: 79, pot: 80, clubId: 'usa_atl', isEurope: true, personality: 'Profissional' },
+  // Seattle Sounders
+  { name: 'Pedro de la Vega', age: 24, position: 'ATA', ovr: 78, pot: 86, clubId: 'usa_sea', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Jordan Morris', age: 30, position: 'ATA', ovr: 78, pot: 78, clubId: 'usa_sea', isEurope: true, personality: 'Leal' },
+  { name: 'Cristian Roldan', age: 30, position: 'MEI', ovr: 78, pot: 78, clubId: 'usa_sea', isEurope: true, personality: 'Leal' },
+  // New York City FC
+  { name: 'Alonso Martínez', age: 26, position: 'ATA', ovr: 78, pot: 82, clubId: 'usa_nyc', isEurope: true, personality: 'Ambicioso' },
+  { name: 'Talles Magno (NYC)', age: 23, position: 'ATA', ovr: 76, pot: 84, clubId: 'usa_nyc', isEurope: true, personality: 'Estrela' },
+  { name: 'Matt Freese', age: 26, position: 'GOL', ovr: 78, pot: 82, clubId: 'usa_nyc', isEurope: true, personality: 'Profissional' },
 ];

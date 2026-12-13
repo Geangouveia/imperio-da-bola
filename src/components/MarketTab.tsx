@@ -190,7 +190,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
           }`}
         >
           <Globe className="w-3.5 h-3.5" />
-          Europa
+          Mundo
         </button>
       </div>
 
@@ -719,7 +719,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
           <div className="rounded-2xl bg-gradient-to-br from-indigo-500/20 via-[#131e32] to-[#0e1624] border border-indigo-400/35 p-3.5">
             <div className="text-xs font-black text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
               <Plane className="w-4 h-4" />
-              Mercado & Ligas Europeias
+              Mercado & Ligas Internacionais (Europa, Arábia & MLS)
             </div>
             <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
               Clubes europeus pagam até <strong>1,75x mais</strong> pelos seus atletas de destaque (OVR 73+ ou joias com POT 85+). Fique de olho nas ofertas internacionais!
@@ -751,9 +751,9 @@ export const MarketTab: React.FC<MarketTabProps> = ({
             </div>
           )}
 
-          {/* League Selector: Premier League, La Liga, Bundesliga, Serie A, Outros */}
+          {/* League Selector: Premier League, La Liga, Bundesliga, Serie A, Saudi Pro League, MLS, Outros */}
           <div className="grid grid-cols-2 gap-1.5">
-            {(['ENG', 'ESP', 'GER', 'ITA', 'EUR'] as EuropeLeagueId[]).map((lid) => (
+            {(['ENG', 'ESP', 'GER', 'ITA', 'SAU', 'USA', 'EUR'] as EuropeLeagueId[]).map((lid) => (
               <button
                 key={lid}
                 onClick={() => setEuroLeague(lid)}

@@ -105,7 +105,6 @@ import {
   openSideBusinessAction,
   organizeNationalTeamMatchAction,
   proposeClubBuyoutVoteAction,
-  raceOwnF1CarAction,
   resignNationalTeamPresidentAction,
   runForNationalTeamPresidentAction,
   setClubTicketPriceAction,
@@ -124,6 +123,19 @@ import {
   startNewStadiumConstructionAction,
   upgradeClubExtraFacilityAction,
 } from './engine/v9Systems';
+import {
+  closeF1RaceModalAction,
+  confirmF1SetupAndStartAction,
+  coupleActivityAction,
+  enrollChildSchoolAction,
+  gambleCompulsiveAction,
+  launchClubSponsorCampaignAction,
+  resolveF1RaceDecisionAction,
+  runRandomSkillChallengeAction,
+  spendTimeWithChildAction,
+  startInteractiveF1RaceAction,
+  useDrugsAction,
+} from './engine/v10Systems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -139,6 +151,7 @@ import { PresidencyCampaignModal } from './components/PresidencyCampaignModal';
 import { ClubPurchaseOverlay } from './components/ClubPurchaseOverlay';
 import { BankruptcyModal } from './components/BankruptcyModal';
 import { PlayerChatModal } from './components/PlayerChatModal';
+import { F1RaceModal } from './components/F1RaceModal';
 import { OfflinePwaModal } from './components/OfflinePwaModal';
 import { usePwaOffline } from './pwa';
 
@@ -378,7 +391,10 @@ export function App() {
   };
 
   const hasAddiction =
-    Boolean(state.agent.vices?.alcoholAddicted) || Boolean(state.agent.vices?.smokingAddicted);
+    Boolean(state.agent.vices?.alcoholAddicted) ||
+    Boolean(state.agent.vices?.smokingAddicted) ||
+    Boolean(state.agent.vices?.drugsAddicted) ||
+    Boolean(state.agent.vices?.gamblingAddicted);
   const empireBadgeCount =
     state.agent.skillPoints + (state.loans.length > 0 ? 1 : 0) + (hasAddiction ? 1 : 0);
 
@@ -606,6 +622,9 @@ export function App() {
                   return { ...prev, clubSponsorOffers: generateClubSponsorOffersForClub(c) };
                 })
               }
+              onLaunchSponsorCampaign={() =>
+                runFeedbackAction((p) => launchClubSponsorCampaignAction(p))
+              }
             />
           )}
 
@@ -640,8 +659,20 @@ export function App() {
               onBuyLotteryTicket={() => runFeedbackAction((p) => buyLotteryTicketAction(p))}
               onDrinkAlcohol={() => runFeedbackAction((p) => drinkAlcoholAction(p))}
               onSmokeCigarette={() => runFeedbackAction((p) => smokeCigaretteAction(p))}
+              onUseDrugs={() => runFeedbackAction((p) => useDrugsAction(p))}
+              onGambleCompulsive={() => runFeedbackAction((p) => gambleCompulsiveAction(p))}
               onTreatVice={(kind) => runFeedbackAction((p) => treatViceAction(p, kind))}
               onHaveChild={() => runFeedbackAction((p) => haveChildAction(p))}
+              onEnrollChildSchool={(cid, sch) =>
+                runFeedbackAction((p) => enrollChildSchoolAction(p, cid, sch))
+              }
+              onSpendTimeWithChild={(cid, k) =>
+                runFeedbackAction((p) => spendTimeWithChildAction(p, cid, k))
+              }
+              onCoupleActivity={(k) => runFeedbackAction((p) => coupleActivityAction(p, k))}
+              onRunRandomSkillChallenge={() =>
+                runFeedbackAction((p) => runRandomSkillChallengeAction(p))
+              }
               onSucceedCompany={(mode, tid) => runFeedbackAction((p) => succeedCompanyAction(p, mode, tid))}
               onEnterOwnHorseRace={(hid, stake) => runFeedbackAction((p) => enterOwnHorseInBettingRaceAction(p, hid, stake))}
               onOpenSideBusiness={(sec, name) => runFeedbackAction((p) => openSideBusinessAction(p, sec, name))}
@@ -652,7 +683,9 @@ export function App() {
               onBuyRacingCar={(cid) => runFeedbackAction((p) => buyRacingCarAction(p, cid))}
               onUpgradeRacingCar={(cid, part) => runFeedbackAction((p) => upgradeRacingCarAction(p, cid, part))}
               onBetFormula1={(idx, stake) => runFeedbackAction((p) => betOnFormula1Action(p, idx, stake))}
-              onRaceOwnF1Car={(cid, stake) => runFeedbackAction((p) => raceOwnF1CarAction(p, cid, stake))}
+              onRaceOwnF1Car={(cid, stake) =>
+                runFeedbackAction((p) => startInteractiveF1RaceAction(p, cid, stake))
+              }
               onImportSaveText={handleImportSaveText}
               onToast={showToast}
             />
@@ -806,6 +839,23 @@ export function App() {
             }
             onClose={() =>
               setState((prev) => (prev ? closePresidencyCampaign(prev) : prev))
+            }
+          />
+        )}
+
+        {state.activeF1Race && !state.bankrupt && (
+          <F1RaceModal
+            state={state}
+            onConfirmSetup={(tyres, engineMode) =>
+              setState((prev) =>
+                prev ? confirmF1SetupAndStartAction(prev, tyres, engineMode) : prev
+              )
+            }
+            onChooseDecision={(choiceId) =>
+              setState((prev) => (prev ? resolveF1RaceDecisionAction(prev, choiceId) : prev))
+            }
+            onClose={() =>
+              setState((prev) => (prev ? closeF1RaceModalAction(prev) : prev))
             }
           />
         )}

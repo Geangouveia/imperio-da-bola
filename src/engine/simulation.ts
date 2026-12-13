@@ -68,6 +68,10 @@ import {
   processWeeklySideBusinesses,
 } from './v8Systems';
 import { generateClubSponsorOffersForClub } from './v9Systems';
+import {
+  buildSponsorCampaignConflictEvent,
+  processWeeklyChildrenLife,
+} from './v10Systems';
 
 function simulateMatch(
   home: Club,
@@ -108,6 +112,8 @@ function simulateMatch(
     home.coach.rating * 0.12 +
     home.trainingLevel * 0.45 +
     (staffBonuses[home.id] ?? 0) +
+    (home.nextMatchBoost ?? 0) -
+    (home.nextMatchPenalty ?? 0) +
     2.4 -
     (homeSabotaged ? 9.5 : 0) +
     (Math.random() * 8 - 4);
@@ -115,7 +121,9 @@ function simulateMatch(
     awayAvg +
     away.coach.rating * 0.12 +
     away.trainingLevel * 0.45 +
-    (staffBonuses[away.id] ?? 0) -
+    (staffBonuses[away.id] ?? 0) +
+    (away.nextMatchBoost ?? 0) -
+    (away.nextMatchPenalty ?? 0) -
     (awaySabotaged ? 9.5 : 0) +
     (Math.random() * 8 - 4);
 
@@ -146,6 +154,8 @@ function simulateMatch(
 
   const applyTable = (c: Club, gf: number, ga: number, res: 'V' | 'E' | 'D'): Club => ({
     ...c,
+    nextMatchBoost: 0,
+    nextMatchPenalty: 0,
     table: {
       played: c.table.played + 1,
       won: c.table.won + (res === 'V' ? 1 : 0),
@@ -445,7 +455,8 @@ export function advanceWeek(state: GameState): GameState {
     state.activeEvent ||
     state.activeNegotiation ||
     state.seasonSummary ||
-    (state.activePlayerChat && state.activePlayerChat.context === 'wage_debate')
+    (state.activePlayerChat && state.activePlayerChat.context === 'wage_debate') ||
+    (state.activeF1Race && state.activeF1Race.stage !== 'finished')
   ) {
     return state;
   }
@@ -466,6 +477,8 @@ export function advanceWeek(state: GameState): GameState {
         laLigaChampion: awards.laLigaChampion,
         bundesligaChampion: awards.bundesligaChampion,
         serieAItaliaChampion: awards.serieAItaliaChampion,
+        saudiChampion: awards.saudiChampion,
+        mlsChampion: awards.mlsChampion,
       },
     };
   }
@@ -926,6 +939,7 @@ export function advanceWeek(state: GameState): GameState {
     partyHostedThisWeek: false,
     lotteryPlayedThisWeek: false,
     f1BetDoneThisWeek: false,
+    randomTrainingDoneThisWeek: false,
     racingTeam: state.racingTeam
       ? {
           ...state.racingTeam,
@@ -941,7 +955,10 @@ export function advanceWeek(state: GameState): GameState {
   // V8: Process weekly Side Businesses (profit/loss, attention decay & business bankruptcy!)
   nextState = processWeeklySideBusinesses(nextState);
 
-  // V6: Process personal vices (alcohol/smoking) & bankruptcy check!
+  // V10: Process weekly Children Life (tuition, attention, upbringing, addiction crises, agency support!)
+  nextState = processWeeklyChildrenLife(nextState);
+
+  // V6/V10: Process personal vices (alcohol/smoking/drugs/gambling) & bankruptcy check!
   nextState = processWeeklyVicesAndBankruptcy(nextState);
   if (nextState.bankrupt) {
     return nextState;
@@ -1027,6 +1044,29 @@ export function advanceWeek(state: GameState): GameState {
       return {
         ...nextState,
         activeEvent: buildClubMemberElectionEvent(nextState, dueClub),
+      };
+    }
+  }
+
+  // V10: Club Sponsor Campaign Conflict (Club x Brand dilemma for CEO/Owner!)
+  if (
+    !nextState.activeEvent &&
+    nextState.ownedClubIds.length > 0 &&
+    !(nextState.usedEventTemplatesThisSeason ?? []).includes('sponsor_campaign_conflict') &&
+    phase.matchRound !== null &&
+    Math.random() < 0.22
+  ) {
+    const sponsoredOwnedClub = nextState.clubs.find(
+      (c) => nextState.ownedClubIds.includes(c.id) && (c.sponsorDeals?.length ?? 0) > 0
+    );
+    if (sponsoredOwnedClub && sponsoredOwnedClub.sponsorDeals && sponsoredOwnedClub.sponsorDeals.length > 0) {
+      const deal = pick(sponsoredOwnedClub.sponsorDeals);
+      return {
+        ...nextState,
+        activeEvent: buildSponsorCampaignConflictEvent(nextState, sponsoredOwnedClub, deal),
+        usedEventTemplatesThisSeason: Array.from(
+          new Set([...(nextState.usedEventTemplatesThisSeason ?? []), 'sponsor_campaign_conflict'])
+        ),
       };
     }
   }
@@ -1286,10 +1326,22 @@ export function startNextSeason(state: GameState): GameState {
     usedEventTemplatesThisSeason: [], // Fresh season: all random events available 1x again!
     nationalTeamPresidency: nextNatPres,
     f1BetDoneThisWeek: false,
+    randomTrainingDoneThisWeek: false,
+    racingTeam: state.racingTeam
+      ? {
+          ...state.racingTeam,
+          racedThisWeek: false,
+          seasonPoints: 0,
+          podiumsThisSeason: 0,
+          winsThisSeason: 0,
+        }
+      : state.racingTeam,
     agent: {
       ...state.agent,
       age: (state.agent.age ?? 28) + 1,
-      children: (state.agent.children ?? []).map((ch) => ({ ...ch, age: ch.age + 1 })),
+      children: (state.agent.children ?? []).map((ch) =>
+        ch.status === 'falecido' ? ch : { ...ch, age: ch.age + 1 }
+      ),
       cash: agentCash,
       reputation: clamp(state.agent.reputation + repDelta, 0, 100),
       trophiesAsOwner,
@@ -1548,7 +1600,7 @@ export function releaseClientAction(state: GameState, playerId: string): GameSta
 
 export function upgradeOfficeAction(state: GameState): GameState {
   const current = OFFICE_CONFIG[state.agent.officeLevel];
-  if (!current || state.agent.officeLevel >= 5) return state;
+  if (!current || state.agent.officeLevel >= 10) return state;
   if (state.agent.cash < current.upgradeCost) return state;
 
   const nextLevel = state.agent.officeLevel + 1;
@@ -1593,7 +1645,7 @@ export function upgradeAgentSkillAction(
   skill: keyof AgentSkills
 ): GameState {
   if (state.agent.skillPoints <= 0) return state;
-  if (state.agent.skills[skill] >= 10) return state;
+  if (state.agent.skills[skill] >= 15) return state;
 
   return {
     ...state,

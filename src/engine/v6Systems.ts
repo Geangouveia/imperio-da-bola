@@ -294,6 +294,12 @@ export function getDefaultVices(): AgentVices {
     smokingRisk: 0,
     alcoholAddicted: false,
     smokingAddicted: false,
+    drugsCount: 0,
+    drugsRisk: 0,
+    drugsAddicted: false,
+    gamblingCount: 0,
+    gamblingRisk: 0,
+    gamblingAddicted: false,
     health: 95,
     stress: 15,
   };
@@ -375,32 +381,67 @@ export function smokeCigaretteAction(state: GameState): { state: GameState; feed
 
 export function treatViceAction(
   state: GameState,
-  kind: 'alcohol' | 'smoking'
+  kind: 'alcohol' | 'smoking' | 'drugs' | 'gambling'
 ): { state: GameState; feedback: string } {
   const v = state.agent.vices ?? getDefaultVices();
-  const cost = kind === 'alcohol' ? 240_000 : 110_000;
+  const costMap = {
+    alcohol: 240_000,
+    smoking: 110_000,
+    drugs: 480_000,
+    gambling: 320_000,
+  };
+  const labelMap = {
+    alcohol: 'Álcool',
+    smoking: 'Tabagismo',
+    drugs: 'Dependência Química (Drogas)',
+    gambling: 'Compulsão por Jogos/Cassino',
+  };
+  const cureChanceMap = {
+    alcohol: 0.68,
+    smoking: 0.75,
+    drugs: 0.56,
+    gambling: 0.65,
+  };
+
+  const cost = costMap[kind];
   if (state.agent.cash < cost) {
     return {
       state,
-      feedback: `Tratamento custa ${formatMoney(cost)}. Venda bens ou pegue empréstimo antes de quebrar!`,
+      feedback: `Tratamento de ${labelMap[kind]} custa ${formatMoney(cost)}. Venda bens ou pegue empréstimo antes de quebrar!`,
     };
   }
 
-  const cured = Math.random() < (kind === 'alcohol' ? 0.68 : 0.75);
-  const nextVices: AgentVices =
-    kind === 'alcohol'
-      ? {
-          ...v,
-          alcoholAddicted: !cured,
-          alcoholRisk: cured ? 10 : 65,
-          health: clamp(v.health + (cured ? 18 : 6), 10, 100),
-        }
-      : {
-          ...v,
-          smokingAddicted: !cured,
-          smokingRisk: cured ? 10 : 65,
-          health: clamp(v.health + (cured ? 15 : 5), 10, 100),
-        };
+  const cured = Math.random() < cureChanceMap[kind];
+  let nextVices: AgentVices = { ...v };
+  if (kind === 'alcohol') {
+    nextVices = {
+      ...v,
+      alcoholAddicted: !cured,
+      alcoholRisk: cured ? 10 : 65,
+      health: clamp(v.health + (cured ? 18 : 6), 10, 100),
+    };
+  } else if (kind === 'smoking') {
+    nextVices = {
+      ...v,
+      smokingAddicted: !cured,
+      smokingRisk: cured ? 10 : 65,
+      health: clamp(v.health + (cured ? 15 : 5), 10, 100),
+    };
+  } else if (kind === 'drugs') {
+    nextVices = {
+      ...v,
+      drugsAddicted: !cured,
+      drugsRisk: cured ? 12 : 70,
+      health: clamp(v.health + (cured ? 24 : 8), 10, 100),
+    };
+  } else {
+    nextVices = {
+      ...v,
+      gamblingAddicted: !cured,
+      gamblingRisk: cured ? 10 : 65,
+      stress: clamp(v.stress - (cured ? 22 : 8), 0, 100),
+    };
+  }
 
   return {
     state: {
@@ -415,7 +456,7 @@ export function treatViceAction(
           id: uid('fin'),
           season: state.season,
           week: state.week,
-          label: `Clínica de reabilitação (${kind === 'alcohol' ? 'Álcool' : 'Tabagismo'})`,
+          label: `Clínica de reabilitação (${labelMap[kind]})`,
           amount: -cost,
           scope: 'agency' as const,
         },
@@ -423,7 +464,7 @@ export function treatViceAction(
       ].slice(0, 60),
     },
     feedback: cured
-      ? `Recuperação concluída! Você venceu o vício em ${kind === 'alcohol' ? 'álcool' : 'cigarro'}!`
+      ? `Recuperação concluída! Você venceu o vício em ${labelMap[kind]}!`
       : `O tratamento aliviou os sintomas, mas você teve recaída e precisará de nova internação! (-${formatMoney(cost)})`,
   };
 }
@@ -444,10 +485,21 @@ export function processWeeklyVicesAndBankruptcy(state: GameState): GameState {
     viceDrain += randInt(12_000, 24_000);
     healthDelta -= 2;
   }
+  if (v.drugsAddicted) {
+    viceDrain += randInt(78_000, 155_000);
+    healthDelta -= 5;
+    if (Math.random() < 0.5) repDelta -= 2;
+  }
+  if (v.gamblingAddicted) {
+    viceDrain += randInt(55_000, 130_000);
+    if (Math.random() < 0.25) repDelta -= 1;
+  }
 
   // Natural slow decay of risk if not addicted
   const nextAlcRisk = v.alcoholAddicted ? 100 : Math.max(0, v.alcoholRisk - 1);
   const nextSmkRisk = v.smokingAddicted ? 100 : Math.max(0, v.smokingRisk - 1);
+  const nextDrgRisk = v.drugsAddicted ? 100 : Math.max(0, (v.drugsRisk ?? 0) - 1);
+  const nextGmbRisk = v.gamblingAddicted ? 100 : Math.max(0, (v.gamblingRisk ?? 0) - 1);
 
   const nextCash = state.agent.cash - viceDrain;
   const assetsValue = state.assets.reduce((s, a) => s + a.currentValue, 0);
@@ -455,24 +507,28 @@ export function processWeeklyVicesAndBankruptcy(state: GameState): GameState {
   const clubEquity = state.clubs.reduce((s, c) => s + c.valuation * (c.sharesOwned / 100), 0);
   const totalNetWorth = nextCash + assetsValue + horsesValue + clubEquity;
 
-  // Bankruptcy condition: deeply negative cash AND negative net worth (or extreme debt below -R$ 600k)!
+  // Bankruptcy condition: deeply negative cash AND negative net worth (or extreme debt below -R$ 750k)!
   const isBankrupt =
     (nextCash <= -250_000 && totalNetWorth <= 0) || nextCash <= -750_000;
+
+  const activeAddictions: string[] = [];
+  if (v.alcoholAddicted) activeAddictions.push('álcool');
+  if (v.smokingAddicted) activeAddictions.push('cigarro');
+  if (v.drugsAddicted) activeAddictions.push('drogas');
+  if (v.gamblingAddicted) activeAddictions.push('jogos/cassino');
+  const hasAddictedChild = (state.agent.children ?? []).some((c) => c.status === 'viciado');
 
   let bankruptReason: string | undefined;
   if (isBankrupt) {
     bankruptReason =
-      v.alcoholAddicted || v.smokingAddicted
-        ? `Os gastos fora de controle com o vício (${
-            v.alcoholAddicted && v.smokingAddicted
-              ? 'álcool e cigarro'
-              : v.alcoholAddicted
-                ? 'álcool'
-                : 'cigarro'
-          }) e dívidas consumiram todo o patrimônio da ${state.agent.agencyName}. A Justiça decretou falência.`
-        : `Dívidas acumuladas e prejuízos levaram a ${state.agent.agencyName} à falência total. Será necessário iniciar uma nova carreira.`;
+      activeAddictions.length > 0
+        ? `Os gastos fora de controle com seus vícios (${activeAddictions.join(', ')}) e dívidas consumiram todo o patrimônio da ${state.agent.agencyName}. A Justiça decretou falência.`
+        : hasAddictedChild
+          ? `Tentando salvar seu filho do vício entre clínicas e emergências, você esgotou todo o caixa e patrimônio da ${state.agent.agencyName}. A Justiça decretou falência.`
+          : `Dívidas acumuladas e prejuízos levaram a ${state.agent.agencyName} à falência total. Será necessário iniciar uma nova carreira.`;
   }
 
+  const anyAddiction = activeAddictions.length > 0;
   return {
     ...state,
     bankrupt: state.bankrupt || isBankrupt,
@@ -485,7 +541,9 @@ export function processWeeklyVicesAndBankruptcy(state: GameState): GameState {
         ...v,
         alcoholRisk: nextAlcRisk,
         smokingRisk: nextSmkRisk,
-        health: clamp(v.health + healthDelta + (!v.alcoholAddicted && !v.smokingAddicted ? 1 : 0), 5, 100),
+        drugsRisk: nextDrgRisk,
+        gamblingRisk: nextGmbRisk,
+        health: clamp(v.health + healthDelta + (!anyAddiction ? 1 : 0), 5, 100),
         stress: clamp(v.stress + stressDelta, 0, 100),
       },
     },
@@ -496,7 +554,7 @@ export function processWeeklyVicesAndBankruptcy(state: GameState): GameState {
               id: uid('fin'),
               season: state.season,
               week: state.week,
-              label: 'Gastos com vício / despesas médicas',
+              label: 'Gastos com vícios / despesas médicas',
               amount: -viceDrain,
               scope: 'agency' as const,
             },
@@ -540,6 +598,12 @@ export function haveChildAction(state: GameState): { state: GameState; feedback:
     name: `${pick(CHILD_FIRST_NAMES)} ${lastName}`,
     age: 0,
     talent: randInt(4, 9),
+    school: 'nenhuma',
+    attention: 85,
+    upbringing: 65,
+    status: 'saudavel',
+    caredThisWeek: false,
+    helpsAgency: false,
   };
 
   return {
@@ -619,16 +683,34 @@ export function succeedCompanyAction(
   let outcomeText = '';
   let remainingChildren = state.agent.children ?? [];
 
+  let repRetention = 0.72;
   if (mode === 'child') {
     const child = (state.agent.children ?? []).find((c) => c.id === targetId);
     if (!child || child.age < 18) {
       return { state, feedback: 'O herdeiro precisa ter pelo menos 18 anos para assumir a empresa!' };
     }
+    if (child.status === 'falecido') {
+      return { state, feedback: 'Este filho infelizmente faleceu.' };
+    }
+    if (child.status === 'viciado') {
+      return {
+        state,
+        feedback: `${child.name} está lutando contra o vício e não tem condições de assumir a empresa! Trate-o primeiro.`,
+      };
+    }
+    if (child.status === 'rebelde' || (child.upbringing ?? 60) < 35) {
+      return {
+        state,
+        feedback: `${child.name} recusou assumir a empresa por causa da criação ausente! Recupere a relação e a atenção primeiro.`,
+      };
+    }
     newName = child.name;
     newAge = child.age;
-    const baseSk = clamp(Math.ceil(child.talent * 0.6), 2, 6);
+    const upBonus = (child.upbringing ?? 60) >= 80 ? 3 : (child.upbringing ?? 60) >= 65 ? 2 : 0;
+    const baseSk = clamp(Math.ceil(child.talent * 0.65) + upBonus, 3, 11);
     skills = { negotiation: baseSk, scouting: baseSk, influence: baseSk, management: baseSk };
-    outcomeText = `Aposentou-se aos ${state.agent.age} anos e passou o bastão para seu filho(a) ${child.name}.`;
+    repRetention = (child.upbringing ?? 60) >= 75 ? 0.88 : 0.74;
+    outcomeText = `Aposentou-se aos ${state.agent.age} anos e passou o bastão para seu filho(a) bem-criado ${child.name} (Criação ${child.upbringing ?? 60}%).`;
     remainingChildren = [];
   } else {
     const buyer = AGENCY_BUYER_PROFILES.find((b) => b.id === targetId);
@@ -681,7 +763,7 @@ export function succeedCompanyAction(
         name: newName,
         age: newAge,
         cash: state.agent.cash + extraCash,
-        reputation: clamp(Math.round(state.agent.reputation * 0.72), 20, 85),
+        reputation: clamp(Math.round(state.agent.reputation * repRetention), 20, 92),
         generation: prevGen + 1,
         skills,
         skillPoints: 2,

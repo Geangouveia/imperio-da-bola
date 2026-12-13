@@ -98,12 +98,14 @@ export interface Club {
   ticketPrice?: number; // V8 owner-controlled ticket price (R$ 20..R$ 220)
   president?: ClubPresident | null; // V7 appointed/elected club president
   nextElectionSeason?: number; // V7 member election triggered every 2 seasons
+  nextMatchPenalty?: number; // V10 fatigue/disruption from sponsor campaigns
+  nextMatchBoost?: number; // V10 tactical focus boost when protecting training
   table: LeagueTableRow;
   lastResults: ('V' | 'E' | 'D')[];
 }
 
-// ===== EUROPEAN LEAGUES =====
-export type EuropeLeagueId = 'ENG' | 'ESP' | 'GER' | 'ITA' | 'EUR';
+// ===== INTERNATIONAL LEAGUES (EUROPA, SAUDI PRO LEAGUE & MLS) =====
+export type EuropeLeagueId = 'ENG' | 'ESP' | 'GER' | 'ITA' | 'SAU' | 'USA' | 'EUR';
 
 export interface EuropeClub {
   id: string;
@@ -372,6 +374,8 @@ export interface SeasonAwardSummary {
   laLigaChampion?: string;
   bundesligaChampion?: string;
   serieAItaliaChampion?: string;
+  saudiChampion?: string;
+  mlsChampion?: string;
   clientHighlights: {
     name: string;
     ovrDelta: number;
@@ -521,10 +525,10 @@ export interface AgencySponsor {
 }
 
 export interface AgentSkills {
-  negotiation: number; // 1..10
-  scouting: number; // 1..10
-  influence: number; // 1..10
-  management: number; // 1..10
+  negotiation: number; // 1..15
+  scouting: number; // 1..15
+  influence: number; // 1..15
+  management: number; // 1..15
 }
 
 export interface FootballBet {
@@ -606,11 +610,21 @@ export interface AgencyStaffMember {
   hiredSeason: number;
 }
 
+export type ChildSchoolTier = 'nenhuma' | 'publica' | 'particular' | 'internacional';
+export type ChildLifeStatus = 'saudavel' | 'rebelde' | 'viciado' | 'falecido';
+
 export interface AgentChild {
   id: string;
   name: string;
   age: number;
   talent: number; // 1..10 starting skill potential when succeeding!
+  school?: ChildSchoolTier;
+  attention?: number; // 0..100 (decays weekly; low attention triggers rebellion/addiction!)
+  upbringing?: number; // 0..100 (good school + attention -> follows your footsteps!)
+  status?: ChildLifeStatus;
+  caredThisWeek?: boolean;
+  helpsAgency?: boolean;
+  rehabCount?: number;
 }
 
 export interface AgentVices {
@@ -620,6 +634,12 @@ export interface AgentVices {
   smokingRisk: number; // 0..100
   alcoholAddicted: boolean;
   smokingAddicted: boolean;
+  drugsCount?: number;
+  drugsRisk?: number; // 0..100
+  drugsAddicted?: boolean;
+  gamblingCount?: number;
+  gamblingRisk?: number; // 0..100
+  gamblingAddicted?: boolean;
   health: number; // 0..100
   stress: number; // 0..100
 }
@@ -683,6 +703,40 @@ export interface RacingCar {
   upgradedThisWeek: boolean;
 }
 
+export interface F1LiveRaceChoice {
+  id: string;
+  label: string;
+  hint: string;
+  tone: 'safe' | 'bold' | 'aggressive';
+}
+
+export interface F1LiveRaceState {
+  carId: string;
+  carName: string;
+  gpName: string;
+  circuitCountry: string;
+  betStake: number;
+  weather: 'sol' | 'nublado' | 'chuva';
+  tyres: 'macio' | 'medio' | 'duro' | 'intermediario';
+  engineMode: 'economizar' | 'equilibrado' | 'ataque';
+  lap: number;
+  totalLaps: number;
+  stage: 'setup' | 'lap_mid' | 'lap_final' | 'finished';
+  position: number;
+  tyreWear: number; // 0..100
+  carHealth: number; // 0..100
+  telemetryLog: string[];
+  promptTitle?: string;
+  promptText?: string;
+  choices?: F1LiveRaceChoice[];
+  finalPosition?: number;
+  prizeWon?: number;
+  betWon?: number;
+  pointsEarned?: number;
+  dnf?: boolean;
+  summary?: string;
+}
+
 export interface RacingTeamState {
   owned: boolean;
   name: string;
@@ -691,6 +745,10 @@ export interface RacingTeamState {
   weeklyUpkeep: number;
   cars: RacingCar[];
   racedThisWeek: boolean;
+  seasonPoints?: number;
+  podiumsThisSeason?: number;
+  winsThisSeason?: number;
+  lastGpSummary?: string;
 }
 
 // ===== V8: NATIONAL TEAM PRESIDENCY (2-YEAR ELECTED MANDATE) =====
@@ -814,6 +872,9 @@ export interface GameState {
   activePlayerChat: PlayerChatSession | null;
   europeRecentMatches: EuropeMatchRecord[];
   clubSponsorOffers: ClubSponsorDeal[];
+  // V10 Systems:
+  activeF1Race?: F1LiveRaceState | null;
+  randomTrainingDoneThisWeek?: boolean;
 }
 
 export const WEEKS_PER_SEASON = 32;
@@ -833,28 +894,63 @@ export const OFFICE_CONFIG: Record<
     name: 'Sala Comercial na Paulista',
     maxClients: 7,
     weeklyCost: 7500,
-    upgradeCost: 550000,
+    upgradeCost: 520000,
     scoutsPerWeek: 3,
   },
   3: {
     name: 'Agência Boutique FIFA',
     maxClients: 11,
-    weeklyCost: 18000,
-    upgradeCost: 1400000,
+    weeklyCost: 17000,
+    upgradeCost: 1250000,
     scoutsPerWeek: 4,
   },
   4: {
     name: 'Sede Executiva & Depto. Jurídico',
     maxClients: 16,
-    weeklyCost: 38000,
-    upgradeCost: 3500000,
+    weeklyCost: 34000,
+    upgradeCost: 2600000,
     scoutsPerWeek: 5,
   },
   5: {
-    name: 'Império Global de Gestão',
-    maxClients: 24,
-    weeklyCost: 75000,
-    upgradeCost: 0,
+    name: 'Escritório Faria Lima Premium',
+    maxClients: 22,
+    weeklyCost: 58000,
+    upgradeCost: 4800000,
+    scoutsPerWeek: 6,
+  },
+  6: {
+    name: 'Hub Internacional Brasil–Europa',
+    maxClients: 28,
+    weeklyCost: 92000,
+    upgradeCost: 8200000,
     scoutsPerWeek: 7,
+  },
+  7: {
+    name: 'Torre Corporativa & Centro de Dados',
+    maxClients: 35,
+    weeklyCost: 135000,
+    upgradeCost: 13500000,
+    scoutsPerWeek: 8,
+  },
+  8: {
+    name: 'Super-Agência Multinacional',
+    maxClients: 42,
+    weeklyCost: 190000,
+    upgradeCost: 21000000,
+    scoutsPerWeek: 9,
+  },
+  9: {
+    name: 'Império Global de Gestão Esportiva',
+    maxClients: 50,
+    weeklyCost: 265000,
+    upgradeCost: 34000000,
+    scoutsPerWeek: 10,
+  },
+  10: {
+    name: 'Sede Mundial — Trono do Futebol',
+    maxClients: 62,
+    weeklyCost: 360000,
+    upgradeCost: 0,
+    scoutsPerWeek: 12,
   },
 };

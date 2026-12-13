@@ -1223,10 +1223,19 @@ export function breakupPartnerAction(state: GameState): { state: GameState; feed
 export function generateAgencySponsorOffers(state: GameState): AgencySponsor[] {
   const catalog: Omit<AgencySponsor, 'id' | 'active'>[] = [
     {
+      brand: 'SportFit Suplementos',
+      sector: 'Nutrição Esportiva',
+      weeklyIncome: 11_000,
+      upfrontBonus: 45_000,
+      weeksRemaining: 24,
+      minReputation: 12,
+      minLifestylePrestige: 0,
+    },
+    {
       brand: 'Chronos Relógios Suíços',
       sector: 'Luxo & Estilo',
-      weeklyIncome: 14_000,
-      upfrontBonus: 65_000,
+      weeklyIncome: 16_000,
+      upfrontBonus: 75_000,
       weeksRemaining: 24,
       minReputation: 22,
       minLifestylePrestige: 6,
@@ -1234,29 +1243,74 @@ export function generateAgencySponsorOffers(state: GameState): AgencySponsor[] {
     {
       brand: 'TurboMax Energéticos',
       sector: 'Bebidas Esportivas',
-      weeklyIncome: 22_000,
-      upfrontBonus: 110_000,
+      weeklyIncome: 25_000,
+      upfrontBonus: 125_000,
       weeksRemaining: 28,
-      minReputation: 35,
-      minLifestylePrestige: 15,
+      minReputation: 32,
+      minLifestylePrestige: 14,
+    },
+    {
+      brand: 'PrimeWear Alfaiataria',
+      sector: 'Moda Executiva',
+      weeklyIncome: 31_000,
+      upfrontBonus: 165_000,
+      weeksRemaining: 28,
+      minReputation: 40,
+      minLifestylePrestige: 22,
     },
     {
       brand: 'Banco Veloce Digital',
       sector: 'Fintech & Pagamentos',
-      weeklyIncome: 38_000,
-      upfrontBonus: 220_000,
+      weeklyIncome: 44_000,
+      upfrontBonus: 260_000,
       weeksRemaining: 32,
-      minReputation: 50,
-      minLifestylePrestige: 30,
+      minReputation: 48,
+      minLifestylePrestige: 28,
+    },
+    {
+      brand: 'AutoLux Importados',
+      sector: 'Automotivo Premium',
+      weeklyIncome: 58_000,
+      upfrontBonus: 350_000,
+      weeksRemaining: 32,
+      minReputation: 56,
+      minLifestylePrestige: 40,
     },
     {
       brand: 'AeroJet Táxi Aéreo',
       sector: 'Aviação Executiva',
-      weeklyIncome: 65_000,
-      upfrontBonus: 450_000,
+      weeklyIncome: 76_000,
+      upfrontBonus: 500_000,
       weeksRemaining: 32,
-      minReputation: 68,
-      minLifestylePrestige: 55,
+      minReputation: 64,
+      minLifestylePrestige: 52,
+    },
+    {
+      brand: 'Titan Telecom 5G',
+      sector: 'Tecnologia & Conectividade',
+      weeklyIncome: 95_000,
+      upfrontBonus: 650_000,
+      weeksRemaining: 32,
+      minReputation: 72,
+      minLifestylePrestige: 65,
+    },
+    {
+      brand: 'Emirates Luxury Hospitality',
+      sector: 'Hotelaria & Turismo Global',
+      weeklyIncome: 128_000,
+      upfrontBonus: 920_000,
+      weeksRemaining: 36,
+      minReputation: 80,
+      minLifestylePrestige: 80,
+    },
+    {
+      brand: 'Apex Global Private Bank',
+      sector: 'Wealth Management',
+      weeklyIncome: 175_000,
+      upfrontBonus: 1_350_000,
+      weeksRemaining: 36,
+      minReputation: 88,
+      minLifestylePrestige: 105,
     },
   ];
 
@@ -1272,8 +1326,8 @@ export function signAgencySponsorAction(
 ): { state: GameState; feedback: string } {
   const offer = state.sponsorOffers.find((s) => s.id === sponsorId);
   if (!offer) return { state, feedback: 'Parceria indisponível.' };
-  if (state.agencySponsors.length >= 3) {
-    return { state, feedback: 'Você já possui 3 patrocínios simultâneos na agência!' };
+  if (state.agencySponsors.length >= 6) {
+    return { state, feedback: 'Você já possui 6 patrocínios simultâneos na agência!' };
   }
   const lifePrestige = getLifestylePrestige(state);
   if (state.agent.reputation < offer.minReputation) {

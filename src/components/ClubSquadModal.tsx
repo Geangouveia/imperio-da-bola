@@ -11,6 +11,7 @@ import {
 } from '../engine/format';
 import { getNegotiationBlockKey } from '../engine/negotiation';
 import { getRequiredReputationForPlayer } from '../engine/v7Systems';
+import { getPlayerMediaProfile } from '../engine/v10Systems';
 import { ClubBadge } from './ClubBadge';
 
 interface ClubSquadModalProps {
@@ -161,6 +162,15 @@ export const ClubSquadModal: React.FC<ClubSquadModalProps> = ({
                           Patrocínio {betCo.name}
                         </span>
                       )}
+                      {(() => {
+                        const mp = getPlayerMediaProfile(p);
+                        if (mp.tier === 'normal' || p.isClient) return null;
+                        return (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/35 text-purple-200">
+                            {mp.tier === 'icone_mundial' ? '⭐ Ícone' : mp.tier === 'internacional' ? '🔥 Mídia' : '📢 Fama'} • Luvas ~{formatMoney(mp.estimatedSignCost)}
+                          </span>
+                        );
+                      })()}
                     </div>
                   </div>
 

@@ -17,6 +17,8 @@ export const EUROPE_LEAGUE_NAMES: Record<EuropeLeagueId, { name: string; flag: s
   ESP: { name: 'La Liga', flag: '🇪🇸' },
   GER: { name: 'Bundesliga', flag: '🇩🇪' },
   ITA: { name: 'Serie A Itália', flag: '🇮🇹' },
+  SAU: { name: 'Saudi Pro League', flag: '🇸🇦' },
+  USA: { name: 'MLS (EUA)', flag: '🇺🇸' },
   EUR: { name: 'Outros Gigantes', flag: '🇪🇺' },
 };
 
@@ -78,6 +80,26 @@ const EUROPE_SEEDS: Omit<EuropeClub, 'table'>[] = [
   { id: 'eur_psv', name: 'PSV Eindhoven', shortName: 'PSV', country: 'Holanda', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 84, budget: 76_000_000 },
   { id: 'eur_fey', name: 'Feyenoord', shortName: 'FEY', country: 'Holanda', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#111827', prestige: 83, budget: 68_000_000 },
   { id: 'eur_oma', name: 'Olympique Marseille', shortName: 'OM', country: 'França', league: 'EUR', primaryColor: '#ffffff', secondaryColor: '#0284c7', prestige: 84, budget: 86_000_000 },
+
+  // Arábia Saudita — Saudi Pro League (8 clubes reais — V10!)
+  { id: 'sau_nas', name: 'Al-Nassr', shortName: 'NAS', country: 'Arábia Saudita', league: 'SAU', primaryColor: '#facc15', secondaryColor: '#1d4ed8', prestige: 88, budget: 240_000_000 },
+  { id: 'sau_hil', name: 'Al-Hilal', shortName: 'HIL', country: 'Arábia Saudita', league: 'SAU', primaryColor: '#1d4ed8', secondaryColor: '#ffffff', prestige: 90, budget: 260_000_000 },
+  { id: 'sau_itt', name: 'Al-Ittihad', shortName: 'ITT', country: 'Arábia Saudita', league: 'SAU', primaryColor: '#eab308', secondaryColor: '#111827', prestige: 87, budget: 220_000_000 },
+  { id: 'sau_ahl', name: 'Al-Ahli Saudi', shortName: 'AHL', country: 'Arábia Saudita', league: 'SAU', primaryColor: '#15803d', secondaryColor: '#ffffff', prestige: 86, budget: 210_000_000 },
+  { id: 'sau_qad', name: 'Al-Qadsiah', shortName: 'QAD', country: 'Arábia Saudita', league: 'SAU', primaryColor: '#dc2626', secondaryColor: '#facc15', prestige: 82, budget: 155_000_000 },
+  { id: 'sau_sha', name: 'Al-Shabab', shortName: 'SHA', country: 'Arábia Saudita', league: 'SAU', primaryColor: '#f8fafc', secondaryColor: '#111827', prestige: 81, budget: 130_000_000 },
+  { id: 'sau_ett', name: 'Al-Ettifaq', shortName: 'ETT', country: 'Arábia Saudita', league: 'SAU', primaryColor: '#16a34a', secondaryColor: '#dc2626', prestige: 79, budget: 115_000_000 },
+  { id: 'sau_taa', name: 'Al-Taawoun', shortName: 'TAA', country: 'Arábia Saudita', league: 'SAU', primaryColor: '#facc15', secondaryColor: '#111827', prestige: 78, budget: 98_000_000 },
+
+  // Estados Unidos — Major League Soccer / MLS (8 clubes reais — V10!)
+  { id: 'usa_mia', name: 'Inter Miami', shortName: 'MIA', country: 'EUA', league: 'USA', primaryColor: '#f472b6', secondaryColor: '#111827', prestige: 88, budget: 185_000_000 },
+  { id: 'usa_lafc', name: 'Los Angeles FC', shortName: 'LAFC', country: 'EUA', league: 'USA', primaryColor: '#111827', secondaryColor: '#eab308', prestige: 84, budget: 125_000_000 },
+  { id: 'usa_lag', name: 'LA Galaxy', shortName: 'LAG', country: 'EUA', league: 'USA', primaryColor: '#ffffff', secondaryColor: '#1e3a8a', prestige: 84, budget: 128_000_000 },
+  { id: 'usa_clb', name: 'Columbus Crew', shortName: 'CLB', country: 'EUA', league: 'USA', primaryColor: '#facc15', secondaryColor: '#111827', prestige: 82, budget: 95_000_000 },
+  { id: 'usa_cin', name: 'FC Cincinnati', shortName: 'CIN', country: 'EUA', league: 'USA', primaryColor: '#1d4ed8', secondaryColor: '#f97316', prestige: 82, budget: 98_000_000 },
+  { id: 'usa_atl', name: 'Atlanta United', shortName: 'ATL', country: 'EUA', league: 'USA', primaryColor: '#b91c1c', secondaryColor: '#111827', prestige: 81, budget: 105_000_000 },
+  { id: 'usa_sea', name: 'Seattle Sounders', shortName: 'SEA', country: 'EUA', league: 'USA', primaryColor: '#22c55e', secondaryColor: '#1d4ed8', prestige: 81, budget: 96_000_000 },
+  { id: 'usa_nyc', name: 'New York City FC', shortName: 'NYC', country: 'EUA', league: 'USA', primaryColor: '#38bdf8', secondaryColor: '#1e3a8a', prestige: 80, budget: 102_000_000 },
 ];
 
 export function createEuropeClubs(): EuropeClub[] {

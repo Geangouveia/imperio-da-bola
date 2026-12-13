@@ -607,7 +607,7 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
   const serieDIds = clubs.filter((c) => c.division === 4).map((c) => c.id);
 
   const initialState: GameState = {
-    version: 9,
+    version: 10,
     started: true,
     season: 2026,
     week: 1,
@@ -756,6 +756,8 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
     activePlayerChat: null,
     europeRecentMatches: [],
     clubSponsorOffers: [],
+    activeF1Race: null,
+    randomTrainingDoneThisWeek: false,
   };
 
   initialState.sponsorOffers = generateAgencySponsorOffers(initialState);

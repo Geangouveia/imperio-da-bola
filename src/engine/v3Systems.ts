@@ -761,20 +761,20 @@ export function hostClubEventAction(
 
 export function hostPlayerPartyAction(
   state: GameState,
-  scale: 'balada' | 'festa_mansao'
+  scale: 'resenha_casal' | 'balada' | 'festa_mansao'
 ): { state: GameState; feedback: string } {
   if (state.partyHostedThisWeek) {
-    return { state, feedback: 'Você já organizou uma balada/festa esta semana!' };
+    return { state, feedback: 'Você já organizou uma confraternização/festa esta semana!' };
   }
-  const cost = scale === 'festa_mansao' ? 85_000 : 25_000;
+  const cost = scale === 'festa_mansao' ? 85_000 : scale === 'balada' ? 25_000 : 18_000;
   if (state.agent.cash < cost) {
     return { state, feedback: `Você precisa de ${formatMoney(cost)} para organizar esse evento.` };
   }
 
-  const loyaltyGain = scale === 'festa_mansao' ? 16 : 11;
-  const moraleGain = scale === 'festa_mansao' ? 14 : 9;
-  const formHit = scale === 'festa_mansao' ? 5 : 3;
-  const repGain = scale === 'festa_mansao' ? 3 : 1;
+  const loyaltyGain = scale === 'festa_mansao' ? 15 : scale === 'balada' ? 10 : 7;
+  const moraleGain = scale === 'festa_mansao' ? 14 : scale === 'balada' ? 9 : 8;
+  const formHit = scale === 'festa_mansao' ? 4 : scale === 'balada' ? 2 : 0;
+  const repGain = scale === 'festa_mansao' ? 3 : scale === 'balada' ? 1 : 1;
 
   const updatedPlayers = state.players.map((p) =>
     p.isClient
@@ -793,22 +793,33 @@ export function hostPlayerPartyAction(
   let partnerWarning = '';
 
   if (partner) {
-    const suspGain = scale === 'festa_mansao' ? (encrypted ? 22 : 36) : encrypted ? 14 : 24;
-    const nextSusp = clamp(partner.suspicion + suspGain, 0, 100);
-    partner = {
-      ...partner,
-      suspicion: nextSusp,
-      affection: clamp(partner.affection - 8, 5, 100),
-      unexposedCheats: partner.unexposedCheats + (scale === 'festa_mansao' ? 1 : 0),
-    };
-    const blowupChance =
-      (scale === 'festa_mansao' ? 0.36 : 0.22) * (partner.jealousy / 65) * (encrypted ? 0.65 : 1);
-
-    if (Math.random() < blowupChance) {
-      triggerEvent = buildCheatDiscoveredEvent(state, partner);
-      partnerWarning = ` 🚨 ${partner.name} viu fotos da festa nos stories e surtou!`;
+    if (scale === 'resenha_casal') {
+      // Convidou a esposa/namorada junto! Clima ótimo, zero briga!
+      partner = {
+        ...partner,
+        affection: clamp(partner.affection + 10, 0, 100),
+        suspicion: clamp(partner.suspicion - 10, 0, 100),
+      };
+      partnerWarning = ` ❤️ ${partner.name} adorou participar da resenha com os jogadores (+10 Afeto)!`;
     } else {
-      partnerWarning = ` (Atenção: desconfiança de ${partner.name} subiu para ${nextSusp}%!)`;
+      // Balada VIP ou Mega Festa: convivência natural — a esposa NÃO pega direto toda vez!
+      const suspGain = scale === 'festa_mansao' ? (encrypted ? 12 : 20) : encrypted ? 6 : 12;
+      const nextSusp = clamp(partner.suspicion + suspGain, 0, 100);
+      partner = {
+        ...partner,
+        suspicion: nextSusp,
+        affection: clamp(partner.affection - (scale === 'festa_mansao' ? 4 : 2), 5, 100),
+      };
+      // Chance bem mais equilibrada e realista (12%–16% na balada, ~26% na mega festa)
+      const blowupChance =
+        (scale === 'festa_mansao' ? 0.25 : 0.13) * (partner.jealousy / 70) * (encrypted ? 0.55 : 1);
+
+      if (Math.random() < blowupChance) {
+        triggerEvent = buildCheatDiscoveredEvent(state, partner);
+        partnerWarning = ` 🚨 Vazou foto da festa nos stories e ${partner.name} ficou furiosa!`;
+      } else {
+        partnerWarning = ` (Tudo tranquilo em casa — desconfiança atual: ${nextSusp}%.)`;
+      }
     }
   }
 
@@ -831,10 +842,15 @@ export function hostPlayerPartyAction(
           week: state.week,
           category: 'vida' as const,
           headline:
-            scale === 'festa_mansao'
-              ? `🥂 Festa VIP de ${state.agent.name} reúne craques até o amanhecer!`
-              : `🎶 ${state.agent.name} fecha camarote em balada com seus atletas`,
-          body: `Clima de resenha aumentou o entrosamento da agência, mas chamou atenção de paparazzi.`,
+            scale === 'resenha_casal'
+              ? `🥩 Churrasco de integração de ${state.agent.name} une atletas e famílias!`
+              : scale === 'festa_mansao'
+                ? `🥂 Festa VIP de ${state.agent.name} reúne craques até o amanhecer!`
+                : `🎶 ${state.agent.name} fecha camarote em balada com seus atletas`,
+          body:
+            scale === 'resenha_casal'
+              ? `Evento familiar fortaleceu o vestiário e rendeu elogios pela união da agência.`
+              : `Clima de resenha aumentou o entrosamento e a lealdade dos atletas.`,
         },
         ...state.news,
       ].slice(0, 45),
@@ -843,14 +859,22 @@ export function hostPlayerPartyAction(
           id: uid('fin'),
           season: state.season,
           week: state.week,
-          label: scale === 'festa_mansao' ? 'Mega Festa VIP com atletas' : 'Camarote em balada com atletas',
+          label:
+            scale === 'resenha_casal'
+              ? 'Churrasco / Resenha com atletas e família'
+              : scale === 'festa_mansao'
+                ? 'Mega Festa VIP com atletas'
+                : 'Camarote em balada com atletas',
           amount: -cost,
           scope: 'agency' as const,
         },
         ...state.financeLogs,
       ].slice(0, 60),
     },
-    feedback: `🥂 Noitada épica! Atletas ganharam +${loyaltyGain} Lealdade e +${moraleGain} Moral.${partnerWarning}`,
+    feedback:
+      scale === 'resenha_casal'
+        ? `🥩 Resenha excelente! Atletas ganharam +${loyaltyGain} Lealdade e +${moraleGain} Moral.${partnerWarning}`
+        : `🥂 Noitada top! Atletas ganharam +${loyaltyGain} Lealdade e +${moraleGain} Moral.${partnerWarning}`,
   };
 }
 
