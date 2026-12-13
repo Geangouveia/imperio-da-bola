@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -20,19 +20,24 @@ import {
 } from '../engine/format';
 import { estimateSideBusinessesWeeklyNet } from '../engine/v8Systems';
 import { generateAdvisorBriefing } from '../engine/v9Systems';
+import { EXECUTIVE_ADVISORS, getActiveAdvisor } from '../engine/v12Systems';
 import { ClubBadge } from './ClubBadge';
 
 interface HomeTabProps {
   state: GameState;
   onAdvanceWeek: () => void;
   onGoToTab: (tab: 'home' | 'clients' | 'market' | 'club' | 'agency') => void;
+  onHireAdvisor: (advisorId: string) => void;
 }
 
 export const HomeTab: React.FC<HomeTabProps> = ({
   state,
   onAdvanceWeek,
   onGoToTab,
+  onHireAdvisor,
 }) => {
+  const [showAdvisorPicker, setShowAdvisorPicker] = useState(false);
+  const activeAdvisor = getActiveAdvisor(state);
   const phase = getSeasonPhase(state.week);
   const clients = state.players.filter((p) => p.isClient);
   const ownedClub = state.ownedClubId
@@ -377,15 +382,74 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         )
       )}
 
-      {/* V9: ASSESSOR EXECUTIVO / AJUDANTE PESSOAL (RELATÓRIOS & CONSELHOS EM TEMPO REAL!) */}
-      {advisorNotes.length > 0 && (
-        <div className="bg-[#101927] border border-sky-500/35 rounded-2xl p-3.5 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <div className="text-[11px] font-black uppercase tracking-wider text-sky-300">
-              Assessor Executivo • Dr. Renato Prado
+      {/* V9/V12: ASSESSOR EXECUTIVO ESCOLHÍVEL (RELATÓRIOS & CONSELHOS EM TEMPO REAL!) */}
+      <div className="bg-[#101927] border border-sky-500/35 rounded-2xl p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[11px] font-black uppercase tracking-wider text-sky-300 truncate">
+              👔 Assessor • {activeAdvisor.name} (Nv.{activeAdvisor.rating})
             </div>
-            <span className="text-[10px] text-slate-400">Relatório Semanal</span>
+            <div className="text-[10px] text-slate-400">
+              {activeAdvisor.specialty} • Precisão {Math.round(activeAdvisor.accuracy * 100)}% • {formatMoney(activeAdvisor.weeklySalary)}/sem
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowAdvisorPicker((v) => !v)}
+            className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-[10px] font-black shrink-0 cursor-pointer"
+          >
+            {showAdvisorPicker ? 'Fechar' : 'Trocar Assessor'}
+          </button>
+        </div>
+
+        {showAdvisorPicker && (
+          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 space-y-1.5 animate-fade-in">
+            <div className="text-[10px] font-black uppercase text-amber-300">
+              Escolha seu Assessor Executivo (quanto maior a precisão, mais certos os conselhos!)
+            </div>
+            {EXECUTIVE_ADVISORS.map((adv) => {
+              const isCurrent = adv.id === activeAdvisor.id;
+              return (
+                <div
+                  key={adv.id}
+                  className={`rounded-xl p-2 border flex items-center justify-between gap-2 ${
+                    isCurrent
+                      ? 'bg-emerald-500/12 border-emerald-400/45'
+                      : 'bg-slate-900 border-slate-800'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-white truncate">
+                      {adv.name}{' '}
+                      <span className="text-sky-300">Nv.{adv.rating}</span>
+                    </div>
+                    <div className="text-[10px] text-emerald-300 font-bold">
+                      Precisão {Math.round(adv.accuracy * 100)}% • {formatMoney(adv.weeklySalary)}/sem
+                    </div>
+                    <div className="text-[10px] text-slate-400 leading-snug">{adv.bio}</div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isCurrent || state.agent.cash < adv.hireCost}
+                    onClick={() => {
+                      onHireAdvisor(adv.id);
+                      setShowAdvisorPicker(false);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[10px] font-black shrink-0 cursor-pointer"
+                  >
+                    {isCurrent
+                      ? 'Atual ✓'
+                      : adv.hireCost === 0
+                        ? 'Grátis'
+                        : formatMoney(adv.hireCost)}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {advisorNotes.length > 0 && (
           <div className="space-y-2">
             {advisorNotes.map((note) => (
               <button
@@ -417,8 +481,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               </button>
             ))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Recent Highlighted Matches */}
       {highlightedMatches.length > 0 && (

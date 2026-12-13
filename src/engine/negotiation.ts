@@ -19,6 +19,7 @@ import { applyRivalPoachConsequences } from './v5Systems';
 import { getRequiredReputationForPlayer } from './v7Systems';
 import { buildWageDebateChat } from './v9Systems';
 import { getPlayerMediaProfile, grantDynamicSkillReward } from './v10Systems';
+import { appendTransferToPlayerHistory } from './v12Systems';
 
 export function getNegotiationBlockKey(
   mode: NegotiationMode,
@@ -847,6 +848,13 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
             morale: clamp(p.morale + (isTargetEurope ? 20 : 14), 0, 100),
             loyalty: clamp(p.loyalty + (isTargetEurope ? 16 : 10), 0, 100),
             marketValue: Math.max(p.marketValue, Math.round(terms.transferFee * 0.95)),
+            careerHistory: appendTransferToPlayerHistory(
+              state,
+              p,
+              oldClub?.name ?? 'Livre',
+              targetClub.name,
+              terms.transferFee
+            ),
           }
         : p
     );

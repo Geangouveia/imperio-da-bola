@@ -18,6 +18,7 @@ import { assignRivalAgenciesToPlayers, createRivalAgencies } from './v5Systems';
 import { getDefaultVices } from './v6Systems';
 import { createClubPresidentMarket, HORSE_BREED_PROFILES } from './v7Systems';
 import { createInitialRacingTeam, getIdealTicketPrice } from './v8Systems';
+import { createSeasonInternationalTournaments } from './v12Competitions';
 
 const SAVE_KEY = 'imperio_da_bola_save_v1';
 
@@ -170,8 +171,14 @@ export function migrateGameState(raw: unknown): GameState | null {
         ? [obj.ownedClubId]
         : [];
 
+  const defaultIntlCups = createSeasonInternationalTournaments(
+    obj.season ?? 2026,
+    clubs,
+    europeClubs
+  );
+
   const migrated: GameState = {
-    version: 11,
+    version: 12,
     started: obj.started ?? true,
     season: obj.season ?? 2026,
     week: obj.week ?? 1,
@@ -318,6 +325,18 @@ export function migrateGameState(raw: unknown): GameState | null {
     pfBribedThisWeek: obj.pfBribedThisWeek ?? false,
     giftedPlayerIdsThisWeek: Array.isArray(obj.giftedPlayerIdsThisWeek)
       ? obj.giftedPlayerIdsThisWeek
+      : [],
+    executiveAdvisorId: obj.executiveAdvisorId ?? 'adv_renato',
+    seasonMatches: Array.isArray(obj.seasonMatches) ? obj.seasonMatches : [],
+    recentEventHistory: Array.isArray(obj.recentEventHistory) ? obj.recentEventHistory : [],
+    libertadores: obj.libertadores ?? defaultIntlCups.libertadores,
+    sulAmericana: obj.sulAmericana ?? defaultIntlCups.sulAmericana,
+    championsLeague: obj.championsLeague ?? defaultIntlCups.championsLeague,
+    clubWorldCup: obj.clubWorldCup ?? null,
+    superClubWorldCup: obj.superClubWorldCup ?? null,
+    nationalTeamCup: obj.nationalTeamCup !== undefined ? obj.nationalTeamCup : defaultIntlCups.nationalTeamCup,
+    superWorldCupQualifiedClubs: Array.isArray(obj.superWorldCupQualifiedClubs)
+      ? obj.superWorldCupQualifiedClubs
       : [],
   };
 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   Award,
+  BarChart3,
   Briefcase,
   FileSignature,
   Heart,
@@ -24,6 +25,7 @@ import {
 } from '../engine/format';
 import { getNegotiationBlockKey } from '../engine/negotiation';
 import { getPlayerFriendship, PlayerGiftId } from '../engine/v11Systems';
+import { getPlayerTrendInfo } from '../engine/v12Systems';
 import { ClubBadge } from './ClubBadge';
 
 interface ClientsTabProps {
@@ -33,6 +35,7 @@ interface ClientsTabProps {
   onOpenChat: (playerId: string) => void;
   onGiveGift: (playerId: string, giftId: PlayerGiftId) => void;
   onInviteToRetireStaff: (playerId: string) => void;
+  onInspectPlayerHistory: (playerId: string) => void;
   onOfferToMarket: (playerId: string) => void;
   onStartRenewal: (playerId: string) => void;
   onReleaseClient: (playerId: string) => void;
@@ -48,6 +51,7 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
   onOpenChat,
   onGiveGift,
   onInviteToRetireStaff,
+  onInspectPlayerHistory,
   onOfferToMarket,
   onStartRenewal,
   onReleaseClient,
@@ -174,6 +178,12 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
               !player.offeredThisWeek &&
               player.injuredWeeks === 0 &&
               (!club || winStatus.open);
+            const trend = getPlayerTrendInfo(player);
+            const nowAbsWeek = (state.season - 1) * WEEKS_PER_SEASON + state.week;
+            const chatCooldownLeft =
+              player.lastChatAbsWeek !== undefined
+                ? Math.max(0, 3 - (nowAbsWeek - player.lastChatAbsWeek))
+                : 0;
 
             return (
               <div
@@ -235,6 +245,9 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                         </span>
                         <span className="text-[10px] font-bold text-pink-300 bg-pink-500/12 border border-pink-500/30 px-2 py-0.5 rounded-lg tabular-nums">
                           🤝 Amizade {getPlayerFriendship(player, Boolean(state.bettingCompany?.sponsoredPlayerIds.includes(player.id)))}%
+                        </span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${trend.colorClass}`}>
+                          {trend.label}
                         </span>
                         {pendingOffers > 0 && (
                           <span className="text-[10px] font-bold text-amber-950 bg-amber-400 px-2 py-0.5 rounded-lg">
@@ -352,10 +365,13 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                       <div className="grid grid-cols-2 gap-1.5 mb-2">
                         <button
                           onClick={() => onOpenChat(player.id)}
-                          className="py-2.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+                          disabled={chatCooldownLeft > 0}
+                          className="py-2.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-400 text-white text-[11px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
-                          Chat Livre (Digitar)
+                          {chatCooldownLeft > 0
+                            ? `Chat em ${chatCooldownLeft} sem.`
+                            : 'Chat Livre (3 em 3s)'}
                         </button>
                         <button
                           disabled={player.talkedThisWeek}
@@ -366,6 +382,15 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                           Desabafo Familiar
                         </button>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onInspectPlayerHistory(player.id)}
+                        className="w-full mb-2 py-2 px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-[11px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+                      >
+                        <BarChart3 className="w-3.5 h-3.5" />
+                        📊 Histórico Completo & Evolução ({trend.label})
+                      </button>
                       <div className="grid grid-cols-3 gap-1.5">
                         <button
                           disabled={player.talkedThisWeek}

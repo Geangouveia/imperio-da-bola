@@ -24,6 +24,7 @@ import { assignRivalAgenciesToPlayers, createRivalAgencies } from './v5Systems';
 import { REAL_PLAYERS_CATALOG } from './realPlayersCatalog';
 import { createClubPresidentMarket } from './v7Systems';
 import { createInitialRacingTeam, getIdealTicketPrice } from './v8Systems';
+import { createSeasonInternationalTournaments } from './v12Competitions';
 
 const FIRST_NAMES = [
   'Lucas', 'Gabriel', 'Matheus', 'Pedro', 'João', 'Rafael', 'Bruno', 'Felipe',
@@ -606,8 +607,10 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
   const serieCIds = clubs.filter((c) => c.division === 3).map((c) => c.id);
   const serieDIds = clubs.filter((c) => c.division === 4).map((c) => c.id);
 
+  const intlCups = createSeasonInternationalTournaments(2026, clubs, europeClubs);
+
   const initialState: GameState = {
-    version: 11,
+    version: 12,
     started: true,
     season: 2026,
     week: 1,
@@ -760,6 +763,16 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
     randomTrainingDoneThisWeek: false,
     pfBribedThisWeek: false,
     giftedPlayerIdsThisWeek: [],
+    executiveAdvisorId: 'adv_renato',
+    seasonMatches: [],
+    recentEventHistory: [],
+    libertadores: intlCups.libertadores,
+    sulAmericana: intlCups.sulAmericana,
+    championsLeague: intlCups.championsLeague,
+    clubWorldCup: null,
+    superClubWorldCup: null,
+    nationalTeamCup: intlCups.nationalTeamCup,
+    superWorldCupQualifiedClubs: [],
   };
 
   initialState.sponsorOffers = generateAgencySponsorOffers(initialState);

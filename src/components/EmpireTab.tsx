@@ -48,6 +48,7 @@ import {
   Division,
   GameState,
   OFFICE_CONFIG,
+  WEEKS_PER_SEASON,
 } from '../engine/types';
 import { formatMoney, getLifestylePrestige } from '../engine/format';
 import { ASSET_CATALOG, BANK_OFFERS, HARAS_TIERS } from '../engine/lifestyle';
@@ -377,17 +378,36 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
               {agent.staff && agent.staff.length > 0 && (
                 <div className="space-y-1.5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-                    🤝 Ajudantes Ex-Jogadores na Empresa ({agent.staff.length})
+                    🤝 Sócios, Embaixadores & Ajudantes ({agent.staff.length})
                   </h3>
-                  {agent.staff.map((st) => (
-                    <div key={st.id} className="flex items-center justify-between bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-xs">
-                      <div>
-                        <div className="font-extrabold text-white">{st.name}</div>
-                        <div className="text-[10px] text-emerald-300">{st.role} • {st.bonusText}</div>
+                  <p className="text-[10px] text-slate-400">
+                    Agem com autonomia: trazem aportes financeiros, indicam executivos e abrem negociações com seus ex-clubes!
+                  </p>
+                  {agent.staff.map((st) => {
+                    const tierLabel =
+                      st.fameTier === 'lenda'
+                        ? '👑 Lenda Mundial (Aportes R$ 5M–10M)'
+                        : st.fameTier === 'estrela'
+                          ? '⭐ Estrela (Aportes R$ 1,2M–3,2M)'
+                          : '🛡️ Veterano (Aportes R$ 280k–750k)';
+                    return (
+                      <div key={st.id} className="flex items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-white flex items-center gap-1.5 flex-wrap">
+                            <span>{st.name}</span>
+                            {st.formerClubName && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                                Ex-{st.formerClubName}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-emerald-300">{st.role} • {st.bonusText}</div>
+                          <div className="text-[9px] text-amber-300/90 mt-0.5">{tierLabel}</div>
+                        </div>
+                        <span className="text-[10px] text-slate-400 tabular-nums shrink-0">{formatMoney(st.weeklySalary)}/s</span>
                       </div>
-                      <span className="text-[10px] text-slate-400 tabular-nums">{formatMoney(st.weeklySalary)}/s</span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
@@ -486,6 +506,11 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
                     {sponsoredPlayers.map((p) => {
                       const friend = getPlayerFriendship(p, true);
                       const gifted = (state.giftedPlayerIdsThisWeek ?? []).includes(p.id);
+                      const nowAbsWeek = (state.season - 1) * WEEKS_PER_SEASON + state.week;
+                      const chatCooldownLeft =
+                        p.lastChatAbsWeek !== undefined
+                          ? Math.max(0, 3 - (nowAbsWeek - p.lastChatAbsWeek))
+                          : 0;
                       return (
                         <div key={p.id} className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
                           <div className="flex items-center justify-between gap-2">
@@ -499,10 +524,11 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
                             </div>
                             <button
                               type="button"
+                              disabled={chatCooldownLeft > 0}
                               onClick={() => onOpenBetPlayerChat(p.id)}
-                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black shrink-0 cursor-pointer"
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-400 text-white text-[10px] font-black shrink-0 cursor-pointer disabled:cursor-not-allowed"
                             >
-                              💬 Conversar
+                              {chatCooldownLeft > 0 ? `⏳ ${chatCooldownLeft} sem.` : '💬 Conversar'}
                             </button>
                           </div>
 

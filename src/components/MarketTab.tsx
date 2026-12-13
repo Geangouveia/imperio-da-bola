@@ -28,13 +28,14 @@ import { ClubBadge } from './ClubBadge';
 
 interface MarketTabProps {
   state: GameState;
-  initialSubTab?: 'offers' | 'scout' | 'brasil' | 'europa';
+  initialSubTab?: 'offers' | 'scout' | 'brasil' | 'europa' | 'copas';
   onNegotiateOffer: (offer: Offer) => void;
   onRejectOffer: (offerId: string) => void;
   onScoutPlayer: (playerId: string) => void;
   onSignProspect: (playerId: string) => void;
   onRefreshScout: () => void;
   onInspectClubSquad: (clubId: string) => void;
+  onInspectPlayerHistory: (playerId: string) => void;
 }
 
 export const MarketTab: React.FC<MarketTabProps> = ({
@@ -46,8 +47,10 @@ export const MarketTab: React.FC<MarketTabProps> = ({
   onSignProspect,
   onRefreshScout,
   onInspectClubSquad,
+  onInspectPlayerHistory,
 }) => {
-  const [subTab, setSubTab] = useState<'offers' | 'scout' | 'brasil' | 'europa'>(initialSubTab);
+  const [subTab, setSubTab] = useState<'offers' | 'scout' | 'brasil' | 'europa' | 'copas'>(initialSubTab);
+  const [cupView, setCupView] = useState<'libertadores' | 'sulamericana' | 'champions' | 'mundial' | 'super_mundial' | 'selecoes'>('libertadores');
   const [brasilView, setBrasilView] = useState<Division | 'copa'>(1);
   const [euroLeague, setEuroLeague] = useState<EuropeLeagueId>('ENG');
   const [statMetric, setStatMetric] = useState<'goals' | 'assists' | 'rating'>('goals');
@@ -133,16 +136,16 @@ export const MarketTab: React.FC<MarketTabProps> = ({
   return (
     <div className="space-y-3.5 pb-6 animate-fade-in">
       {/* Sub-navigation pills */}
-      <div className="grid grid-cols-4 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800/90">
+      <div className="grid grid-cols-5 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800/90">
         <button
           onClick={() => setSubTab('offers')}
-          className={`py-2 px-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+          className={`py-2 px-1 rounded-xl text-[10px] font-bold flex items-center justify-center gap-0.5 transition cursor-pointer ${
             subTab === 'offers'
               ? 'bg-emerald-500 text-slate-950 shadow'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Flame className="w-3.5 h-3.5" />
+          <Flame className="w-3 h-3" />
           Ofertas
           {state.offers.length > 0 && (
             <span
@@ -159,38 +162,50 @@ export const MarketTab: React.FC<MarketTabProps> = ({
 
         <button
           onClick={() => setSubTab('scout')}
-          className={`py-2 px-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+          className={`py-2 px-1 rounded-xl text-[10px] font-bold flex items-center justify-center gap-0.5 transition cursor-pointer ${
             subTab === 'scout'
               ? 'bg-emerald-500 text-slate-950 shadow'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Binoculars className="w-3.5 h-3.5" />
+          <Binoculars className="w-3 h-3" />
           Olheiros
         </button>
 
         <button
           onClick={() => setSubTab('brasil')}
-          className={`py-2 px-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+          className={`py-2 px-1 rounded-xl text-[10px] font-bold flex items-center justify-center gap-0.5 transition cursor-pointer ${
             subTab === 'brasil'
               ? 'bg-emerald-500 text-slate-950 shadow'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Trophy className="w-3.5 h-3.5" />
+          <Trophy className="w-3 h-3" />
           Brasil
         </button>
 
         <button
           onClick={() => setSubTab('europa')}
-          className={`py-2 px-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+          className={`py-2 px-1 rounded-xl text-[10px] font-bold flex items-center justify-center gap-0.5 transition cursor-pointer ${
             subTab === 'europa'
               ? 'bg-indigo-500 text-white shadow'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Globe className="w-3.5 h-3.5" />
+          <Globe className="w-3 h-3" />
           Mundo
+        </button>
+
+        <button
+          onClick={() => setSubTab('copas')}
+          className={`py-2 px-1 rounded-xl text-[10px] font-bold flex items-center justify-center gap-0.5 transition cursor-pointer ${
+            subTab === 'copas'
+              ? 'bg-amber-400 text-slate-950 shadow'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Trophy className="w-3 h-3" />
+          Copas
         </button>
       </div>
 
@@ -892,9 +907,13 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                       <span className="text-slate-500 font-bold w-4">{idx + 1}.</span>
                       <ClubBadge club={findAnyClub(state, p.clubId)} size="xs" />
                       <div className="min-w-0">
-                        <div className={`truncate font-bold ${p.isClient ? 'text-emerald-300' : 'text-white'}`}>
+                        <button
+                          type="button"
+                          onClick={() => onInspectPlayerHistory(p.id)}
+                          className={`truncate font-bold hover:underline text-left cursor-pointer ${p.isClient ? 'text-emerald-300' : 'text-white'}`}
+                        >
                           {p.name} {p.isClient && '★'}
-                        </div>
+                        </button>
                         <div className="text-[10px] text-slate-500">
                           {p.position} • OVR {p.ovr}
                         </div>
@@ -912,6 +931,158 @@ export const MarketTab: React.FC<MarketTabProps> = ({
           </div>
         </div>
       )}
+
+      {/* ===== V12: COPAS CONTINENTAIS, MUNDIAIS DE CLUBES & COPA DE SELEÇÕES! ===== */}
+      {subTab === 'copas' && (() => {
+        const tournamentsMap = {
+          libertadores: state.libertadores ?? null,
+          sulamericana: state.sulAmericana ?? null,
+          champions: state.championsLeague ?? null,
+          mundial: state.clubWorldCup ?? null,
+          super_mundial: state.superClubWorldCup ?? null,
+          selecoes: state.nationalTeamCup ?? null,
+        };
+        const activeCup = tournamentsMap[cupView];
+        const roundNames: Record<number, string> = {
+          4: '🏆 Grande Final',
+          3: 'Semifinais',
+          2: 'Quartas de Final',
+          1: 'Oitavas de Final',
+        };
+        const nextSuperYear =
+          state.season <= 2029
+            ? 2029
+            : state.season + (4 - ((state.season - 2029) % 4 || 4));
+
+        return (
+          <div className="space-y-3">
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: 'libertadores', label: '🏆 Libertadores' },
+                  { id: 'sulamericana', label: '🌎 Sul-Amer.' },
+                  { id: 'champions', label: '⭐ Champions' },
+                  { id: 'mundial', label: '🌍 Mundial' },
+                  { id: 'super_mundial', label: '🌟 Super Mundial' },
+                  { id: 'selecoes', label: '🇧🇷 Seleções' },
+                ] as const
+              ).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCupView(c.id)}
+                  className={`py-2 px-1.5 rounded-xl text-[10px] font-black border cursor-pointer ${
+                    cupView === c.id
+                      ? 'bg-amber-400 text-slate-950 border-amber-300'
+                      : 'bg-[#101927] text-slate-300 border-slate-800'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+
+            {cupView === 'super_mundial' && (
+              <div className="bg-[#101927] border border-amber-500/35 rounded-2xl p-3 space-y-1.5 text-xs">
+                <div className="text-[11px] font-black uppercase text-amber-300">
+                  🌟 Super Mundial FIFA (A cada 4 anos — Próx. edição: {nextSuperYear})
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Vencer a Libertadores ou Champions League garante vaga automática no Super Mundial de 16 clubes (prêmio de R$ 22 milhões ao campeão!).
+                </p>
+                {(state.superWorldCupQualifiedClubs?.length ?? 0) > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {state.superWorldCupQualifiedClubs!.map((q) => (
+                      <span
+                        key={q.id}
+                        className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300"
+                      >
+                        ✓ {q.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!activeCup ? (
+              <div className="bg-[#101927] border border-slate-800 rounded-2xl p-5 text-center space-y-1.5">
+                <div className="text-sm font-black text-white">
+                  {cupView === 'mundial'
+                    ? 'Mundial de Clubes começa na Semana 28!'
+                    : cupView === 'super_mundial'
+                      ? `Super Mundial ocorre a cada 4 anos (próximo em ${nextSuperYear})!`
+                      : 'Torneio de Seleções acontece nos anos pares (Copa do Mundo a cada 4 anos)!'}
+                </div>
+                <p className="text-xs text-slate-400">
+                  {cupView === 'mundial'
+                    ? 'Assim que terminam Libertadores e Champions (Sem. 26–27), os campeões da América, Europa, África, Ásia, Concacaf e Oceania duelam pelo título mundial!'
+                    : 'Avance as temporadas para acompanhar e disputar as grandes decisões internacionais!'}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="bg-gradient-to-br from-amber-500/15 via-[#131e30] to-[#0d1520] border border-amber-500/40 rounded-2xl p-3.5">
+                  <div className="text-sm font-black text-white">{activeCup.name}</div>
+                  <div className="text-[11px] text-amber-200 mt-0.5">
+                    {activeCup.champion
+                      ? `🏆 CAMPEÃO: ${activeCup.champion.name} (Vice: ${activeCup.runnerUp?.name ?? '—'})`
+                      : `Fase atual: ${roundNames[activeCup.currentRound] ?? 'Em andamento'}`}
+                  </div>
+                  {activeCup.calledUpClientNames && activeCup.calledUpClientNames.length > 0 && (
+                    <div className="mt-2 text-[10px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 rounded-lg px-2.5 py-1.5">
+                      🇧🇷 Seus Agenciados Convocados: {activeCup.calledUpClientNames.join(', ')}
+                    </div>
+                  )}
+                </div>
+
+                {([4, 3, 2, 1] as const).map((r) => {
+                  const rMatches = activeCup.matches.filter((m) => m.round === r);
+                  if (rMatches.length === 0) return null;
+                  return (
+                    <div
+                      key={r}
+                      className="bg-[#101927] border border-slate-800 rounded-2xl p-3 space-y-1.5"
+                    >
+                      <div className="text-[10px] font-black uppercase text-amber-300">
+                        {roundNames[r]}
+                      </div>
+                      {rMatches.map((m) => (
+                        <div
+                          key={m.id}
+                          className="bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span
+                            className={`flex-1 text-right truncate ${
+                              m.winner?.id === m.home.id
+                                ? 'font-black text-emerald-300'
+                                : 'text-slate-200 font-semibold'
+                            }`}
+                          >
+                            {m.home.name}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-lg bg-slate-950 font-black text-white tabular-nums shrink-0 text-[11px]">
+                            {m.homeGoals !== null ? `${m.homeGoals} × ${m.awayGoals}` : 'vs'}
+                          </span>
+                          <span
+                            className={`flex-1 text-left truncate ${
+                              m.winner?.id === m.away.id
+                                ? 'font-black text-emerald-300'
+                                : 'text-slate-200 font-semibold'
+                            }`}
+                          >
+                            {m.away.name}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

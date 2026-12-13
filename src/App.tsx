@@ -143,6 +143,7 @@ import {
   invitePlayerToRetireAndJoinStaffAction,
   openBetSponsoredChatAction,
 } from './engine/v11Systems';
+import { hireExecutiveAdvisorAction } from './engine/v12Systems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -158,6 +159,7 @@ import { PresidencyCampaignModal } from './components/PresidencyCampaignModal';
 import { ClubPurchaseOverlay } from './components/ClubPurchaseOverlay';
 import { BankruptcyModal } from './components/BankruptcyModal';
 import { PlayerChatModal } from './components/PlayerChatModal';
+import { PlayerHistoryModal } from './components/PlayerHistoryModal';
 import { F1RaceModal } from './components/F1RaceModal';
 import { OfflinePwaModal } from './components/OfflinePwaModal';
 import { usePwaOffline } from './pwa';
@@ -169,8 +171,9 @@ export function App() {
   const [savedExists, setSavedExists] = useState<boolean>(() => Boolean(loadGame()));
   const [state, setState] = useState<GameState | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('home');
-  const [marketSubTabHint, setMarketSubTabHint] = useState<'offers' | 'scout' | 'brasil' | 'europa'>('offers');
+  const [marketSubTabHint, setMarketSubTabHint] = useState<'offers' | 'scout' | 'brasil' | 'europa' | 'copas'>('offers');
   const [inspectSquadClubId, setInspectSquadClubId] = useState<string | null>(null);
+  const [inspectHistoryPlayerId, setInspectHistoryPlayerId] = useState<string | null>(null);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const pwa = usePwaOffline();
@@ -552,6 +555,9 @@ export function App() {
               state={state}
               onAdvanceWeek={handleAdvanceWeek}
               onGoToTab={(tab) => setActiveTab(tab)}
+              onHireAdvisor={(advisorId) =>
+                runFeedbackAction((p) => hireExecutiveAdvisorAction(p, advisorId))
+              }
             />
           )}
 
@@ -565,6 +571,7 @@ export function App() {
               onInviteToRetireStaff={(id) =>
                 runFeedbackAction((p) => invitePlayerToRetireAndJoinStaffAction(p, id))
               }
+              onInspectPlayerHistory={(pid) => setInspectHistoryPlayerId(pid)}
               onOfferToMarket={(id) => runFeedbackAction((p) => offerClientToMarketAction(p, id))}
               onStartRenewal={handleStartRenewal}
               onReleaseClient={handleReleaseClient}
@@ -588,6 +595,7 @@ export function App() {
               onSignProspect={handleSignProspect}
               onRefreshScout={handleRefreshScout}
               onInspectClubSquad={(cid) => setInspectSquadClubId(cid)}
+              onInspectPlayerHistory={(pid) => setInspectHistoryPlayerId(pid)}
             />
           )}
 
@@ -908,8 +916,17 @@ export function App() {
               onSponsorPlayerWithBettingCo={(pid) =>
                 runFeedbackAction((p) => sponsorPlayerWithBettingCoAction(p, pid))
               }
+              onInspectPlayerHistory={(pid) => setInspectHistoryPlayerId(pid)}
             />
           )}
+
+        {inspectHistoryPlayerId && !state.bankrupt && (
+          <PlayerHistoryModal
+            state={state}
+            playerId={inspectHistoryPlayerId}
+            onClose={() => setInspectHistoryPlayerId(null)}
+          />
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-# Império da Bola — Empresário & Presidente FC (V11 • 100% Offline PWA)
+# Império da Bola — Empresário & Presidente FC (V12 • 100% Offline PWA)
 
 Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dinastia no futebol brasileiro e mundial.
 
@@ -7,12 +7,20 @@ Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dina
 
 *(**100% Offline no iPhone, Android e PC!** No iPhone, abra no **Safari**, toque em **Compartilhar → "Adicionar à Tela de Início"** e abra o ícone 1 vez com internet — depois jogue até no Modo Avião! Use **Exportar/Importar Save** para transferir sua carreira entre aparelhos.)*
 
-## Novidades da V11
-- **Suborno à Polícia Federal (Submundo da Manipulação)**: 5 contatos internos da PF (*Escrivão, Agente de Campo, Inspetora do COAF, Delegado Adjunto e Superintendente em Brasília*) que você pode subornar para derrubar o risco de operação, ganhar semanas de **Blindagem Ativa** e continuar operando fraudes sem ser pego — além de poder tentar subornar o delegado na hora durante uma batida!
-- **Esposa Viva com Eventos Aleatórios & Mais Programas**: enquanto você administra o clube/agência, sua esposa agora surge aleatoriamente exigindo saídas (*jantar, viagem de fim de semana, baile de gala, noite romântica em casa*), além de 4 novos programas conjugais (*Passeio de Lancha, Teatro/Show VIP, Joia & Renovação de Votos, Fim de Semana no Campo/Haras*).
-- **Amizade com Qualquer Jogador + Chat da Bet + Convite p/ Aposentar e Trabalhar ao Seu Lado**: busque e patrocine **qualquer craque do mundo** na sua Casa de Apostas (como **Cristiano Ronaldo**, **Messi**, Neymar, Gabigol ou qualquer jogador), converse no **Chat Livre da Bet**, fortaleça a **Amizade (0–100%)** dando presentes (Camarote, Relógio Suíço, Supercarro/Iate) e convença-o a **se aposentar e entrar na sua empresa como Embaixador & Sócio ou Assistente Executivo**!
+## Novidades da V12
+- **Autonomia Real de Sócios & Embaixadores (Messi, CR7 e equipe)**: ex-jogadores na sua empresa agora agem por conta própria — indicando executivos para contratar, abrindo parcerias ou negociações com seus antigos clubes gigantes (ex: *Messi negociando com o Barcelona*) e injetando capital próprio (ou resgatando a agência em crise!) conforme seu nível de fama (*Lenda Mundial R\$ 5M–10M, Estrela R\$ 1,2M–3,2M, Veterano R\$ 280k–750k*)!
+- **Conversas a Cada 3 Semanas & Idade Realista para Aposentadoria**: o chat livre com cada atleta tem intervalo realista de **3 semanas**, e jogadores jovens (`<= 27 anos`) recusam se aposentar para trabalhar na empresa — quanto mais experiente (`33 → 35 → 36 → 38+ anos`), maiores as chances de aceitar!
+- **Animação Cinematográfica de Compra de Clube (3 Estágios)**: agora toda aquisição 100% de clube exibe cerimônia animada completa (*Assinatura em Cartório → Martelo Batido "100% SAF" → Fogos, Confetes e Holofotes do Estádio*).
+- **Zero Repetição de Eventos Aleatórios**: proteção estrita dentro da temporada e histórico entre temporadas (últimos 14 eventos) impedindo repetições chatas.
+- **Escolha seu Assessor Executivo**: contrate entre **5 assessores** (do estagiário Nv.62 à consultora de elite *Dra. Helena Vasconcellos* com **100% de precisão** nos conselhos!).
+- **Histórico Real + In-Game & Evolução de Cada Jogador**: ao tocar em qualquer jogador (*CR7 no Al-Nassr → transferências feitas por você*, Messi, Neymar, Vini Jr, Mbappé, Gabigol, etc.), veja toda a carreira da vida real + transferências do jogo, gols, curva de evolução e status (**Em Crescente / Estável / Em Baixa**)!
+- **Campanha Completa dos Clubes Rodada a Rodada**: acompanhe vitórias, empates, derrotas e **cada placar de todas as rodadas** do seu clube (na aba **Clubes → Campanha**) ou de qualquer time brasileiro (como o **Moto Club**) clicando no clube!
+- **Libertadores, Sul-Americana, Champions, Mundial Anual, Super Mundial (a cada 4 anos) e Copa de Seleções**: acompanhe na aba **Mercado → Copas** os mata-matas continentais, o **Mundial de Clubes FIFA** todo ano (Campeão da Libertadores × Champions × África × Ásia × Concacaf × Oceania), o **Super Mundial FIFA** a cada 4 temporadas com vaga garantida para os campeões continentais, e a **Copa do Mundo / Nações de Seleções** com convocações reais dos seus atletas!
 
-## Recursos Consolidados (V1–V10)
+## Recursos Consolidados (V1–V11)
+- **Suborno à Polícia Federal (Submundo da Manipulação)**: 5 contatos internos da PF com Blindagem Ativa + suborno na hora durante batida.
+- **Esposa Viva com Eventos Aleatórios & Programas Conjugais**: saídas exigidas aleatoriamente e atividades em casal.
+- **Amizade com Qualquer Jogador + Chat da Bet + Convite p/ Aposentar e Trabalhar ao Seu Lado**.
 - **Escritório até Nível 10 (até 62 atletas!)**: 5 novos patamares globais até a *Sede Mundial — Trono do Futebol*.
 - **6 Parcerias & Patrocínios da Agência**: dobrou de 3 para **6 cotas simultâneas** com **10 marcas** de alta rentabilidade.
 - **Atributos RPG até Nível 15 + Evolução Dinâmica & Imersão Aleatória**: decisões em eventos, negociações e GPs agora rendem **Pontos de Atributo** e evoluções diretas (+1) — além da **Imersão Executiva Aleatória** toda semana!

@@ -149,6 +149,68 @@ export interface SeasonStats {
 
 export type AlcoholStatus = 'none' | 'early' | 'severe' | 'recovering';
 
+export interface PlayerCareerEntry {
+  period: string;
+  clubName: string;
+  matches: number;
+  goals: number;
+  assists: number;
+  note?: string;
+}
+
+export interface PlayerOvrSnapshot {
+  season: number;
+  ovr: number;
+  value: number;
+}
+
+export interface ExecutiveAdvisor {
+  id: string;
+  name: string;
+  title: string;
+  specialty: string;
+  rating: number; // 60..96
+  accuracy: number; // 0.62..1.0
+  weeklySalary: number;
+  hireCost: number;
+  bio: string;
+}
+
+export interface IntlCupTeam {
+  id: string;
+  name: string;
+  shortName: string;
+  country: string;
+  confederation: 'CONMEBOL' | 'UEFA' | 'CAF' | 'AFC' | 'CONCACAF' | 'OFC';
+  prestige: number;
+  primaryColor: string;
+  secondaryColor: string;
+}
+
+export interface IntlCupMatch {
+  id: string;
+  round: 1 | 2 | 3 | 4;
+  home: IntlCupTeam;
+  away: IntlCupTeam;
+  homeGoals: number | null;
+  awayGoals: number | null;
+  penaltiesNote?: string;
+  winner: IntlCupTeam | null;
+}
+
+export interface IntlTournamentState {
+  id: 'libertadores' | 'sulamericana' | 'champions' | 'mundial' | 'super_mundial' | 'selecoes';
+  name: string;
+  season: number;
+  currentRound: 1 | 2 | 3 | 4 | 5; // 5 = Encerrada
+  matches: IntlCupMatch[];
+  champion: IntlCupTeam | null;
+  runnerUp: IntlCupTeam | null;
+  prizeMoney: number;
+  active: boolean;
+  calledUpClientNames?: string[];
+}
+
 export interface Player {
   id: string;
   name: string;
@@ -189,6 +251,9 @@ export interface Player {
   talkedThisWeek: boolean;
   offeredThisWeek: boolean;
   friendship?: number; // V11 0..100 amizade pessoal com o empresário
+  lastChatAbsWeek?: number; // V12 cooldown de 3 semanas entre conversas com o mesmo atleta
+  careerHistory?: PlayerCareerEntry[]; // V12 histórico real + histórico no jogo!
+  ovrHistory?: PlayerOvrSnapshot[]; // V12 curva de desenvolvimento por temporada!
 }
 
 export type OfferKind = 'transfer' | 'renewal' | 'free_agent' | 'europe_transfer';
@@ -614,6 +679,10 @@ export interface AgencyStaffMember {
   bonusText: string;
   weeklySalary: number;
   weeklyIncomeBonus?: number; // V11 atração comercial de lendas (ex: CR7/Messi ao seu lado!)
+  ovr?: number; // V12 nível de fama do sócio/embaixador
+  fameTier?: 'lenda' | 'estrela' | 'veterano';
+  formerClubId?: string | null;
+  formerClubName?: string | null;
   hiredSeason: number;
 }
 
@@ -887,6 +956,17 @@ export interface GameState {
   // V11 Systems:
   pfBribedThisWeek?: boolean;
   giftedPlayerIdsThisWeek?: string[];
+  // V12 Systems:
+  executiveAdvisorId?: string;
+  seasonMatches?: MatchRecord[];
+  recentEventHistory?: string[];
+  libertadores?: IntlTournamentState | null;
+  sulAmericana?: IntlTournamentState | null;
+  championsLeague?: IntlTournamentState | null;
+  clubWorldCup?: IntlTournamentState | null;
+  superClubWorldCup?: IntlTournamentState | null;
+  nationalTeamCup?: IntlTournamentState | null;
+  superWorldCupQualifiedClubs?: IntlCupTeam[];
 }
 
 export const WEEKS_PER_SEASON = 32;

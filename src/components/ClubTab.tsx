@@ -134,7 +134,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   const execClub = exec ? findAnyClub(state, exec.clubId) : null;
 
   const [presidentSubTab, setPresidentSubTab] = useState<
-    'overview' | 'events' | 'sponsors' | 'president' | 'squad' | 'buy' | 'coach' | 'market_clubs'
+    'overview' | 'campaign' | 'events' | 'sponsors' | 'president' | 'squad' | 'buy' | 'coach' | 'market_clubs'
   >('overview');
   const [arenaNameInput, setArenaNameInput] = useState('');
   const [clubDivFilter, setClubDivFilter] = useState<Division | 'giants' | 'nations'>(4);
@@ -928,6 +928,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         {(
           [
             { id: 'overview', label: 'Obras & Arena' },
+            { id: 'campaign', label: '📅 Campanha' },
             { id: 'events', label: 'Ingressos & Torcida' },
             ...(!exec ? [{ id: 'sponsors', label: 'Patrocínios' }] : []),
             ...(!exec ? [{ id: 'president', label: 'Presidente' }] : []),
@@ -950,6 +951,186 @@ export const ClubTab: React.FC<ClubTabProps> = ({
           </button>
         ))}
       </div>
+
+      {/* ===== V12: CAMPANHA COMPLETA DO CLUBE — TODAS AS RODADAS & PRÓXIMOS JOGOS! ===== */}
+      {presidentSubTab === 'campaign' && (() => {
+        const clubMap = new Map(state.clubs.map((c) => [c.id, c]));
+        const playedMatches = (state.seasonMatches ?? [])
+          .filter(
+            (m) =>
+              m.homeId === managedDomesticClub.id || m.awayId === managedDomesticClub.id
+          )
+          .sort((a, b) => b.round - a.round);
+
+        const sched =
+          managedDomesticClub.division === 1
+            ? state.scheduleA
+            : managedDomesticClub.division === 2
+              ? state.scheduleB
+              : managedDomesticClub.division === 3
+                ? state.scheduleC
+                : state.scheduleD;
+        const maxPlayedRound = playedMatches.reduce((mx, m) => Math.max(mx, m.round), 0);
+        const upcoming = sched
+          .map((pairs, idx) => {
+            const pair = pairs.find(
+              ([h, a]) => h === managedDomesticClub.id || a === managedDomesticClub.id
+            );
+            return pair ? { round: idx + 1, homeId: pair[0], awayId: pair[1] } : null;
+          })
+          .filter((x): x is { round: number; homeId: string; awayId: string } =>
+            Boolean(x && x.round > maxPlayedRound)
+          )
+          .slice(0, 5);
+
+        const t = managedDomesticClub.table;
+        const winPct =
+          t.played > 0 ? Math.round((t.points / (t.played * 3)) * 100) : 0;
+
+        return (
+          <div className="space-y-3">
+            <div className="bg-[#101927] border border-emerald-500/35 rounded-2xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-black uppercase text-emerald-300">
+                  Campanha do {managedDomesticClub.name} ({state.season})
+                </div>
+                <span className="text-[11px] font-black text-amber-300">
+                  {rank}º na Série {getDivisionLetter(managedDomesticClub.division)} • {winPct}% aprov.
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-1.5 text-center text-xs">
+                <div className="bg-slate-900 rounded-xl py-2">
+                  <div className="text-[9px] text-slate-400">PTS</div>
+                  <div className="font-black text-amber-300 tabular-nums">{t.points}</div>
+                </div>
+                <div className="bg-slate-900 rounded-xl py-2">
+                  <div className="text-[9px] text-slate-400">JOGOS</div>
+                  <div className="font-black text-white tabular-nums">{t.played}</div>
+                </div>
+                <div className="bg-slate-900 rounded-xl py-2">
+                  <div className="text-[9px] text-emerald-400">VIT</div>
+                  <div className="font-black text-emerald-400 tabular-nums">{t.won}</div>
+                </div>
+                <div className="bg-slate-900 rounded-xl py-2">
+                  <div className="text-[9px] text-amber-300">EMP</div>
+                  <div className="font-black text-amber-300 tabular-nums">{t.drawn}</div>
+                </div>
+                <div className="bg-slate-900 rounded-xl py-2">
+                  <div className="text-[9px] text-rose-400">DER</div>
+                  <div className="font-black text-rose-400 tabular-nums">{t.lost}</div>
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-300 pt-1">
+                <span>
+                  Gols Pró: <strong className="text-white">{t.gf}</strong> • Gols Contra:{' '}
+                  <strong className="text-white">{t.ga}</strong>
+                </span>
+                <span>
+                  Saldo:{' '}
+                  <strong className={t.gf - t.ga >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                    {t.gf - t.ga >= 0 ? '+' : ''}
+                    {t.gf - t.ga}
+                  </strong>
+                </span>
+              </div>
+            </div>
+
+            {/* Próximos Jogos */}
+            {upcoming.length > 0 && (
+              <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2">
+                <div className="text-[11px] font-black uppercase text-sky-300">
+                  Próximas Rodadas no Calendário
+                </div>
+                <div className="space-y-1.5">
+                  {upcoming.map((u) => {
+                    const h = clubMap.get(u.homeId);
+                    const a = clubMap.get(u.awayId);
+                    return (
+                      <div
+                        key={u.round}
+                        className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs"
+                      >
+                        <span className="text-[10px] font-black text-slate-400">
+                          Rod. {u.round}
+                        </span>
+                        <span className="font-bold text-white truncate px-2">
+                          {h?.name ?? u.homeId} × {a?.name ?? u.awayId}
+                        </span>
+                        <span className="text-[10px] text-sky-300 font-bold shrink-0">
+                          {u.homeId === managedDomesticClub.id ? 'Casa' : 'Fora'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Todas as Rodadas Disputadas */}
+            <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2">
+              <div className="text-[11px] font-black uppercase text-white">
+                Todos os Jogos da Temporada ({playedMatches.length} rodadas)
+              </div>
+              {playedMatches.length === 0 ? (
+                <div className="text-xs text-slate-400 py-3 text-center">
+                  Nenhuma rodada do campeonato disputada ainda nesta temporada. Avance a semana!
+                </div>
+              ) : (
+                <div className="space-y-1.5 max-h-[360px] overflow-y-auto pr-0.5">
+                  {playedMatches.map((m) => {
+                    const h = clubMap.get(m.homeId);
+                    const a = clubMap.get(m.awayId);
+                    const isHome = m.homeId === managedDomesticClub.id;
+                    const myG = isHome ? m.homeGoals : m.awayGoals;
+                    const oppG = isHome ? m.awayGoals : m.homeGoals;
+                    const res = myG > oppG ? 'V' : myG === oppG ? 'E' : 'D';
+                    return (
+                      <div
+                        key={`${m.round}_${m.homeId}_${m.awayId}`}
+                        className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <span className="text-[10px] font-black text-slate-400 shrink-0 w-10">
+                          R{m.round}
+                        </span>
+                        <div className="flex-1 flex items-center justify-center gap-1.5 min-w-0">
+                          <span
+                            className={`truncate text-right flex-1 ${
+                              isHome ? 'font-black text-white' : 'text-slate-300'
+                            }`}
+                          >
+                            {h?.shortName ?? m.homeId}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-lg bg-slate-950 font-black text-white tabular-nums shrink-0">
+                            {m.homeGoals} × {m.awayGoals}
+                          </span>
+                          <span
+                            className={`truncate text-left flex-1 ${
+                              !isHome ? 'font-black text-white' : 'text-slate-300'
+                            }`}
+                          >
+                            {a?.shortName ?? m.awayId}
+                          </span>
+                        </div>
+                        <span
+                          className={`w-6 h-6 rounded-lg font-black text-[10px] flex items-center justify-center shrink-0 ${
+                            res === 'V'
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                              : res === 'E'
+                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                                : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                          }`}
+                        >
+                          {res}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ===== RECEITAS SEMANAIS, PREÇO DO INGRESSO, PROMOÇÕES & SHOWS ===== */}
       {presidentSubTab === 'events' && (

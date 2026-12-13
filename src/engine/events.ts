@@ -7,6 +7,7 @@ import { maybeBuildRivalRetaliationEvent } from './v5Systems';
 import { createClubPresident } from './v7Systems';
 import { pickInauguralPresidentSponsor } from './v9Systems';
 import { grantDynamicSkillReward } from './v10Systems';
+import { buildReferredStaffMember } from './v12Systems';
 
 export function buildRetirementEvent(state: GameState, vet: Player): ActiveEvent {
   const club = findAnyClub(state, vet.clubId);
@@ -74,11 +75,21 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
     : null;
 
   const pool: (() => ActiveEvent)[] = [];
+  // V12 ZERO-REPETITION GUARD: blocks every template already used this season OR in the last 14 global events!
+  const blockedTemplates = new Set([
+    ...(state.usedEventTemplatesThisSeason ?? []),
+    ...(state.recentEventHistory ?? []),
+  ]);
 
-  // Priority: Operação da Polícia Federal se o risco de corrupção estiver alto (BLOQUEADA se blindado por propina PF!)
+  // Priority: Operação da Polícia Federal se o risco de corrupção estiver alto (BLOQUEADA se blindado por propina PF ou já ocorreu!)
   const corrRisk = state.agent.corruptionRisk ?? 0;
   const pfShielded = (state.agent.pfProtectionWeeks ?? 0) > 0;
-  if (!pfShielded && corrRisk >= 45 && Math.random() < (corrRisk - 30) / 100) {
+  if (
+    !pfShielded &&
+    !blockedTemplates.has('federal_police_raid') &&
+    corrRisk >= 45 &&
+    Math.random() < (corrRisk - 30) / 100
+  ) {
     return {
       id: uid('evt'),
       templateId: 'federal_police_raid',
@@ -120,9 +131,9 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
     };
   }
 
-  // Priority 2: Rival Agency Retaliation when hostility is high (>= 45)!
+  // Priority 2: Rival Agency Retaliation when hostility is high (>= 45) — NEVER repeats!
   const rivalAttack = maybeBuildRivalRetaliationEvent(state);
-  if (rivalAttack) return rivalAttack;
+  if (rivalAttack && !blockedTemplates.has(rivalAttack.templateId)) return rivalAttack;
 
   if (clients.length > 0) {
     const client = pick(clients);
@@ -1286,9 +1297,8 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
     }));
   }
 
-  // V8 ANTI-REPETITION RULE: Never repeat the exact same random event templateId in the same season!
-  const usedSet = new Set(state.usedEventTemplatesThisSeason ?? []);
-  const candidates = pool.map((fn) => fn()).filter((e) => !usedSet.has(e.templateId));
+  // V12 ANTI-REPETITION RULE: Never repeat ANY random event in the same season OR across last 14 events!
+  const candidates = pool.map((fn) => fn()).filter((e) => !blockedTemplates.has(e.templateId));
   if (candidates.length === 0) return null;
   return pick(candidates);
 }
@@ -3493,6 +3503,121 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       }
       break;
     }
+
+    // ===== V12: AUTONOMIA DOS SÓCIOS / EMBAIXADORES (INVESTIMENTO, NEGOCIAÇÃO COM GIGANTES & INDICAÇÃO) =====
+    case 'partner_capital_injection': {
+      const amt = evt.amount ?? 1_500_000;
+      const pName = evt.extraName ?? 'Seu Sócio';
+      if (choiceId === 'accept_capital_share') {
+        cashDelta += amt;
+        repDelta += 4;
+        xpGain = 50;
+        outcomeTitle = `Aporte Milionário de ${pName}!`;
+        outcomeText = `${pName} transferiu ${formatMoney(amt)} do próprio bolso para o caixa da ${state.agent.agencyName}! O mercado inteiro repercutiu a força financeira da sua sociedade!`;
+        tags.push({ label: `+${formatMoney(amt)}`, positive: true }, { label: '+4 Reputação', positive: true });
+      } else if (choiceId === 'accept_invest_club_project') {
+        const netIn = Math.round(amt * 0.8);
+        cashDelta += netIn;
+        repDelta += 6;
+        extraScouts += 3;
+        xpGain = 55;
+        outcomeTitle = `Expansão Acelerada com ${pName}!`;
+        outcomeText = `${formatMoney(netIn)} entraram no caixa e o restante financiou uma campanha global + 3 novos olheiros!`;
+        tags.push(
+          { label: `+${formatMoney(netIn)}`, positive: true },
+          { label: '+6 Reputação', positive: true },
+          { label: '+3 Olheiros', positive: true }
+        );
+      } else {
+        repDelta += 2;
+        xpGain = 35;
+        outcomeTitle = 'Controle 100% Mantido';
+        outcomeText = `${pName} admirou sua independência e reforçou o compromisso como parceiro de confiança.`;
+        tags.push({ label: '+2 Reputação', positive: true });
+      }
+      break;
+    }
+
+    case 'partner_club_deal': {
+      const [pName, clubName] = (evt.extraName ?? 'Sócio|Barcelona').split('|');
+      const dealVal = evt.amount ?? 1_200_000;
+      if (choiceId === 'sign_commercial_partnership') {
+        cashDelta += dealVal;
+        repDelta += 6;
+        xpGain = 65;
+        outcomeTitle = `Parceria Fechada com o ${clubName}!`;
+        outcomeText = `Graças ao prestígio de ${pName}, a ${state.agent.agencyName} fechou contrato estratégico com o ${clubName} e faturou ${formatMoney(dealVal)} imediatos!`;
+        tags.push({ label: `+${formatMoney(dealVal)}`, positive: true }, { label: '+6 Reputação', positive: true });
+      } else if (choiceId === 'open_sponsor_bridge') {
+        repDelta += 8;
+        xpGain = 70;
+        outcomeTitle = `Portas Abertas no ${clubName}!`;
+        outcomeText = `A diretoria do ${clubName} recebeu você e ${pName} com tapete vermelho! Sua reputação disparou no futebol mundial!`;
+        tags.push({ label: '+8 Reputação', positive: true }, { label: 'Prestígio Global', positive: true });
+      } else {
+        const baseOvr = Math.max(70, Math.min(82, 74 + Math.round(state.agent.reputation * 0.08)));
+        const wonderkid = createYouthProspect(
+          evt.clubId ?? null,
+          baseOvr - 2,
+          baseOvr + 2
+        );
+        const signedKid: Player = {
+          ...wonderkid,
+          isClient: true,
+          clubId: evt.clubId ?? null,
+          isInEurope: Boolean(evt.clubId && evt.clubId.startsWith('eur_')),
+          loyalty: 86,
+          friendship: 72,
+          scoutLevel: 2,
+          careerHistory: [
+            {
+              period: `Temp. ${state.season}`,
+              clubName,
+              matches: 0,
+              goals: 0,
+              assists: 0,
+              note: `Indicado pessoalmente por ${pName}`,
+            },
+          ],
+        };
+        players = [signedKid, ...players];
+        repDelta += 3;
+        xpGain = 60;
+        outcomeTitle = `Joia Exclusiva do ${clubName}!`;
+        outcomeText = `${pName} convenceu a promessa ${signedKid.name} (${signedKid.age}a, OVR ${signedKid.ovr}/POT ${signedKid.pot}) a assinar direto com a sua agência!`;
+        tags.push(
+          { label: `Novo Cliente: ${signedKid.name}`, positive: true },
+          { label: `POT ${signedKid.pot}`, positive: true }
+        );
+      }
+      break;
+    }
+
+    case 'partner_staff_referral': {
+      const recName = evt.extraName ?? 'Executivo Indicado';
+      const cost = evt.amount ?? 100_000;
+      if (choiceId === 'hire_referral') {
+        cashDelta -= cost;
+        newStaff = [buildReferredStaffMember(recName, state.season), ...newStaff];
+        repDelta += 3;
+        xpGain = 45;
+        outcomeTitle = `${recName} Contratado!`;
+        outcomeText = `A equipe da ${state.agent.agencyName} cresceu! ${recName} já começa trazendo +R$ 22 mil/sem em negócios, +1 Olheiro e +1 Negociação!`;
+        tags.push({ label: '+1 Sócio/Assistente', positive: true }, { label: '+R$ 22k/sem', positive: true });
+      } else if (choiceId === 'freelance_trial') {
+        cashDelta -= 25_000;
+        extraScouts += 3;
+        repDelta += 2;
+        xpGain = 30;
+        outcomeTitle = 'Consultoria Pontual Ativada';
+        outcomeText = `${recName} entregou relatórios quentes de mercado (+3 Olheiros esta semana)!`;
+        tags.push({ label: '+3 Olheiros', positive: true }, { label: '+2 Reputação', positive: true });
+      } else {
+        outcomeTitle = 'Equipe Mantida Enxuta';
+        outcomeText = `Você agradeceu a indicação e manteve os custos fixos controlados.`;
+      }
+      break;
+    }
   }
 
   if (cashDelta !== 0) {
@@ -3523,9 +3648,18 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       ? state.usedEventTemplatesThisSeason ?? []
       : Array.from(new Set([...(state.usedEventTemplatesThisSeason ?? []), evt.templateId]));
 
+  const nextRecentHistory =
+    evt.templateId === 'player_deep_talk'
+      ? state.recentEventHistory ?? []
+      : [
+          evt.templateId,
+          ...(state.recentEventHistory ?? []).filter((id) => id !== evt.templateId),
+        ].slice(0, 14);
+
   let nextState: GameState = {
     ...state,
     usedEventTemplatesThisSeason: nextUsedTemplates,
+    recentEventHistory: nextRecentHistory,
     ownedClubId: boughtDistressedClubId ?? state.ownedClubId,
     ownedClubIds: nextOwnedClubIds,
     lastPurchasedClubId: boughtDistressedClubId ?? state.lastPurchasedClubId,

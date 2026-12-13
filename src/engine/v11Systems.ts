@@ -5,7 +5,7 @@ import {
   Player,
   PlayerChatSession,
 } from './types';
-import { clamp, findAnyClub, formatMoney, hasEncryptedPhone, uid } from './format';
+import { clamp, findAnyClub, formatMoney, getAbsoluteWeek, hasEncryptedPhone, uid } from './format';
 import { pick } from './worldGen';
 import { addXp } from './negotiation';
 import { getDefaultVices } from './v6Systems';
@@ -560,6 +560,16 @@ export function openBetSponsoredChatAction(
     };
   }
 
+  // V12: Cooldown de 3 semanas entre conversas com o mesmo atleta!
+  const nowAbs = getAbsoluteWeek(state.season, state.week);
+  if (typeof player.lastChatAbsWeek === 'number' && nowAbs - player.lastChatAbsWeek < 3) {
+    const left = 3 - (nowAbs - player.lastChatAbsWeek);
+    return {
+      state,
+      feedback: `Você já conversou com ${player.name} recentemente! Aguarde ${left} ${left === 1 ? 'semana' : 'semanas'} para conversar novamente.`,
+    };
+  }
+
   const club = findAnyClub(state, player.clubId);
   const friend = getPlayerFriendship(player, isBetSponsored);
   const betName = state.bettingCompany?.owned ? state.bettingCompany.name : state.agent.agencyName;
@@ -594,7 +604,13 @@ export function openBetSponsoredChatAction(
   };
 
   return {
-    state: { ...state, activePlayerChat: session },
+    state: {
+      ...state,
+      players: state.players.map((p) =>
+        p.id === player.id ? { ...p, lastChatAbsWeek: nowAbs } : p
+      ),
+      activePlayerChat: session,
+    },
     feedback: `Conversa aberta com ${player.name} (Amizade ${friend}%)!`,
   };
 }
@@ -617,11 +633,19 @@ export function invitePlayerToRetireAndJoinStaffAction(
     };
   }
 
-  const friend = getPlayerFriendship(player, isBetSponsored);
-  if (friend < 45) {
+  // V12: Jogadores muito jovens recusam se aposentar; probabilidade cresce conforme idade avança (33, 35, 36, 38+)!
+  if (player.age <= 27) {
     return {
       state,
-      feedback: `${player.name}: "Calma chefe, a gente mal se conhece direito (Amizade ${friend}%/45% mín.)! Me chama pra umas resenhas, manda presentes ou trabalha comigo primeiro!"`,
+      feedback: `${player.name} (${player.age} anos): "Tá maluco, chefe?! Tenho só ${player.age} anos e toda uma carreira pela frente nos gramados! Só penso em pendurar as chuteiras depois dos 32+ anos!"`,
+    };
+  }
+
+  const friend = getPlayerFriendship(player, isBetSponsored);
+  if (friend < 50) {
+    return {
+      state,
+      feedback: `${player.name}: "Calma chefe, a gente precisa estreitar mais nossa amizade (atual ${friend}% / mín. 50%)! Me chama pra conversar a cada 3 semanas, manda presentes ou trabalha comigo primeiro!"`,
     };
   }
 
@@ -634,21 +658,23 @@ export function invitePlayerToRetireAndJoinStaffAction(
     };
   }
 
-  // Acceptance chance scales strongly with Friendship + Age + Influence!
+  // Acceptance chance scales strictly with Age (32 -> 33 -> 35 -> 36 -> 38+) + Friendship!
   const ageFactor =
-    player.age >= 37
-      ? 36
-      : player.age >= 34
-        ? 24
-        : player.age >= 30
-          ? 10
-          : player.age >= 26
-            ? -8
-            : -24;
+    player.age >= 38
+      ? 52
+      : player.age >= 36
+        ? 40
+        : player.age >= 35
+          ? 32
+          : player.age >= 33
+            ? 18
+            : player.age === 32
+              ? 4
+              : -30; // 28..31 muito difícil aceitar!
   const chance = clamp(
-    (friend - 35) * 1.15 + ageFactor + state.agent.skills.influence * 1.6 + state.agent.reputation * 0.15,
-    12,
-    96
+    (friend - 45) * 0.95 + ageFactor + state.agent.skills.influence * 1.2,
+    5,
+    95
   );
 
   if (Math.random() * 100 > chance) {
@@ -674,6 +700,7 @@ export function invitePlayerToRetireAndJoinStaffAction(
     : 16_000;
   const weeklySalary = isLegend ? 18_000 : 7_000;
 
+  const prevClub = findAnyClub(state, player.clubId);
   const newStaffMember: AgencyStaffMember = {
     id: uid('stf'),
     name: player.name,
@@ -683,11 +710,14 @@ export function invitePlayerToRetireAndJoinStaffAction(
       : `+1 Olheiro, +1 Negociação & +${formatMoney(weeklyIncomeBonus)}/sem de suporte comercial!`,
     weeklySalary,
     weeklyIncomeBonus,
+    ovr: player.ovr,
+    fameTier: player.ovr >= 86 ? 'lenda' : player.ovr >= 79 ? 'estrela' : 'veterano',
+    formerClubId: player.clubId,
+    formerClubName: prevClub?.name ?? null,
     hiredSeason: state.season,
   };
 
   const repBoost = isLegend ? 10 : 4;
-  const prevClub = findAnyClub(state, player.clubId);
 
   return {
     state: addXp(

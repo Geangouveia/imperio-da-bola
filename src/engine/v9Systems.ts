@@ -6,11 +6,12 @@ import {
   Player,
   PlayerChatSession,
 } from './types';
-import { clamp, findAnyClub, formatMoney, getDivisionLetter, uid } from './format';
+import { clamp, findAnyClub, formatMoney, getAbsoluteWeek, getDivisionLetter, uid } from './format';
 import { pick, randInt } from './worldGen';
 import { addXp } from './negotiation';
 import { computeTicketEconomics } from './v8Systems';
 import { getPlayerFriendship } from './v11Systems';
+import { getActiveAdvisor, getAdvisorNoiseWarning } from './v12Systems';
 
 export const BET_SPONSOR_CHAT_QUICK_PROMPTS = [
   'Nossa parceria na Bet tá incrível! Conta comigo como amigo dentro e fora de campo!',
@@ -79,6 +80,16 @@ export function openCareerChatAction(
 ): { state: GameState; feedback: string } {
   const player = state.players.find((p) => p.id === playerId && p.isClient && !p.retired);
   if (!player) return { state, feedback: 'Atleta não encontrado.' };
+
+  const nowAbs = getAbsoluteWeek(state.season, state.week);
+  if (typeof player.lastChatAbsWeek === 'number' && nowAbs - player.lastChatAbsWeek < 3) {
+    const left = 3 - (nowAbs - player.lastChatAbsWeek);
+    return {
+      state,
+      feedback: `Você já conversou com ${player.name} recentemente! Aguarde ${left} ${left === 1 ? 'semana' : 'semanas'} para conversar novamente.`,
+    };
+  }
+
   const club = findAnyClub(state, player.clubId);
 
   const openers = [
@@ -114,6 +125,9 @@ export function openCareerChatAction(
   return {
     state: {
       ...state,
+      players: state.players.map((p) =>
+        p.id === player.id ? { ...p, lastChatAbsWeek: nowAbs } : p
+      ),
       activePlayerChat: session,
     },
     feedback: `Chat aberto com ${player.name}.`,
@@ -939,6 +953,18 @@ export interface AdvisorNote {
 
 export function generateAdvisorBriefing(state: GameState): AdvisorNote[] {
   const notes: AdvisorNote[] = [];
+  const advisor = getActiveAdvisor(state);
+
+  const noiseTip = getAdvisorNoiseWarning(advisor);
+  if (noiseTip) {
+    notes.push({
+      id: `adv_noise_${advisor.id}`,
+      severity: 'tip',
+      title: `Palpite de ${advisor.name} (Precisão ${Math.round(advisor.accuracy * 100)}%)`,
+      body: noiseTip,
+      targetTab: 'home',
+    });
+  }
 
   // 1. Audit EVERY owned club: cashflow, president quality, ticket price, empty sponsor slots, stadium!
   const ownedClubs = state.clubs.filter((c) => (state.ownedClubIds ?? []).includes(c.id));

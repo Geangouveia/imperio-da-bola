@@ -73,6 +73,15 @@ import {
   processWeeklyChildrenLife,
 } from './v10Systems';
 import { maybeBuildSpouseDemandEvent } from './v11Systems';
+import {
+  getActiveAdvisor,
+  maybeBuildPartnerInitiativeEvent,
+  recordSeasonEndPlayerSnapshots,
+} from './v12Systems';
+import {
+  createSeasonInternationalTournaments,
+  processWeeklyInternationalCups,
+} from './v12Competitions';
 
 function simulateMatch(
   home: Club,
@@ -629,6 +638,7 @@ export function advanceWeek(state: GameState): GameState {
     ? state.racingTeam.weeklySponsor - state.racingTeam.weeklyUpkeep
     : 0;
   const natTeamSalary = state.nationalTeamPresidency?.weeklySalary ?? 0;
+  const advisorWage = getActiveAdvisor(state).weeklySalary;
   const staffWages = (state.agent.staff ?? []).reduce((s, st) => s + st.weeklySalary, 0);
   const staffCommercialIncome = (state.agent.staff ?? []).reduce(
     (s, st) => s + (st.weeklyIncomeBonus ?? 0),
@@ -689,6 +699,7 @@ export function advanceWeek(state: GameState): GameState {
     assetRent -
     finalOfficeCost -
     staffWages -
+    advisorWage -
     assetUpkeep -
     harasUpkeep -
     loanPaymentsTotal;
@@ -953,6 +964,7 @@ export function advanceWeek(state: GameState): GameState {
     sponsorOffers:
       nextWeek % 6 === 1 ? generateAgencySponsorOffers({ ...state, agencySponsors: nextAgencySponsors }) : state.sponsorOffers,
     recentMatches,
+    seasonMatches: [...(state.seasonMatches ?? []), ...recentMatches],
     news: news.slice(0, 45),
     financeLogs: financeLogs.slice(0, 60),
     scoutsRemaining: OFFICE_CONFIG[state.agent.officeLevel].scoutsPerWeek + extraStaffScouts,
@@ -1007,6 +1019,9 @@ export function advanceWeek(state: GameState): GameState {
 
   // Simulate Copa do Brasil knockout round on scheduled weeks (7, 12, 21, 27)
   nextState = simulateCopaRound(nextState, nextWeek);
+
+  // V12: Libertadores, Sul-Americana, Champions League, Mundial Anual, Super Mundial (4 anos) & Copa de Seleções!
+  nextState = processWeeklyInternationalCups(nextState, nextWeek);
 
   // V5: Run Official Seleção Brasileira Data FIFA Call-Up on Weeks 10 & 23!
   nextState = runNationalTeamCallup(nextState, nextWeek);
@@ -1103,21 +1118,48 @@ export function advanceWeek(state: GameState): GameState {
     }
   }
 
+  // V12: Autonomous Partner / Ambassador Initiative (Messi -> Barcelona deal, capital injection, referral!)
+  if (
+    !nextState.activeEvent &&
+    (nextState.agent.staff?.length ?? 0) > 0 &&
+    Math.random() < 0.25
+  ) {
+    const partnerEvt = maybeBuildPartnerInitiativeEvent(nextState);
+    if (partnerEvt) {
+      return {
+        ...nextState,
+        activeEvent: partnerEvt,
+        usedEventTemplatesThisSeason: Array.from(
+          new Set([...(nextState.usedEventTemplatesThisSeason ?? []), partnerEvt.templateId])
+        ),
+        recentEventHistory: [
+          partnerEvt.templateId,
+          ...(nextState.recentEventHistory ?? []).filter((id) => id !== partnerEvt.templateId),
+        ].slice(0, 14),
+      };
+    }
+  }
+
   // V11: Spontaneous Wife / Partner Demand Event (while you're busy running club/agency!)
   if (!nextState.activeEvent && nextState.partner && Math.random() < 0.22) {
     const spouseEvt = maybeBuildSpouseDemandEvent(nextState);
-    if (spouseEvt) {
+    const recentHist = new Set(nextState.recentEventHistory ?? []);
+    if (spouseEvt && !recentHist.has(spouseEvt.templateId)) {
       return {
         ...nextState,
         activeEvent: spouseEvt,
         usedEventTemplatesThisSeason: Array.from(
           new Set([...(nextState.usedEventTemplatesThisSeason ?? []), spouseEvt.templateId])
         ),
+        recentEventHistory: [
+          spouseEvt.templateId,
+          ...(nextState.recentEventHistory ?? []).filter((id) => id !== spouseEvt.templateId),
+        ].slice(0, 14),
       };
     }
   }
 
-  // Trigger Narrative RPG Event (V8: record templateId immediately so it NEVER repeats in the same season!)
+  // Trigger Narrative RPG Event (V12: record templateId in BOTH seasonal & cross-season history!)
   const weeklyEvent = maybeGenerateWeeklyEvent(nextState);
   if (weeklyEvent) {
     nextState = {
@@ -1126,6 +1168,10 @@ export function advanceWeek(state: GameState): GameState {
       usedEventTemplatesThisSeason: Array.from(
         new Set([...(nextState.usedEventTemplatesThisSeason ?? []), weeklyEvent.templateId])
       ),
+      recentEventHistory: [
+        weeklyEvent.templateId,
+        ...(nextState.recentEventHistory ?? []).filter((id) => id !== weeklyEvent.templateId),
+      ].slice(0, 14),
     };
   }
 
@@ -1365,16 +1411,26 @@ export function startNextSeason(state: GameState): GameState {
     ];
   }
 
+  const playersWithHistory = recordSeasonEndPlayerSnapshots(state, players);
+  const nextIntlCups = createSeasonInternationalTournaments(nextSeason, clubs, resetEuropeClubs);
+
   return {
     ...state,
     season: nextSeason,
     week: 1,
-    usedEventTemplatesThisSeason: [], // Fresh season: all random events available 1x again!
+    usedEventTemplatesThisSeason: [], // Seasonal set resets; recentEventHistory still prevents back-to-back repeats!
     nationalTeamPresidency: nextNatPres,
     f1BetDoneThisWeek: false,
     randomTrainingDoneThisWeek: false,
     pfBribedThisWeek: false,
     giftedPlayerIdsThisWeek: [],
+    libertadores: nextIntlCups.libertadores,
+    sulAmericana: nextIntlCups.sulAmericana,
+    championsLeague: nextIntlCups.championsLeague,
+    clubWorldCup: null,
+    superClubWorldCup: null,
+    nationalTeamCup: nextIntlCups.nationalTeamCup,
+    seasonMatches: [],
     racingTeam: state.racingTeam
       ? {
           ...state.racingTeam,
@@ -1398,7 +1454,7 @@ export function startNextSeason(state: GameState): GameState {
     clubs,
     europeClubs: resetEuropeClubs,
     copaDoBrasil: createCopaDoBrasil(nextSeason, clubs),
-    players,
+    players: playersWithHistory,
     assets: nextAssets,
     horses: nextHorses,
     horseMarket: generateHorseMarket(6),
