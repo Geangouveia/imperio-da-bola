@@ -1178,6 +1178,62 @@ export function advanceWeek(state: GameState): GameState {
   return nextState;
 }
 
+export function advanceMultipleWeeks(
+  state: GameState,
+  targetWeeks: number
+): { state: GameState; feedback: string; weeksAdvanced: number } {
+  const maxSteps = Math.max(1, Math.min(WEEKS_PER_SEASON + 1, targetWeeks));
+  let cur = state;
+  let advanced = 0;
+  let stopReason: string | null = null;
+
+  for (let i = 0; i < maxSteps; i++) {
+    if (
+      cur.bankrupt ||
+      cur.activeEvent ||
+      cur.activeNegotiation ||
+      cur.activePlayerChat ||
+      cur.activeCampaign ||
+      cur.activeF1Race ||
+      cur.seasonSummary
+    ) {
+      break;
+    }
+
+    const next = advanceWeek(cur);
+    cur = next;
+    advanced += 1;
+
+    if (cur.bankrupt) {
+      stopReason = 'Alerta de falência!';
+      break;
+    }
+    if (cur.seasonSummary) {
+      stopReason = `Temporada ${cur.season} encerrada!`;
+      break;
+    }
+    if (cur.activeEvent) {
+      stopReason = `Evento aguardando decisão (${cur.activeEvent.title})`;
+      break;
+    }
+    if (cur.activePlayerChat) {
+      stopReason = 'Um atleta chamou você para conversar!';
+      break;
+    }
+    if (cur.activeNegotiation || cur.activeCampaign || cur.lastPurchasedClubId) {
+      stopReason = 'Decisão importante aguardando você!';
+      break;
+    }
+  }
+
+  const label = advanced === 1 ? '1 semana' : `${advanced} semanas`;
+  const feedback = stopReason
+    ? `⏩ Avançou ${label} e pausou: ${stopReason}`
+    : `⏩ Avançou ${label} (Temp. ${cur.season} • Sem ${cur.week}/${WEEKS_PER_SEASON})!`;
+
+  return { state: cur, feedback, weeksAdvanced: advanced };
+}
+
 export function startNextSeason(state: GameState): GameState {
   const summary = state.seasonSummary;
   if (!summary) return state;

@@ -5,10 +5,15 @@ import {
   Award,
   Calendar,
   Crown,
+  FastForward,
   Flame,
   Newspaper,
+  Pause,
+  Play,
+  SkipForward,
   TrendingUp,
   Users,
+  Zap,
 } from 'lucide-react';
 import { GameState, OFFICE_CONFIG, WEEKS_PER_SEASON } from '../engine/types';
 import {
@@ -25,14 +30,24 @@ import { ClubBadge } from './ClubBadge';
 
 interface HomeTabProps {
   state: GameState;
+  autoPlay: boolean;
+  autoSpeed: 1 | 2 | 3;
   onAdvanceWeek: () => void;
+  onAdvanceMultipleWeeks: (weeks: number) => void;
+  onToggleAutoPlay: () => void;
+  onSetAutoSpeed: (speed: 1 | 2 | 3) => void;
   onGoToTab: (tab: 'home' | 'clients' | 'market' | 'club' | 'agency') => void;
   onHireAdvisor: (advisorId: string) => void;
 }
 
 export const HomeTab: React.FC<HomeTabProps> = ({
   state,
+  autoPlay,
+  autoSpeed,
   onAdvanceWeek,
+  onAdvanceMultipleWeeks,
+  onToggleAutoPlay,
+  onSetAutoSpeed,
   onGoToTab,
   onHireAdvisor,
 }) => {
@@ -176,10 +191,87 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           <span>
             {state.week >= WEEKS_PER_SEASON
               ? `Encerrar Temporada ${state.season}`
-              : 'Avançar Semana'}
+              : 'Avançar Semana (+1)'}
           </span>
           <ArrowRight className="w-4 h-4 stroke-[2.5]" />
         </button>
+
+        {/* Fast-Forward Instant Skip Buttons */}
+        {state.week < WEEKS_PER_SEASON && (
+          <div className="grid grid-cols-3 gap-1.5 mt-2">
+            <button
+              type="button"
+              onClick={() => onAdvanceMultipleWeeks(4)}
+              className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-emerald-300 text-[11px] font-black flex items-center justify-center gap-1 active:scale-[0.98] transition cursor-pointer"
+              title="Pula 4 semanas (pausa automaticamente em eventos)"
+            >
+              <FastForward className="w-3.5 h-3.5" />
+              +4 Sem.
+            </button>
+            <button
+              type="button"
+              onClick={() => onAdvanceMultipleWeeks(8)}
+              className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-sky-300 text-[11px] font-black flex items-center justify-center gap-1 active:scale-[0.98] transition cursor-pointer"
+              title="Pula 8 semanas (pausa automaticamente em eventos)"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+              +8 Sem.
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onAdvanceMultipleWeeks(Math.max(1, WEEKS_PER_SEASON - state.week + 1))
+              }
+              className="py-2 px-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-[11px] font-black flex items-center justify-center gap-1 active:scale-[0.98] transition cursor-pointer"
+              title="Simula até o fim da temporada (pausa em eventos)"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              Fim Temp.
+            </button>
+          </div>
+        )}
+
+        {/* Auto-Play Continuous Time Control (1x / 2x / 3x Turbo) */}
+        <div className="mt-2 p-2 rounded-xl bg-slate-950/70 border border-slate-800/90 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onToggleAutoPlay}
+            className={`px-3 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1.5 transition cursor-pointer ${
+              autoPlay
+                ? 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse'
+                : 'bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300'
+            }`}
+          >
+            {autoPlay ? (
+              <>
+                <Pause className="w-3.5 h-3.5" />
+                Pausar Tempo
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5" />
+                Tempo Automático
+              </>
+            )}
+          </button>
+
+          <div className="flex items-center gap-1">
+            {([1, 2, 3] as const).map((spd) => (
+              <button
+                key={spd}
+                type="button"
+                onClick={() => onSetAutoSpeed(spd)}
+                className={`px-2 py-1 rounded-lg text-[10px] font-black transition cursor-pointer ${
+                  autoSpeed === spd
+                    ? 'bg-emerald-500 text-slate-950 shadow'
+                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                }`}
+              >
+                {spd === 3 ? '3x ⚡' : `${spd}x`}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {/* Action alerts below CTA */}
         <div className="flex flex-wrap gap-1.5 mt-3">

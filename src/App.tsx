@@ -6,6 +6,7 @@ import {
   Gem,
   Home,
   Moon,
+  Pause,
   RefreshCw,
   Smartphone,
   Star,
@@ -20,6 +21,7 @@ import { createNewGame } from './engine/worldGen';
 import { clearSave, importSaveJson, loadGame, saveGame } from './engine/storage';
 import { formatMoney } from './engine/format';
 import {
+  advanceMultipleWeeks,
   advanceWeek,
   buyClubSharesAction,
   hireClubCoachAction,
@@ -175,6 +177,8 @@ export function App() {
   const [inspectSquadClubId, setInspectSquadClubId] = useState<string | null>(null);
   const [inspectHistoryPlayerId, setInspectHistoryPlayerId] = useState<string | null>(null);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
+  const [autoPlay, setAutoPlay] = useState(false);
+  const [autoSpeed, setAutoSpeed] = useState<1 | 2 | 3>(2);
   const [toast, setToast] = useState<string | null>(null);
   const pwa = usePwaOffline();
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -219,6 +223,48 @@ export function App() {
       setSavedExists(true);
     }
   }, [state]);
+
+  // Auto-Play Continuous Time Loop (1x / 2x / 3x Turbo) with smart pause on modals
+  const hasBlockingModal = Boolean(
+    !state ||
+      state.bankrupt ||
+      state.activeEvent ||
+      state.activeNegotiation ||
+      state.activePlayerChat ||
+      state.activeCampaign ||
+      state.activeF1Race ||
+      state.seasonSummary ||
+      state.lastPurchasedClubId ||
+      (state.lastBuyoutVoteResult && !state.lastBuyoutVoteResult.approved)
+  );
+
+  useEffect(() => {
+    if (!autoPlay) return;
+    if (hasBlockingModal) {
+      setAutoPlay(false);
+      return;
+    }
+    const intervalMs = autoSpeed === 3 ? 220 : autoSpeed === 2 ? 500 : 1100;
+    const id = window.setInterval(() => {
+      setState((prev) => {
+        if (
+          !prev ||
+          prev.bankrupt ||
+          prev.activeEvent ||
+          prev.activeNegotiation ||
+          prev.activePlayerChat ||
+          prev.activeCampaign ||
+          prev.activeF1Race ||
+          prev.seasonSummary ||
+          prev.lastPurchasedClubId
+        ) {
+          return prev;
+        }
+        return advanceWeek(prev);
+      });
+    }, intervalMs);
+    return () => window.clearInterval(id);
+  }, [autoPlay, autoSpeed, hasBlockingModal]);
 
   const handleContinue = () => {
     const loaded = loadGame();
@@ -302,7 +348,25 @@ export function App() {
   };
 
   const handleAdvanceWeek = () => {
+    if (autoPlay) setAutoPlay(false);
     setState((prev) => (prev ? advanceWeek(prev) : prev));
+  };
+
+  const handleAdvanceMultipleWeeks = (weeks: number) => {
+    if (autoPlay) setAutoPlay(false);
+    runFeedbackAction((prev) => advanceMultipleWeeks(prev, weeks));
+  };
+
+  const handleToggleAutoPlay = () => {
+    setAutoPlay((prev) => {
+      const next = !prev;
+      if (next) {
+        showToast(
+          `▶ Tempo automático ligado (${autoSpeed === 3 ? '3x Turbo' : `${autoSpeed}x`}) — pausa sozinho em eventos!`
+        );
+      }
+      return next;
+    });
   };
 
   const handleNegotiateOffer = (offer: Offer) => {
@@ -477,6 +541,17 @@ export function App() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {autoPlay && (
+                <button
+                  type="button"
+                  onClick={() => setAutoPlay(false)}
+                  title="Pausar tempo automático"
+                  className="px-2 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-black flex items-center gap-1 animate-pulse cursor-pointer"
+                >
+                  <Pause className="w-3 h-3" />
+                  <span>{autoSpeed === 3 ? '3x⚡' : `${autoSpeed}x`}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowOfflineModal(true)}
@@ -553,7 +628,12 @@ export function App() {
           {activeTab === 'home' && (
             <HomeTab
               state={state}
+              autoPlay={autoPlay}
+              autoSpeed={autoSpeed}
               onAdvanceWeek={handleAdvanceWeek}
+              onAdvanceMultipleWeeks={handleAdvanceMultipleWeeks}
+              onToggleAutoPlay={handleToggleAutoPlay}
+              onSetAutoSpeed={(spd) => setAutoSpeed(spd)}
               onGoToTab={(tab) => setActiveTab(tab)}
               onHireAdvisor={(advisorId) =>
                 runFeedbackAction((p) => hireExecutiveAdvisorAction(p, advisorId))
