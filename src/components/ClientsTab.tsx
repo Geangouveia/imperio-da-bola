@@ -28,6 +28,7 @@ import { ClubBadge } from './ClubBadge';
 interface ClientsTabProps {
   state: GameState;
   onTalk: (playerId: string, topic: 'praise' | 'motivate' | 'sponsor_hunt') => void;
+  onDeepTalk: (playerId: string) => void;
   onOfferToMarket: (playerId: string) => void;
   onStartRenewal: (playerId: string) => void;
   onReleaseClient: (playerId: string) => void;
@@ -39,6 +40,7 @@ interface ClientsTabProps {
 export const ClientsTab: React.FC<ClientsTabProps> = ({
   state,
   onTalk,
+  onDeepTalk,
   onOfferToMarket,
   onStartRenewal,
   onReleaseClient,
@@ -231,7 +233,12 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                         )}
                         {player.injuredWeeks > 0 && (
                           <span className="text-[10px] font-bold text-rose-200 bg-rose-600/40 px-2 py-0.5 rounded-lg">
-                            Lesionado ({player.injuredWeeks}s)
+                            Afastado ({player.injuredWeeks}s)
+                          </span>
+                        )}
+                        {(player.motivatedWeeks ?? 0) > 0 && (
+                          <span className="text-[10px] font-extrabold text-emerald-200 bg-emerald-600/35 border border-emerald-400/40 px-2 py-0.5 rounded-lg">
+                            Motivado ({player.motivatedWeeks}s)
                           </span>
                         )}
                         {player.isInEurope && (
@@ -332,6 +339,14 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                           <span className="text-slate-500 normal-case">(feito esta semana)</span>
                         )}
                       </div>
+                      <button
+                        disabled={player.talkedThisWeek}
+                        onClick={() => onDeepTalk(player.id)}
+                        className="w-full mb-2 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                        Conversa Particular (Desabafo, Família & Motivação)
+                      </button>
                       <div className="grid grid-cols-3 gap-1.5">
                         <button
                           disabled={player.talkedThisWeek}

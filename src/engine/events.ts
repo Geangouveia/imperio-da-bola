@@ -987,6 +987,203 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
     ],
   }));
 
+  // 9I. V8 — NOVOS EVENTOS DRAMÁTICOS E DE ALTO IMPACTO DENTRO DE CAMPO (1x POR TEMPORADA!)
+  if (clients.length > 0) {
+    const cDrug = pick(clients);
+    pool.push(() => ({
+      id: uid('evt'),
+      templateId: 'player_drug_addiction',
+      category: 'atleta',
+      title: `Escândalo no Antidoping / Drogas: ${cDrug.name}!`,
+      speaker: 'Departamento Médico & STJD',
+      speakerRole: 'Notificação Urgente',
+      playerId: cDrug.id,
+      amount: 120_000,
+      description: `${cDrug.name} se envolveu com substâncias ilícitas fora de campo e o exame surpresa acendeu o alerta vermelho! Ele corre risco de suspensão longa (até 1 ano), queda brutal ou até pedir aposentadoria precoce — fazendo você perder seu investimento!`,
+      choices: [
+        {
+          id: 'drug_rehab_full',
+          label: 'Internação sigilosa de ponta + defesa jurídica (R$ 120 mil)',
+          hint: 'Afastado por 6 semanas para tratamento completo, salva a carreira e gera +20 Lealdade!',
+          cost: 120_000,
+          tone: 'money',
+        },
+        {
+          id: 'drug_basic_help',
+          label: 'Apoio ambulatorial + afastamento de 16 semanas (R$ 40 mil)',
+          hint: 'Mais barato, mas fica metade da temporada fora e perde -2 OVR',
+          cost: 40_000,
+          tone: 'safe',
+        },
+        {
+          id: 'drug_abandon',
+          label: 'Deixar ele enfrentar sozinho o tribunal',
+          hint: 'PERIGO: suspensão de 1 ano (32 sem) ou aposentadoria precoce definitiva (perde todo o investimento!)',
+          tone: 'aggressive',
+        },
+      ],
+    }));
+
+    const cBurn = pick(clients);
+    pool.push(() => ({
+      id: uid('evt'),
+      templateId: 'player_burnout_sabbatical',
+      category: 'atleta',
+      title: `Crise Psicológica: ${cBurn.name} Pede Afastamento!`,
+      speaker: cBurn.name,
+      speakerRole: 'Esgotamento Mental',
+      playerId: cBurn.id,
+      amount: 35_000,
+      description: `"Chefe, eu não aguento mais a pressão das redes sociais e das críticas. Pensei seriamente em largar o futebol e me aposentar agora, mesmo novo. Preciso de ajuda ou de um tempo fora..."`,
+      choices: [
+        {
+          id: 'burnout_care',
+          label: 'Bancá-lo com equipe psicológica + pausa de 4 semanas (R$ 35 mil)',
+          hint: 'Salva a carreira! Volta renovado com +6 semanas Motivado e +4 Reputação!',
+          cost: 35_000,
+          tone: 'safe',
+        },
+        {
+          id: 'burnout_long_pause',
+          label: 'Conceder licença longa de 12 semanas junto à família',
+          hint: 'Sem custo, recupera saúde mental e lealdade (+15), mas fica 12 semanas sem jogar',
+          tone: 'bold',
+        },
+        {
+          id: 'burnout_force_play',
+          label: 'Pressionar para continuar jogando ("Você tem contrato!")',
+          hint: 'RISCO REAL: 45% de chance dele se aposentar na hora (você perde o investimento!)',
+          tone: 'aggressive',
+        },
+      ],
+    }));
+
+    const cTrag = pick(clients);
+    pool.push(() => ({
+      id: uid('evt'),
+      templateId: 'player_fatal_tragedy',
+      category: 'atleta',
+      title: `EMERGÊNCIA EXTREMA: Problema Cardíaco Súbito de ${cTrag.name}!`,
+      speaker: 'UTI Hospitalar',
+      speakerRole: 'Risco de Vida e Carreira',
+      playerId: cTrag.id,
+      amount: 140_000,
+      description: `Durante um treino intenso, ${cTrag.name} sofreu uma arritmia cardíaca gravíssima e foi levado às pressas para a UTI! A equipe médica exige decisão imediata sobre a cirurgia de ponta no exterior:`,
+      choices: [
+        {
+          id: 'emergency_top_surgery',
+          label: 'Autorizar cirurgia de ponta com especialistas (R$ 140 mil)',
+          hint: 'Salva a vida dele! Afastamento de 1 ano (32 semanas), +8 Reputação e lealdade máxima (100%)!',
+          cost: 140_000,
+          tone: 'money',
+        },
+        {
+          id: 'standard_care_risk',
+          label: 'Aguardar protocolo público / padrão do clube',
+          hint: 'RISCO TRÁGICO: 50% de encerramento definitivo da carreira/perda trágica (você perde todo o investimento!)',
+          tone: 'aggressive',
+        },
+      ],
+    }));
+
+    const cGamb = pick(clients);
+    pool.push(() => ({
+      id: uid('evt'),
+      templateId: 'player_gambling_addiction',
+      category: 'atleta',
+      title: `Vício em Cassino Online: Dívida de ${cGamb.name}`,
+      speaker: cGamb.name,
+      speakerRole: 'Ligação Desesperada',
+      playerId: cGamb.id,
+      amount: 60_000,
+      description: `${cGamb.name} confessa estar viciado em jogos de azar online, devendo R$ 60 mil e perdendo o sono antes dos jogos — seu futebol em campo despencou.`,
+      choices: [
+        {
+          id: 'gamble_rehab_pay',
+          label: 'Quitar a dívida + terapia contra compulsão (R$ 60 mil)',
+          hint: 'Recupera o foco em campo (+16 Moral, +14 Forma, +4 semanas Motivado e +3 Rep)!',
+          cost: 60_000,
+          tone: 'money',
+        },
+        {
+          id: 'gamble_counsel',
+          label: 'Bloquear contas dele e colocar mentor financeiro (R$ 15 mil)',
+          hint: 'Afastado 3 semanas para se reestruturar, salva o rendimento a médio prazo',
+          cost: 15_000,
+          tone: 'safe',
+        },
+        {
+          id: 'gamble_ignore',
+          label: 'Ignorar ("Problema pessoal seu")',
+          hint: 'Vício piora em campo: -2 OVR, -25 Moral e -20 Lealdade',
+          tone: 'aggressive',
+        },
+      ],
+    }));
+
+    const cMent = pick(clients);
+    pool.push(() => ({
+      id: uid('evt'),
+      templateId: 'player_position_mentor',
+      category: 'atleta',
+      title: `Mentoria de Lenda da Posição para ${cMent.name}!`,
+      speaker: 'Ídolo Histórico da Seleção',
+      speakerRole: `Ex-craque (${cMent.position})`,
+      playerId: cMent.id,
+      amount: 55_000,
+      description: `Um ex-jogador lendário na posição de ${cMent.position} elogiou ${cMent.name} e ofereceu 1 mês de mentoria individual focada em posicionamento, tomada de decisão e finalização!`,
+      choices: [
+        {
+          id: 'hire_legend_mentor',
+          label: 'Contratar a mentoria da lenda (R$ 55 mil)',
+          hint: 'Evolução imediata: +2 OVR, +6 semanas Motivado (muito mais gols/notas!) e valorização forte!',
+          cost: 55_000,
+          tone: 'money',
+        },
+        {
+          id: 'decline_mentor',
+          label: 'Agradecer e manter treino do clube',
+          hint: 'Sem custo; +5 Moral pelo elogio público',
+          tone: 'safe',
+        },
+      ],
+    }));
+
+    const cFam = pick(clients);
+    pool.push(() => ({
+      id: uid('evt'),
+      templateId: 'player_family_reunion_crisis',
+      category: 'atleta',
+      title: `Crise Familiar: Esposa & Filho de ${cFam.name}`,
+      speaker: cFam.name,
+      speakerRole: 'Problema Doméstico Grave',
+      playerId: cFam.id,
+      amount: 30_000,
+      description: `${cFam.name} está passando por uma separação turbulenta e briga judicial pela guarda do filho, chegando abatido aos treinos. Ele pede seu conselho e suporte:`,
+      choices: [
+        {
+          id: 'family_mediation',
+          label: 'Contratar advogados de família e mediador (R$ 30 mil)',
+          hint: 'Acordo amigável! Cabeça tranquila volta a render: +18 Moral, +5 semanas Motivado e +1 OVR se jovem!',
+          cost: 30_000,
+          tone: 'safe',
+        },
+        {
+          id: 'family_talk_only',
+          label: 'Dar suporte emocional e liberar 2 dias com o filho',
+          hint: 'Sem custo: +12 Lealdade e +10 Moral',
+          tone: 'bold',
+        },
+        {
+          id: 'family_cold',
+          label: 'Mandar esquecer a família e focar só no clube',
+          hint: 'Desempenho despenca: -20 Moral, -15 Forma e -18 Lealdade',
+          tone: 'aggressive',
+        },
+      ],
+    }));
+  }
+
   // 10-12. Eventos exclusivos do MODO PRESIDENTE / DONO DE CLUBE!
   if (ownedClub) {
     pool.push(() => ({
@@ -1079,7 +1276,11 @@ export function maybeGenerateWeeklyEvent(state: GameState): ActiveEvent | null {
     }));
   }
 
-  return pick(pool)();
+  // V8 ANTI-REPETITION RULE: Never repeat the exact same random event templateId in the same season!
+  const usedSet = new Set(state.usedEventTemplatesThisSeason ?? []);
+  const candidates = pool.map((fn) => fn()).filter((e) => !usedSet.has(e.templateId));
+  if (candidates.length === 0) return null;
+  return pick(candidates);
 }
 
 export function resolveEventChoice(state: GameState, choiceId: string): GameState {
@@ -2528,6 +2729,373 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       break;
     }
 
+    // ==================== V8 DEEP PLAYER TALK & DRAMATIC EVENTS ====================
+    case 'player_deep_talk': {
+      if (player) {
+        if (choiceId === 'family_support_pack') {
+          cashDelta -= 15_000;
+          repDelta += 2;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            loyalty: clamp(p.loyalty + 18, 0, 100),
+            morale: clamp(p.morale + 16, 0, 100),
+            form: clamp(p.form + 10, 0, 100),
+            motivatedWeeks: Math.max(p.motivatedWeeks ?? 0, 5),
+            substanceStatus: p.substanceStatus === 'burnout' ? 'recovering' : p.substanceStatus,
+          }));
+          outcomeTitle = `${player.name} Saiu Renovado da Conversa!`;
+          outcomeText = `O acolhimento à família e o apoio psicológico tiraram um peso gigante das costas de ${player.name}. Ele prometeu voar dentro de campo nas próximas 5 semanas!`;
+          tags.push(
+            { label: '-R$ 15 mil', positive: false },
+            { label: 'Motivado (5 sem)', positive: true },
+            { label: '+18 Lealdade', positive: true },
+            { label: '+16 Moral', positive: true }
+          );
+        } else if (choiceId === 'personal_position_coach') {
+          cashDelta -= 28_000;
+          const grew = player.ovr < player.pot && Math.random() < 0.65;
+          const nextOvr = grew ? player.ovr + 1 : player.ovr;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            ovr: nextOvr,
+            marketValue: grew ? Math.round((p.marketValue * 1.12) / 50_000) * 50_000 : p.marketValue,
+            loyalty: clamp(p.loyalty + 14, 0, 100),
+            morale: clamp(p.morale + 12, 0, 100),
+            form: clamp(p.form + 14, 0, 100),
+            motivatedWeeks: Math.max(p.motivatedWeeks ?? 0, 6),
+          }));
+          outcomeTitle = grew ? `EVOLUÇÃO! ${player.name} Subiu para OVR ${nextOvr}!` : `Preparação de Elite Ativada!`;
+          outcomeText = grew
+            ? `O trabalho específico da posição já deu resultado imediato: ${player.name} evoluiu +1 OVR e entra voando para brigar entre os melhores da posição!`
+            : `${player.name} absorveu cada detalhe dos vídeos e está voando (+6 semanas Motivado para marcar mais gols e notas altas)!`;
+          tags.push(
+            { label: '-R$ 28 mil', positive: false },
+            { label: 'Motivado (6 sem)', positive: true },
+            ...(grew ? [{ label: '+1 OVR!', positive: true }] : [{ label: '+14 Forma', positive: true }])
+          );
+        } else if (choiceId === 'heart_to_heart') {
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            loyalty: clamp(p.loyalty + 10, 0, 100),
+            morale: clamp(p.morale + 10, 0, 100),
+            form: clamp(p.form + 6, 0, 100),
+            motivatedWeeks: Math.max(p.motivatedWeeks ?? 0, 3),
+          }));
+          outcomeTitle = 'Confiança Recuperada!';
+          outcomeText = `A conversa franca aproximou vocês ainda mais. ${player.name} agradeceu por ser ouvido e garantiu entrega total nos próximos jogos!`;
+          tags.push({ label: 'Motivado (3 sem)', positive: true }, { label: '+10 Lealdade', positive: true }, { label: '+10 Moral', positive: true });
+        } else {
+          if (Math.random() < 0.5) {
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              form: clamp(p.form + 12, 0, 100),
+              motivatedWeeks: Math.max(p.motivatedWeeks ?? 0, 3),
+              loyalty: clamp(p.loyalty - 4, 5, 100),
+            }));
+            outcomeTitle = 'Choque de Realidade Funcionou!';
+            outcomeText = `A cobrança dura acordou o lado competitivo de ${player.name}! Ele entrou mordido nos treinos.`;
+            tags.push({ label: '+12 Forma', positive: true }, { label: 'Motivado (3 sem)', positive: true });
+          } else {
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              loyalty: clamp(p.loyalty - 14, 5, 100),
+              morale: clamp(p.morale - 10, 10, 100),
+            }));
+            outcomeTitle = 'Atleta Magoado';
+            outcomeText = `${player.name} esperava empatia no desabafo e se fechou após a cobrança fria.`;
+            tags.push({ label: '-14 Lealdade', positive: false }, { label: '-10 Moral', positive: false });
+          }
+        }
+      }
+      break;
+    }
+
+    case 'player_drug_addiction': {
+      if (player) {
+        if (choiceId === 'drug_rehab_full') {
+          cashDelta -= 120_000;
+          repDelta += 3;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            injuredWeeks: Math.max(p.injuredWeeks, 6),
+            substanceStatus: 'recovering',
+            loyalty: clamp(p.loyalty + 20, 0, 100),
+          }));
+          outcomeTitle = 'Carreira Salva pela Reabilitação!';
+          outcomeText = `${player.name} cumpriu 6 semanas de tratamento sigiloso, evitou suspensão de 1 ano e voltou grato à sua agência.`;
+          tags.push({ label: '-R$ 120 mil', positive: false }, { label: '6 sem fora', positive: false }, { label: '+20 Lealdade', positive: true });
+        } else if (choiceId === 'drug_basic_help') {
+          cashDelta -= 40_000;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            ovr: clamp(p.ovr - 2, 50, 94),
+            injuredWeeks: Math.max(p.injuredWeeks, 16),
+            substanceStatus: 'drugs',
+          }));
+          outcomeTitle = 'Suspensão Longa (16 Semanas)';
+          outcomeText = `${player.name} ficará meio ano afastado para tratamento e perdeu ritmo técnico (-2 OVR).`;
+          tags.push({ label: '-R$ 40 mil', positive: false }, { label: '16 sem fora', positive: false }, { label: '-2 OVR', positive: false });
+        } else {
+          const retires = Math.random() < 0.45;
+          if (retires) {
+            clientsLostDelta += 1;
+            repDelta -= 4;
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              isClient: false,
+              clubId: null,
+              retired: true,
+              substanceStatus: 'drugs',
+            }));
+            outcomeTitle = `PERDA TOTAL: ${player.name} Abandonou o Futebol!`;
+            outcomeText = `Sem amparo, ${player.name} pegou gancho pesado no STJD e anunciou aposentadoria precoce. Você perdeu todo o investimento feito nele!`;
+            tags.push({ label: 'Aposentou-se!', positive: false }, { label: '-4 Reputação', positive: false });
+          } else {
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              injuredWeeks: 32,
+              ovr: clamp(p.ovr - 4, 50, 94),
+              loyalty: clamp(p.loyalty - 30, 5, 100),
+              substanceStatus: 'drugs',
+            }));
+            outcomeTitle = 'Suspensão de 1 Ano Inteiro (32 Semanas)!';
+            outcomeText = `${player.name} foi suspenso por 1 temporada inteira no antidoping e despencou de valor de mercado!`;
+            tags.push({ label: '1 ano suspenso', positive: false }, { label: '-4 OVR', positive: false });
+          }
+        }
+      }
+      break;
+    }
+
+    case 'player_burnout_sabbatical': {
+      if (player) {
+        if (choiceId === 'burnout_care') {
+          cashDelta -= 35_000;
+          repDelta += 4;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            injuredWeeks: Math.max(p.injuredWeeks, 4),
+            loyalty: clamp(p.loyalty + 22, 0, 100),
+            morale: clamp(p.morale + 25, 0, 100),
+            motivatedWeeks: 6,
+            substanceStatus: 'recovering',
+          }));
+          outcomeTitle = 'Volta por Cima Inspiradora!';
+          outcomeText = `Após 4 semanas de pausa e terapia, ${player.name} superou a crise e volta voando com sede de futebol!`;
+          tags.push({ label: '-R$ 35 mil', positive: false }, { label: '4 sem pausa', positive: false }, { label: '+4 Rep', positive: true });
+        } else if (choiceId === 'burnout_long_pause') {
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            injuredWeeks: Math.max(p.injuredWeeks, 12),
+            loyalty: clamp(p.loyalty + 15, 0, 100),
+            morale: clamp(p.morale + 18, 0, 100),
+          }));
+          outcomeTitle = 'Licença Familiar Concedida';
+          outcomeText = `${player.name} tirou 12 semanas longe dos holofotes para cuidar da mente e preservou o vínculo com você.`;
+          tags.push({ label: '12 sem licença', positive: false }, { label: '+15 Lealdade', positive: true });
+        } else {
+          if (Math.random() < 0.45) {
+            clientsLostDelta += 1;
+            repDelta -= 3;
+            updatePlayer(player.id, (p) => ({ ...p, isClient: false, clubId: null, retired: true }));
+            outcomeTitle = `${player.name} Pendurou as Chuteiras!`;
+            outcomeText = `Pressionado no pior momento, ${player.name} rescindiu tudo e se aposentou precocemente. Investimento perdido.`;
+            tags.push({ label: 'Aposentadoria precoce', positive: false }, { label: '-3 Rep', positive: false });
+          } else {
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              morale: clamp(p.morale - 22, 10, 100),
+              form: clamp(p.form - 18, 20, 100),
+              loyalty: clamp(p.loyalty - 20, 5, 100),
+              substanceStatus: 'burnout',
+            }));
+            outcomeTitle = 'Rendimento em Queda Livre';
+            outcomeText = `${player.name} continuou jogando no sacrifício, mas está irreconhecível em campo.`;
+            tags.push({ label: '-22 Moral', positive: false }, { label: '-18 Forma', positive: false });
+          }
+        }
+      }
+      break;
+    }
+
+    case 'player_fatal_tragedy': {
+      if (player) {
+        if (choiceId === 'emergency_top_surgery') {
+          cashDelta -= 140_000;
+          repDelta += 8;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            injuredWeeks: 32,
+            loyalty: 100,
+            morale: clamp(p.morale + 20, 0, 100),
+          }));
+          outcomeTitle = `VIDA SALVA! Cirurgia de ${player.name} Foi um Sucesso!`;
+          outcomeText = `A cirurgia de ponta salvou a vida de ${player.name}! Ele ficará 1 ano (32 semanas) em recuperação, mas o mundo do futebol aplaudiu sua atitude heroica (+8 Reputação)!`;
+          tags.push({ label: '-R$ 140 mil', positive: false }, { label: '1 ano recup.', positive: false }, { label: '+8 Reputação', positive: true }, { label: 'Lealdade 100%', positive: true });
+          news = [
+            {
+              id: uid('news'),
+              season: state.season,
+              week: state.week,
+              category: 'vida',
+              highlight: true,
+              headline: `HERÓI! ${state.agent.name} banca cirurgia milionária e salva ${player.name}!`,
+              body: `Após susto cardíaco no treino, o empresário não mediu esforços para garantir a melhor equipe médica do país.`,
+            },
+            ...news,
+          ];
+        } else {
+          if (Math.random() < 0.5) {
+            clientsLostDelta += 1;
+            repDelta -= 5;
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              isClient: false,
+              clubId: null,
+              retired: true,
+              deceased: true,
+            }));
+            outcomeTitle = `LUTO NO FUTEBOL: Tragédia com ${player.name}`;
+            outcomeText = `Infelizmente houve complicações graves sem a equipe de ponta e ${player.name} não resistiu / encerrou tragicamente sua trajetória. Todo o futebol está de luto e você perdeu integralmente o investimento feito no atleta.`;
+            tags.push({ label: 'Perda trágica do atleta', positive: false }, { label: '-5 Reputação', positive: false });
+            news = [
+              {
+                id: uid('news'),
+                season: state.season,
+                week: state.week,
+                category: 'vida',
+                highlight: true,
+                headline: `LUTO NO FUTEBOL: Tragédia encerra história de ${player.name}`,
+                body: `Clubes e torcedores prestam homenagens após complicação cardíaca súbita do atleta.`,
+              },
+              ...news,
+            ];
+          } else {
+            updatePlayer(player.id, (p) => ({
+              ...p,
+              isClient: false,
+              clubId: null,
+              retired: true,
+            }));
+            clientsLostDelta += 1;
+            outcomeTitle = 'Sobreviveu, mas Aposentadoria Obrigatória';
+            outcomeText = `${player.name} sobreviveu ao susto, mas os médicos proibiram definitivamente a prática de futebol profissional. Investimento encerrado.`;
+            tags.push({ label: 'Aposentadoria médica', positive: false });
+          }
+        }
+      }
+      break;
+    }
+
+    case 'player_gambling_addiction': {
+      if (player) {
+        if (choiceId === 'gamble_rehab_pay') {
+          cashDelta -= 60_000;
+          repDelta += 3;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            morale: clamp(p.morale + 16, 0, 100),
+            form: clamp(p.form + 14, 0, 100),
+            loyalty: clamp(p.loyalty + 20, 0, 100),
+            motivatedWeeks: 4,
+            substanceStatus: 'recovering',
+          }));
+          outcomeTitle = 'Dívida Quitada e Foco Recuperado!';
+          outcomeText = `${player.name} se livrou dos agiotas e voltou a brilhar nos treinos com cabeça limpa!`;
+          tags.push({ label: '-R$ 60 mil', positive: false }, { label: 'Motivado (4 sem)', positive: true }, { label: '+3 Rep', positive: true });
+        } else if (choiceId === 'gamble_counsel') {
+          cashDelta -= 15_000;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            injuredWeeks: Math.max(p.injuredWeeks, 3),
+            loyalty: clamp(p.loyalty + 10, 0, 100),
+            substanceStatus: 'recovering',
+          }));
+          outcomeTitle = 'Reeducação Financeira Iniciada';
+          outcomeText = `${player.name} ficou 3 semanas afastado reorganizando a vida e voltou sob controle.`;
+          tags.push({ label: '-R$ 15 mil', positive: false }, { label: '3 sem fora', positive: false });
+        } else {
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            ovr: clamp(p.ovr - 2, 50, 94),
+            morale: clamp(p.morale - 25, 10, 100),
+            loyalty: clamp(p.loyalty - 20, 5, 100),
+            substanceStatus: 'gambling',
+          }));
+          outcomeTitle = 'Queda Brusca em Campo';
+          outcomeText = `As dívidas continuaram tirando o sono de ${player.name} e seu desempenho em campo despencou (-2 OVR).`;
+          tags.push({ label: '-2 OVR', positive: false }, { label: '-25 Moral', positive: false });
+        }
+      }
+      break;
+    }
+
+    case 'player_position_mentor': {
+      if (player) {
+        if (choiceId === 'hire_legend_mentor') {
+          cashDelta -= 55_000;
+          const nextOvr = clamp(player.ovr + 2, 50, Math.max(player.pot, 94));
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            ovr: nextOvr,
+            pot: Math.max(p.pot, nextOvr),
+            marketValue: Math.round((p.marketValue * 1.24) / 50_000) * 50_000,
+            form: clamp(p.form + 15, 0, 100),
+            motivatedWeeks: 6,
+          }));
+          outcomeTitle = `SALTO DE QUALIDADE! ${player.name} (+2 OVR)!`;
+          outcomeText = `A mentoria do ídolo transformou o jogo de ${player.name}! Ele subiu para OVR ${nextOvr} e está pronto para dominar a posição!`;
+          tags.push({ label: '-R$ 55 mil', positive: false }, { label: '+2 OVR!', positive: true }, { label: 'Motivado (6 sem)', positive: true });
+        } else {
+          updatePlayer(player.id, (p) => ({ ...p, morale: clamp(p.morale + 5, 0, 100) }));
+          outcomeTitle = 'Elogio Reconhecido';
+          outcomeText = `${player.name} ficou feliz com o reconhecimento da lenda.`;
+          tags.push({ label: '+5 Moral', positive: true });
+        }
+      }
+      break;
+    }
+
+    case 'player_family_reunion_crisis': {
+      if (player) {
+        if (choiceId === 'family_mediation') {
+          cashDelta -= 30_000;
+          const boostOvr = player.age <= 25 && player.ovr < player.pot;
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            ovr: boostOvr ? p.ovr + 1 : p.ovr,
+            morale: clamp(p.morale + 18, 0, 100),
+            form: clamp(p.form + 12, 0, 100),
+            loyalty: clamp(p.loyalty + 20, 0, 100),
+            motivatedWeeks: 5,
+          }));
+          outcomeTitle = 'Paz em Casa, Gols em Campo!';
+          outcomeText = `O acordo amigável garantiu a convivência com o filho! ${player.name} voltou a sorrir e está imparável nos jogos!`;
+          tags.push({ label: '-R$ 30 mil', positive: false }, { label: 'Motivado (5 sem)', positive: true }, ...(boostOvr ? [{ label: '+1 OVR', positive: true }] : []));
+        } else if (choiceId === 'family_talk_only') {
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            loyalty: clamp(p.loyalty + 12, 0, 100),
+            morale: clamp(p.morale + 10, 0, 100),
+          }));
+          outcomeTitle = 'Apoio Valorizado';
+          outcomeText = `Os dias com o filho trouxeram alívio emocional a ${player.name}.`;
+          tags.push({ label: '+12 Lealdade', positive: true }, { label: '+10 Moral', positive: true });
+        } else {
+          updatePlayer(player.id, (p) => ({
+            ...p,
+            morale: clamp(p.morale - 20, 10, 100),
+            form: clamp(p.form - 15, 20, 100),
+            loyalty: clamp(p.loyalty - 18, 5, 100),
+          }));
+          outcomeTitle = 'Crise Afeta Dentro de Campo';
+          outcomeText = `${player.name} jogou desconcentrado e perdeu espaço no time titular.`;
+          tags.push({ label: '-20 Moral', positive: false }, { label: '-15 Forma', positive: false });
+        }
+      }
+      break;
+    }
+
     case 'podcast_interview_rep': {
       if (choiceId === 'visionary_speech') {
         repDelta += 6;
@@ -2582,8 +3150,14 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
     ? Array.from(new Set([...(state.ownedClubIds ?? []), boughtDistressedClubId]))
     : state.ownedClubIds;
 
+  const nextUsedTemplates =
+    evt.templateId === 'player_deep_talk'
+      ? state.usedEventTemplatesThisSeason ?? []
+      : Array.from(new Set([...(state.usedEventTemplatesThisSeason ?? []), evt.templateId]));
+
   let nextState: GameState = {
     ...state,
+    usedEventTemplatesThisSeason: nextUsedTemplates,
     ownedClubId: boughtDistressedClubId ?? state.ownedClubId,
     ownedClubIds: nextOwnedClubIds,
     lastPurchasedClubId: boughtDistressedClubId ?? state.lastPurchasedClubId,

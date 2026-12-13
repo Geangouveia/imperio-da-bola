@@ -17,6 +17,7 @@ import {
 import { assignRivalAgenciesToPlayers, createRivalAgencies } from './v5Systems';
 import { getDefaultVices } from './v6Systems';
 import { createClubPresidentMarket, HORSE_BREED_PROFILES } from './v7Systems';
+import { createInitialRacingTeam, getIdealTicketPrice } from './v8Systems';
 
 const SAVE_KEY = 'imperio_da_bola_save_v1';
 
@@ -120,6 +121,7 @@ export function migrateGameState(raw: unknown): GameState | null {
     ...c,
     weeklyPromoIncome: c.weeklyPromoIncome ?? 0,
     ticketPromoBoostWeeks: c.ticketPromoBoostWeeks ?? 0,
+    ticketPrice: c.ticketPrice ?? getIdealTicketPrice(c.division),
     president: c.president ?? null,
     nextElectionSeason:
       c.sharesOwned >= 100 && !c.nextElectionSeason ? (obj.season ?? 2026) + 2 : c.nextElectionSeason,
@@ -162,7 +164,7 @@ export function migrateGameState(raw: unknown): GameState | null {
         : [];
 
   const migrated: GameState = {
-    version: 7,
+    version: 8,
     started: obj.started ?? true,
     season: obj.season ?? 2026,
     week: obj.week ?? 1,
@@ -273,6 +275,22 @@ export function migrateGameState(raw: unknown): GameState | null {
     lastPurchasedClubId: null,
     bankrupt: obj.bankrupt ?? false,
     bankruptReason: obj.bankruptReason,
+    usedEventTemplatesThisSeason: Array.isArray(obj.usedEventTemplatesThisSeason)
+      ? obj.usedEventTemplatesThisSeason
+      : [],
+    clubBuyoutCooldowns:
+      obj.clubBuyoutCooldowns && typeof obj.clubBuyoutCooldowns === 'object'
+        ? obj.clubBuyoutCooldowns
+        : {},
+    lastBuyoutVoteResult: null,
+    sideBusinesses: Array.isArray(obj.sideBusinesses) ? obj.sideBusinesses : [],
+    racingTeam: obj.racingTeam ?? createInitialRacingTeam(),
+    f1BetDoneThisWeek: obj.f1BetDoneThisWeek ?? false,
+    nationalTeamPresidency: obj.nationalTeamPresidency ?? null,
+    nationalTeamElectionCooldowns:
+      obj.nationalTeamElectionCooldowns && typeof obj.nationalTeamElectionCooldowns === 'object'
+        ? obj.nationalTeamElectionCooldowns
+        : {},
   };
 
   if (migrated.sponsorOffers.length === 0 && migrated.agencySponsors.length < 3) {

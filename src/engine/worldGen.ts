@@ -23,6 +23,7 @@ import {
 import { assignRivalAgenciesToPlayers, createRivalAgencies } from './v5Systems';
 import { REAL_PLAYERS_CATALOG } from './realPlayersCatalog';
 import { createClubPresidentMarket } from './v7Systems';
+import { createInitialRacingTeam, getIdealTicketPrice } from './v8Systems';
 
 const FIRST_NAMES = [
   'Lucas', 'Gabriel', 'Matheus', 'Pedro', 'João', 'Rafael', 'Bruno', 'Felipe',
@@ -454,6 +455,7 @@ export function buildClubFromSeed(seed: ClubSeed): Club {
     weeklySponsor: Math.round((seed.prestige * seed.prestige * sponsorMult) / 1_000) * 1_000,
     weeklyPromoIncome: 0,
     ticketPromoBoostWeeks: 0,
+    ticketPrice: getIdealTicketPrice(seed.division),
     president: null,
     table: { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, points: 0 },
     lastResults: [],
@@ -601,7 +603,7 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
   const serieDIds = clubs.filter((c) => c.division === 4).map((c) => c.id);
 
   const initialState: GameState = {
-    version: 7,
+    version: 8,
     started: true,
     season: 2026,
     week: 1,
@@ -739,6 +741,14 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
     lotteryPlayedThisWeek: false,
     lastPurchasedClubId: null,
     bankrupt: false,
+    usedEventTemplatesThisSeason: [],
+    clubBuyoutCooldowns: {},
+    lastBuyoutVoteResult: null,
+    sideBusinesses: [],
+    racingTeam: createInitialRacingTeam(),
+    f1BetDoneThisWeek: false,
+    nationalTeamPresidency: null,
+    nationalTeamElectionCooldowns: {},
   };
 
   initialState.sponsorOffers = generateAgencySponsorOffers(initialState);

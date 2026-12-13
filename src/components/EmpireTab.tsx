@@ -11,7 +11,10 @@ import {
   Copy,
   Download,
   Eye,
+  Factory,
+  Flag,
   Flame,
+  Gem,
   Gift,
   Handshake,
   Heart,
@@ -24,6 +27,7 @@ import {
   Plus,
   RotateCcw,
   ShieldCheck,
+  Shirt,
   Smartphone,
   Ticket,
   Trees,
@@ -32,9 +36,11 @@ import {
   Upload,
   UserCheck,
   Wallet,
+  Watch,
   Wine,
+  Wrench,
 } from 'lucide-react';
-import { AgentSkills, AssetKind, Division, GameState, OFFICE_CONFIG } from '../engine/types';
+import { AgentSkills, AssetKind, BusinessSector, Division, GameState, OFFICE_CONFIG } from '../engine/types';
 import { formatMoney, getLifestylePrestige } from '../engine/format';
 import { ASSET_CATALOG, BANK_OFFERS, HARAS_TIERS } from '../engine/lifestyle';
 import {
@@ -54,6 +60,13 @@ import {
   getReputationTierLabel,
   HORSE_BREED_PROFILES,
 } from '../engine/v7Systems';
+import {
+  BUSINESS_SECTORS,
+  F1_RIVAL_GRID,
+  getRacingCarPower,
+  RACING_CAR_CATALOG,
+  RACING_TEAM_TIERS,
+} from '../engine/v8Systems';
 import { exportSaveJson } from '../engine/storage';
 
 interface EmpireTabProps {
@@ -90,6 +103,15 @@ interface EmpireTabProps {
   onHaveChild: () => void;
   onSucceedCompany: (mode: 'child' | 'sell_buyer', targetId: string) => void;
   onEnterOwnHorseRace: (horseId: string, betStake: number) => void;
+  onOpenSideBusiness: (sector: BusinessSector, customName?: string) => void;
+  onManageSideBusiness: (bizId: string) => void;
+  onInvestSideBusiness: (bizId: string) => void;
+  onCloseSideBusiness: (bizId: string) => void;
+  onOpenOrUpgradeRacingTeam: (customName?: string) => void;
+  onBuyRacingCar: (catalogId: string) => void;
+  onUpgradeRacingCar: (carId: string, part: 'engine' | 'aero' | 'driverSkill') => void;
+  onBetFormula1: (driverIdx: number, stake: number) => void;
+  onRaceOwnF1Car: (carId: string, betStake: number) => void;
   onImportSaveText: (jsonText: string) => void;
   onToast: (msg: string) => void;
 }
@@ -128,11 +150,22 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
   onHaveChild,
   onSucceedCompany,
   onEnterOwnHorseRace,
+  onOpenSideBusiness,
+  onManageSideBusiness,
+  onInvestSideBusiness,
+  onCloseSideBusiness,
+  onOpenOrUpgradeRacingTeam,
+  onBuyRacingCar,
+  onUpgradeRacingCar,
+  onBetFormula1,
+  onRaceOwnF1Car,
   onImportSaveText,
   onToast,
 }) => {
-  const [subTab, setSubTab] = useState<'agency' | 'bank' | 'bets' | 'assets' | 'haras' | 'love'>('agency');
+  const [subTab, setSubTab] = useState<'agency' | 'businesses' | 'bank' | 'bets' | 'assets' | 'haras' | 'f1' | 'love'>('agency');
   const [assetFilter, setAssetFilter] = useState<AssetKind>('casa');
+  const [bizNameInput, setBizNameInput] = useState('');
+  const [f1TeamNameInput, setF1TeamNameInput] = useState('');
   const [betDiv, setBetDiv] = useState<Division>(1);
   const [betStake, setBetStake] = useState<number>(50_000);
   const [collateralByOffer, setCollateralByOffer] = useState<Record<string, string>>({});
@@ -148,6 +181,7 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
   const vices = agent.vices ?? getDefaultVices();
   const children = agent.children ?? [];
   const hasAddiction = vices.alcoholAddicted || vices.smokingAddicted;
+  const bizRiskCount = (state.sideBusinesses ?? []).filter((b) => b.attention < 35 || b.health < 40).length;
   const clients = state.players.filter((p) => p.isClient);
   const office = OFFICE_CONFIG[agent.officeLevel];
   const nextOffice = OFFICE_CONFIG[agent.officeLevel + 1];
@@ -206,26 +240,30 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
 
   return (
     <div className="space-y-3.5 pb-6 animate-fade-in">
-      {/* Sub-tabs (2x3 mobile thumb grid) */}
-      <div className="grid grid-cols-3 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800/90">
+      {/* Sub-tabs (2x4 mobile thumb grid) */}
+      <div className="grid grid-cols-4 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800/90">
         {(
           [
             { id: 'agency', label: 'Agência', badge: agent.skillPoints || undefined },
+            { id: 'businesses', label: 'Empresas', badge: bizRiskCount || undefined },
             { id: 'bank', label: 'Banco', badge: state.loans.length || undefined },
-            { id: 'bets', label: 'Apostas & Loteria', badge: state.activeBets.length || undefined },
-            { id: 'assets', label: 'Bens & Luxo' },
+            { id: 'bets', label: 'Apostas/F1', badge: state.activeBets.length || undefined },
+            { id: 'assets', label: 'Luxo/Joias' },
             { id: 'haras', label: 'Haras' },
-            { id: 'love', label: 'Vida & Família', badge: hasAddiction ? 1 : undefined },
+            { id: 'f1', label: 'Escuderia' },
+            { id: 'love', label: 'Vida', badge: hasAddiction ? 1 : undefined },
           ] as const
         ).map((t) => (
           <button
             key={t.id}
             onClick={() => setSubTab(t.id)}
-            className={`relative py-2 px-1 rounded-xl text-[11px] font-extrabold transition cursor-pointer ${
+            className={`relative py-2 px-1 rounded-xl text-[10px] font-extrabold transition cursor-pointer ${
               subTab === t.id
                 ? t.id === 'bets'
                   ? 'bg-purple-500 text-white shadow'
-                  : 'bg-emerald-600 text-white shadow'
+                  : t.id === 'f1'
+                    ? 'bg-rose-600 text-white shadow'
+                    : 'bg-emerald-600 text-white shadow'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -813,6 +851,318 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
         </div>
       )}
 
+      {/* ================= 1B. EMPRESAS DE OUTROS RAMOS (V8!) ================= */}
+      {subTab === 'businesses' && (
+        <div className="space-y-3.5">
+          <div className="rounded-2xl bg-[#101927] border border-emerald-500/35 p-4 space-y-1.5">
+            <div className="text-xs font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+              <Factory className="w-4 h-4" />
+              Holding Empresarial ({(state.sideBusinesses ?? []).length}/4 empresas)
+            </div>
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              Abra empresas fora do futebol (<strong>Tecnologia, Energia/Luz, Água, Alimentos, Construção, Moda</strong>) para gerar renda extra! Mas atenção: se você <strong>não der atenção toda semana</strong> nem investir quando precisar, ela dá prejuízo e <strong>pode falir</strong>!
+            </p>
+          </div>
+
+          {/* Owned Side Businesses */}
+          {(state.sideBusinesses ?? []).length > 0 && (
+            <div className="space-y-2.5">
+              {(state.sideBusinesses ?? []).map((biz) => {
+                const cfg = BUSINESS_SECTORS.find((s) => s.sector === biz.sector);
+                const upgradeCost = cfg
+                  ? Math.round((cfg.startupCost * (0.65 + biz.level * 0.45)) / 10_000) * 10_000
+                  : 200_000;
+                const estPerf = Math.min(1.25, Math.max(0.28, 0.35 + (biz.attention / 100) * 0.78 + (biz.health / 100) * 0.15));
+                const estNet = Math.round(biz.weeklyRevenue * estPerf) - biz.weeklyCost;
+                const atRisk = biz.attention < 35 || biz.health < 40 || biz.weeksInLoss >= 2;
+
+                return (
+                  <div
+                    key={biz.id}
+                    className={`bg-[#101927] border rounded-2xl p-3.5 space-y-2.5 ${
+                      atRisk ? 'border-rose-500/60' : 'border-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-sm font-black text-white truncate">{biz.name}</span>
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">
+                            Nv.{biz.level}/5
+                          </span>
+                          {atRisk && (
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-rose-600 text-white">
+                              RISCO FALÊNCIA
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {cfg?.label} • Investido: {formatMoney(biz.totalInvested)}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-[9px] text-slate-400 uppercase">Fluxo Est.</div>
+                        <div className={`text-xs font-black tabular-nums ${estNet >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {estNet >= 0 ? '+' : ''}{formatMoney(estNet)}/s
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5 text-[10px]">
+                      <div>
+                        <div className="flex justify-between font-bold mb-1">
+                          <span className="text-slate-400">Atenção</span>
+                          <span className={biz.attention < 35 ? 'text-rose-400' : 'text-sky-300'}>{biz.attention}%</span>
+                        </div>
+                        <div className="h-1.5 bg-slate-900 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full ${biz.attention < 35 ? 'bg-rose-500' : 'bg-sky-400'}`}
+                            style={{ width: `${biz.attention}%` }}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between font-bold mb-1">
+                          <span className="text-slate-400">Saúde Financ.</span>
+                          <span className={biz.health < 40 ? 'text-rose-400' : 'text-emerald-400'}>{biz.health}%</span>
+                        </div>
+                        <div className="h-1.5 bg-slate-900 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full ${biz.health < 40 ? 'bg-rose-500' : 'bg-emerald-500'}`}
+                            style={{ width: `${biz.health}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        disabled={biz.managedThisWeek}
+                        onClick={() => onManageSideBusiness(biz.id)}
+                        className="py-2 px-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[11px] font-black cursor-pointer"
+                      >
+                        {biz.managedThisWeek ? 'Gerida esta sem ✓' : 'Dar Atenção (Grátis)'}
+                      </button>
+                      <button
+                        disabled={biz.level >= 5 || agent.cash < upgradeCost}
+                        onClick={() => onInvestSideBusiness(biz.id)}
+                        className="py-2 px-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black cursor-pointer"
+                      >
+                        {biz.level >= 5 ? 'Porte Máximo' : `Expandir (${formatMoney(upgradeCost)})`}
+                      </button>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        onClick={() => onCloseSideBusiness(biz.id)}
+                        className="text-[10px] text-slate-500 hover:text-rose-400 cursor-pointer"
+                      >
+                        Vender / Encerrar empresa
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Open New Sector Business */}
+          <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+              Abrir Nova Empresa
+            </div>
+            <input
+              type="text"
+              maxLength={26}
+              value={bizNameInput}
+              onChange={(e) => setBizNameInput(e.target.value)}
+              placeholder="Nome personalizado da empresa (opcional)"
+              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500"
+            />
+            <div className="space-y-2">
+              {BUSINESS_SECTORS.map((sec) => (
+                <div key={sec.sector} className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-white">{sec.label}</div>
+                    <div className="text-[10px] text-slate-400 leading-snug">{sec.desc}</div>
+                    <div className="text-[10px] text-emerald-400 font-bold mt-0.5 tabular-nums">
+                      Base: +{formatMoney(sec.baseRevenue - sec.baseCost)}/sem • Desgaste -{sec.attentionDecay}% atenção/s
+                    </div>
+                  </div>
+                  <button
+                    disabled={(state.sideBusinesses ?? []).length >= 4 || agent.cash < sec.startupCost}
+                    onClick={() => {
+                      onOpenSideBusiness(sec.sector, bizNameInput || undefined);
+                      setBizNameInput('');
+                    }}
+                    className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[11px] font-black shrink-0 tabular-nums cursor-pointer"
+                  >
+                    {formatMoney(sec.startupCost)}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= 1C. ESCUDERIA DE FÓRMULA 1 & CARROS DE CORRIDA (V8!) ================= */}
+      {subTab === 'f1' && (() => {
+        const team = state.racingTeam;
+        const nextTier = RACING_TEAM_TIERS[(team?.level ?? 0) + 1];
+        const currTier = team?.owned ? RACING_TEAM_TIERS[team.level] : null;
+        return (
+          <div className="space-y-3.5">
+            <div className="rounded-2xl bg-[#101927] border border-rose-500/40 p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[10px] font-black uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+                    <Flag className="w-3.5 h-3.5" />
+                    Automobilismo & Fórmula 1
+                  </div>
+                  <div className="text-lg font-black text-white mt-0.5">
+                    {team?.owned ? team.name : 'Abra Sua Própria Escuderia'}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {team?.owned
+                      ? `Nível ${team.level}/3 • Garagem: ${team.cars.length}/${currTier?.maxCars ?? 2} • Patrocínio +${formatMoney(team.weeklySponsor - team.weeklyUpkeep)}/sem líq.`
+                      : 'Compre uma Escuderia, adquira monopostos, evolua motor e aerodinâmica e dispute GPs milionários!'}
+                  </div>
+                </div>
+              </div>
+
+              {!team?.owned && (
+                <input
+                  type="text"
+                  maxLength={24}
+                  value={f1TeamNameInput}
+                  onChange={(e) => setF1TeamNameInput(e.target.value)}
+                  placeholder={`Nome da escuderia (ex.: ${agent.agencyName.split(' ')[0]} Racing F1)`}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-rose-500"
+                />
+              )}
+
+              {nextTier && (
+                <button
+                  disabled={agent.cash < nextTier.cost}
+                  onClick={() => onOpenOrUpgradeRacingTeam(f1TeamNameInput || undefined)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-black text-xs flex items-center justify-between cursor-pointer"
+                >
+                  <span>{team?.owned ? `Evoluir: ${nextTier.name}` : `Fundar: ${nextTier.name}`}</span>
+                  <span className="tabular-nums">{formatMoney(nextTier.cost)}</span>
+                </button>
+              )}
+            </div>
+
+            {/* Garage: Owned Racing Cars */}
+            {team?.owned && team.cars.length > 0 && (
+              <div className="space-y-2.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 px-1">
+                  Garagem da {team.name} ({team.cars.length}/{currTier?.maxCars ?? 2})
+                </h3>
+                {team.cars.map((car) => {
+                  const upCost = car.tier === 'F1' ? 160_000 : car.tier === 'F2' ? 90_000 : 45_000;
+                  const raceFee = car.tier === 'F1' ? 85_000 : car.tier === 'F2' ? 45_000 : 20_000;
+                  return (
+                    <div key={car.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-rose-600 text-white">{car.tier}</span>
+                            <span className="text-sm font-black text-white">{car.name}</span>
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            {car.wins} vitórias • {car.podiums} pódios em {car.races} GPs
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-xs font-black text-amber-300 tabular-nums">Força {getRacingCarPower(car)}</div>
+                          <div className="text-[10px] text-slate-400 tabular-nums">{formatMoney(car.value)}</div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5 text-[10px] text-center">
+                        <div className="bg-slate-900 rounded-lg py-1.5 px-2">
+                          <div className="text-slate-400">Motor</div>
+                          <div className="font-black text-emerald-400 tabular-nums">{car.engine}</div>
+                        </div>
+                        <div className="bg-slate-900 rounded-lg py-1.5 px-2">
+                          <div className="text-slate-400">Aero</div>
+                          <div className="font-black text-sky-300 tabular-nums">{car.aero}</div>
+                        </div>
+                        <div className="bg-slate-900 rounded-lg py-1.5 px-2">
+                          <div className="text-slate-400">Piloto</div>
+                          <div className="font-black text-amber-300 tabular-nums">{car.driverSkill}</div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(
+                          [
+                            { part: 'engine', label: 'Motor' },
+                            { part: 'aero', label: 'Aero' },
+                            { part: 'driverSkill', label: 'Piloto' },
+                          ] as const
+                        ).map((u) => (
+                          <button
+                            key={u.part}
+                            disabled={car.upgradedThisWeek || agent.cash < upCost || car[u.part] >= 99}
+                            onClick={() => onUpgradeRacingCar(car.id, u.part)}
+                            className="py-1.5 px-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-[10px] font-bold text-slate-200 flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Wrench className="w-3 h-3 text-amber-400" />
+                            +{u.label} ({formatMoney(upCost)})
+                          </button>
+                        ))}
+                      </div>
+
+                      <button
+                        disabled={team.racedThisWeek || state.f1BetDoneThisWeek || agent.cash < raceFee}
+                        onClick={() => onRaceOwnF1Car(car.id, 0)}
+                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-black cursor-pointer"
+                      >
+                        {team.racedThisWeek || state.f1BetDoneThisWeek
+                          ? 'Grande Prêmio da semana já disputado ✓'
+                          : `Disputar Grande Prêmio Oficial (${formatMoney(raceFee)})`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Buy Racing Cars Catalog */}
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 px-1">
+                Concessionária de Carros de Corrida
+              </h3>
+              {RACING_CAR_CATALOG.map((c) => {
+                const locked = !team?.owned || team.level < c.minTeamLevel;
+                return (
+                  <div key={c.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-rose-600 text-white">{c.tier}</span>
+                        <span className="text-xs font-extrabold text-white truncate">{c.name}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
+                        Motor {c.engine} • Aero {c.aero} • Piloto {c.driverSkill} • Req. Escuderia Nv.{c.minTeamLevel}
+                      </div>
+                    </div>
+                    <button
+                      disabled={locked || (team?.cars.length ?? 0) >= (currTier?.maxCars ?? 0) || agent.cash < c.price}
+                      onClick={() => onBuyRacingCar(c.id)}
+                      className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black shrink-0 tabular-nums cursor-pointer"
+                    >
+                      {formatMoney(c.price)}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* ================= 2. BANCO & EMPRÉSTIMOS ================= */}
       {subTab === 'bank' && (
         <div className="space-y-3.5">
@@ -1139,6 +1489,62 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
               )}
             </div>
 
+            {/* V8: APOSTAS NA FÓRMULA 1 (GP DA SEMANA + SEU CARRO DA ESCUDERIA!) */}
+            <div className="bg-[#101927] border border-rose-500/40 rounded-2xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+                  <Flag className="w-3.5 h-3.5" />
+                  Fórmula 1 — Grande Prêmio da Semana
+                </span>
+                {state.f1BetDoneThisWeek && (
+                  <span className="text-[10px] text-slate-400">GP encerrado ✓</span>
+                )}
+              </div>
+
+              {state.racingTeam?.owned && state.racingTeam.cars.length > 0 && (
+                <div className="space-y-1.5 pb-2 border-b border-slate-800">
+                  <div className="text-[10px] font-bold uppercase text-emerald-400">
+                    Correr & Apostar no carro da sua {state.racingTeam.name}:
+                  </div>
+                  {state.racingTeam.cars.map((car) => {
+                    const fee = car.tier === 'F1' ? 85_000 : car.tier === 'F2' ? 45_000 : 20_000;
+                    return (
+                      <div key={car.id} className="flex items-center justify-between gap-2 bg-slate-900 rounded-xl p-2.5 border border-emerald-500/30">
+                        <div className="min-w-0">
+                          <div className="text-xs font-black text-white truncate">{car.name}</div>
+                          <div className="text-[10px] text-slate-400">Força {getRacingCarPower(car)} • Prêmio GP + Aposta</div>
+                        </div>
+                        <button
+                          disabled={state.f1BetDoneThisWeek || state.racingTeam.racedThisWeek || agent.cash < fee + betStake}
+                          onClick={() => onRaceOwnF1Car(car.id, betStake)}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[10px] font-black shrink-0 cursor-pointer"
+                        >
+                          Correr + {formatMoney(betStake)}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-1.5">
+                {F1_RIVAL_GRID.map((drv, idx) => (
+                  <button
+                    key={drv.name}
+                    disabled={state.f1BetDoneThisWeek || agent.cash < betStake}
+                    onClick={() => onBetFormula1(idx, betStake)}
+                    className="p-2.5 rounded-xl bg-slate-900 hover:bg-rose-500/15 disabled:opacity-35 border border-slate-800 text-left cursor-pointer"
+                  >
+                    <div className="text-xs font-extrabold text-white truncate">{drv.name}</div>
+                    <div className="text-[10px] text-slate-400 truncate">{drv.team}</div>
+                    <div className="text-[11px] font-black text-rose-400 tabular-nums mt-0.5">
+                      Odd {drv.odds}x → {formatMoney(Math.round(betStake * drv.odds))}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* CORRER & APOSTAR COM SEU CAVALO DO HARAS (RETORNO DO INVESTIMENTO + APOSTA!) */}
             <div className="bg-[#101927] border-2 border-emerald-500/40 rounded-2xl p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
@@ -1331,20 +1737,23 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
             </div>
           )}
 
-          {/* Shop Filter */}
-          <div className="grid grid-cols-4 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800">
+          {/* Shop Filter (Casas, Carros, Terrenos, Celulares, Joias, Relógios, Roupas) */}
+          <div className="flex flex-wrap gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800">
             {(
               [
                 { id: 'casa', label: 'Casas', icon: <HomeIcon className="w-3.5 h-3.5" /> },
                 { id: 'carro', label: 'Carros', icon: <Car className="w-3.5 h-3.5" /> },
                 { id: 'terreno', label: 'Terrenos', icon: <Trees className="w-3.5 h-3.5" /> },
                 { id: 'celular', label: 'Celulares', icon: <Smartphone className="w-3.5 h-3.5" /> },
+                { id: 'joia', label: 'Joias', icon: <Gem className="w-3.5 h-3.5" /> },
+                { id: 'relogio', label: 'Relógios', icon: <Watch className="w-3.5 h-3.5" /> },
+                { id: 'roupa', label: 'Roupas', icon: <Shirt className="w-3.5 h-3.5" /> },
               ] as const
             ).map((f) => (
               <button
                 key={f.id}
                 onClick={() => setAssetFilter(f.id)}
-                className={`py-2 px-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer ${
+                className={`flex-1 min-w-[23%] py-2 px-1.5 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer ${
                   assetFilter === f.id ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
                 }`}
               >

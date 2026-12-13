@@ -65,6 +65,7 @@ export interface Club {
   weeklySponsor: number;
   weeklyPromoIncome?: number; // V7 permanent weekly revenue built via club campaigns
   ticketPromoBoostWeeks?: number; // V7 active stadium attendance promo weeks
+  ticketPrice?: number; // V8 owner-controlled ticket price (R$ 20..R$ 220)
   president?: ClubPresident | null; // V7 appointed/elected club president
   nextElectionSeason?: number; // V7 member election triggered every 2 seasons
   table: LeagueTableRow;
@@ -137,10 +138,13 @@ export interface Player {
   personality: Personality;
   injuredWeeks: number;
   alcoholStatus?: AlcoholStatus;
+  substanceStatus?: 'none' | 'drugs' | 'gambling' | 'burnout' | 'recovering'; // V8 deeper off-pitch crises
+  motivatedWeeks?: number; // V8 conversation buff: boosts goals, rating & growth!
   sabotageNextMatch?: boolean;
   isRealPlayer?: boolean;
   retirementDelayed?: boolean;
   retired?: boolean;
+  deceased?: boolean; // V8 rare tragic loss of investment
   rivalAgencyId?: string | null;
   nationalTeamCaps?: number;
   nationalTeamGoals?: number;
@@ -336,8 +340,15 @@ export interface BankLoan {
   createdWeek: number;
 }
 
-// ===== PERSONAL ASSETS (CASAS, CARROS, TERRENOS) =====
-export type AssetKind = 'casa' | 'carro' | 'terreno' | 'celular';
+// ===== PERSONAL ASSETS (CASAS, CARROS, TERRENOS, CELULARES, JOIAS, RELÓGIOS, ROUPAS) =====
+export type AssetKind =
+  | 'casa'
+  | 'carro'
+  | 'terreno'
+  | 'celular'
+  | 'joia'
+  | 'relogio'
+  | 'roupa';
 
 export interface CatalogAsset {
   id: string;
@@ -570,6 +581,81 @@ export interface BettingCompanyState {
   sponsoredPlayerIds: string[];
 }
 
+// ===== V8: MULTI-SECTOR SIDE BUSINESSES =====
+export type BusinessSector =
+  | 'tecnologia'
+  | 'energia'
+  | 'agua'
+  | 'alimentos'
+  | 'construcao'
+  | 'moda';
+
+export interface SideBusiness {
+  id: string;
+  name: string;
+  sector: BusinessSector;
+  level: number; // 1..5
+  health: number; // 0..100 (<= 0 = FALIU!)
+  attention: number; // 0..100 (decays weekly; low attention causes losses!)
+  weeklyRevenue: number;
+  weeklyCost: number;
+  totalInvested: number;
+  weeksInLoss: number;
+  managedThisWeek: boolean;
+  foundedSeason: number;
+}
+
+// ===== V8: MOTORSPORT / FORMULA 1 TEAM & RACING CARS =====
+export interface RacingCar {
+  id: string;
+  name: string;
+  tier: 'F3' | 'GT' | 'F2' | 'F1';
+  engine: number; // 50..99
+  aero: number; // 50..99
+  driverSkill: number; // 50..99
+  value: number;
+  wins: number;
+  podiums: number;
+  races: number;
+  upgradedThisWeek: boolean;
+}
+
+export interface RacingTeamState {
+  owned: boolean;
+  name: string;
+  level: number; // 0..3 (determines max cars & sponsor bonus)
+  weeklySponsor: number;
+  weeklyUpkeep: number;
+  cars: RacingCar[];
+  racedThisWeek: boolean;
+}
+
+// ===== V8: NATIONAL TEAM PRESIDENCY (2-YEAR ELECTED MANDATE) =====
+export interface NationalTeamPresidency {
+  nationId: string;
+  nationName: string;
+  federationName: string;
+  flag: string;
+  weeklySalary: number;
+  startSeason: number;
+  endSeason: number; // 2-year term!
+  approval: number; // 0..100
+  matchesWon: number;
+  matchesPlayed: number;
+  trophies: number;
+  friendlyDoneThisWeek: boolean;
+}
+
+// ===== V8: CLUB BUYOUT VOTE MODAL RESULT =====
+export interface ClubBuyoutVoteResult {
+  clubId: string;
+  clubName: string;
+  yesPct: number;
+  noPct: number;
+  approved: boolean;
+  summary: string;
+}
+
 export interface AgentProfile {
   name: string;
   agencyName: string;
@@ -652,6 +738,15 @@ export interface GameState {
   lastPurchasedClubId: string | null; // triggers club acquisition celebration animation!
   bankrupt: boolean;
   bankruptReason?: string;
+  // V8 Systems:
+  usedEventTemplatesThisSeason: string[]; // prevents repeating same random event in the same season!
+  clubBuyoutCooldowns: Record<string, number>; // clubId -> blockedUntilAbsoluteWeek after rejected vote
+  lastBuyoutVoteResult: ClubBuyoutVoteResult | null;
+  sideBusinesses: SideBusiness[];
+  racingTeam: RacingTeamState;
+  f1BetDoneThisWeek: boolean;
+  nationalTeamPresidency: NationalTeamPresidency | null;
+  nationalTeamElectionCooldowns: Record<string, number>; // nationId -> blockedUntilSeason
 }
 
 export const WEEKS_PER_SEASON = 32;

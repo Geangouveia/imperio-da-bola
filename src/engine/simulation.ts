@@ -63,6 +63,10 @@ import {
   buildClubMemberElectionEvent,
   createClubPresidentMarket,
 } from './v7Systems';
+import {
+  computeTicketEconomics,
+  processWeeklySideBusinesses,
+} from './v8Systems';
 
 function simulateMatch(
   home: Club,
@@ -169,9 +173,13 @@ function simulateMatch(
 
     for (let g = 0; g < goalsScored; g++) {
       if (scorersPool.length === 0) break;
-      const weighted = scorersPool.flatMap((p) =>
-        p.position === 'ATA' ? [p, p, p] : p.position === 'MEI' ? [p, p] : [p]
-      );
+      const weighted = scorersPool.flatMap((p) => {
+        const base = p.position === 'ATA' ? 3 : p.position === 'MEI' ? 2 : 1;
+        const motBonus = (p.motivatedWeeks ?? 0) > 0 ? 2 : 0;
+        const crisisPenalty = p.substanceStatus === 'drugs' || p.substanceStatus === 'gambling' ? -1 : 0;
+        const count = Math.max(1, base + motBonus + crisisPenalty);
+        return Array(count).fill(p) as Player[];
+      });
       const scorer = pick(weighted);
       goalCount.set(scorer.id, (goalCount.get(scorer.id) ?? 0) + 1);
 
@@ -185,8 +193,15 @@ function simulateMatch(
     for (const p of squad) {
       const g = goalCount.get(p.id) ?? 0;
       const a = assistCount.get(p.id) ?? 0;
+      const motRatingBoost = (p.motivatedWeeks ?? 0) > 0 ? 0.55 : 0;
+      const crisisRatingDrop =
+        p.substanceStatus === 'drugs' || p.substanceStatus === 'gambling' || p.substanceStatus === 'burnout'
+          ? -0.6
+          : 0;
       const baseRating =
         6.3 +
+        motRatingBoost +
+        crisisRatingDrop +
         (res === 'V' ? 0.45 : res === 'D' ? -0.35 : 0.05) +
         g * 0.9 +
         a * 0.5 +
@@ -590,6 +605,10 @@ export function advanceWeek(state: GameState): GameState {
   const assetUpkeep = state.assets.reduce((s, a) => s + a.weeklyUpkeep, 0);
   const harasUpkeep = state.haras.owned ? state.haras.weeklyUpkeep : 0;
   const bettingCoProfit = state.bettingCompany?.owned ? state.bettingCompany.weeklyProfit : 0;
+  const f1Net = state.racingTeam?.owned
+    ? state.racingTeam.weeklySponsor - state.racingTeam.weeklyUpkeep
+    : 0;
+  const natTeamSalary = state.nationalTeamPresidency?.weeklySalary ?? 0;
   const staffWages = (state.agent.staff ?? []).reduce((s, st) => s + st.weeklySalary, 0);
   const extraStaffScouts = (state.agent.staff ?? []).filter(
     (st) => st.role === 'Olheiro Ex-Atleta'
@@ -632,6 +651,8 @@ export function advanceWeek(state: GameState): GameState {
     sponsorCommWeekly +
     sponsorAgencyIncome +
     bettingCoProfit +
+    f1Net +
+    natTeamSalary +
     shareDividends +
     assetRent -
     finalOfficeCost -
@@ -667,18 +688,14 @@ export function advanceWeek(state: GameState): GameState {
         squad.reduce((s, p) => s + p.monthlyWage / 4, 0) + c.coach.monthlyWage / 4 + presWageWeekly
       );
       const presMult = 1 + (c.president?.commercialBonus ?? 0);
+      const ticketEco = computeTicketEconomics(c);
       const promoBoost =
         (c.ticketPromoBoostWeeks ?? 0) > 0
           ? Math.round((30_000 + c.stadiumLevel * 26_000) * presMult)
           : 0;
       const playedHome = recentMatches.some((m) => m.homeId === c.id);
       const matchdayRevenue = playedHome
-        ? Math.round(
-            (c.division === 1 ? 140_000 : c.division === 2 ? 64_000 : 34_000) *
-              (0.65 + c.stadiumLevel * 0.35) *
-              (0.7 + (c.fanSatisfaction / 100) * 0.6) *
-              presMult
-          )
+        ? ticketEco.matchdayRevenue
         : Math.round((c.division === 1 ? 28_000 : 14_000) * c.stadiumLevel * presMult);
 
       const sponsorWithPres = Math.round((c.weeklySponsor + (c.weeklyPromoIncome ?? 0)) * presMult);
@@ -690,7 +707,7 @@ export function advanceWeek(state: GameState): GameState {
             season: state.season,
             week: nextWeek,
             label: playedHome
-              ? `Bilheteria + Receitas - Folha (${c.shortName})`
+              ? `Bilheteria (${ticketEco.occupancyPct}% • R$${ticketEco.price}) + Receitas - Folha (${c.shortName})`
               : `Balanço semanal do clube (${c.shortName})`,
             amount: clubNet,
             scope: 'club' as const,
@@ -698,14 +715,18 @@ export function advanceWeek(state: GameState): GameState {
           ...financeLogs,
         ];
       }
+      const nextFanSat = clamp(
+        c.fanSatisfaction +
+          (playedHome ? ticketEco.weeklyFanDelta : 0) +
+          (c.president && nextWeek % 4 === 0 ? c.president.fanBonus : 0),
+        10,
+        100
+      );
       return {
         ...c,
         cash: c.cash + clubNet,
         ticketPromoBoostWeeks: Math.max(0, (c.ticketPromoBoostWeeks ?? 0) - 1),
-        fanSatisfaction:
-          c.president && nextWeek % 4 === 0
-            ? clamp(c.fanSatisfaction + c.president.fanBonus, 0, 100)
-            : c.fanSatisfaction,
+        fanSatisfaction: nextFanSat,
       };
     });
   }
@@ -713,9 +734,13 @@ export function advanceWeek(state: GameState): GameState {
   // 5. Mid-season OVR growth for hot young players & Loyalty check for clients
   let clientsLost = state.agent.clientsLost;
   players = players.map((p) => {
-    let nextP = p;
-    // Young players with good form can tick +1 OVR during the season
-    if (p.age <= 22 && p.ovr < p.pot && p.form >= 76 && Math.random() < 0.06) {
+    let nextP =
+      (p.motivatedWeeks ?? 0) > 0
+        ? { ...p, motivatedWeeks: Math.max(0, (p.motivatedWeeks ?? 0) - 1) }
+        : p;
+    // Young players with good form (or motivated by agent!) can tick +1 OVR during the season
+    const growthChance = (p.motivatedWeeks ?? 0) > 0 ? 0.16 : 0.06;
+    if (p.age <= 24 && p.ovr < p.pot && p.form >= 74 && Math.random() < growthChance) {
       const club = clubs.find((c) => c.id === p.clubId);
       const ctBonus = club ? club.trainingLevel * 0.015 : 0;
       if (Math.random() < 0.45 + ctBonus) {
@@ -845,7 +870,21 @@ export function advanceWeek(state: GameState): GameState {
     horseBetDoneThisWeek: false,
     partyHostedThisWeek: false,
     lotteryPlayedThisWeek: false,
+    f1BetDoneThisWeek: false,
+    racingTeam: state.racingTeam
+      ? {
+          ...state.racingTeam,
+          racedThisWeek: false,
+          cars: state.racingTeam.cars.map((car) => ({ ...car, upgradedThisWeek: false })),
+        }
+      : state.racingTeam,
+    nationalTeamPresidency: state.nationalTeamPresidency
+      ? { ...state.nationalTeamPresidency, friendlyDoneThisWeek: false }
+      : null,
   };
+
+  // V8: Process weekly Side Businesses (profit/loss, attention decay & business bankruptcy!)
+  nextState = processWeeklySideBusinesses(nextState);
 
   // V6: Process personal vices (alcohol/smoking) & bankruptcy check!
   nextState = processWeeklyVicesAndBankruptcy(nextState);
@@ -937,12 +976,15 @@ export function advanceWeek(state: GameState): GameState {
     }
   }
 
-  // Trigger Narrative RPG Event
+  // Trigger Narrative RPG Event (V8: record templateId immediately so it NEVER repeats in the same season!)
   const weeklyEvent = maybeGenerateWeeklyEvent(nextState);
   if (weeklyEvent) {
     nextState = {
       ...nextState,
       activeEvent: weeklyEvent,
+      usedEventTemplatesThisSeason: Array.from(
+        new Set([...(nextState.usedEventTemplatesThisSeason ?? []), weeklyEvent.templateId])
+      ),
     };
   }
 
@@ -1162,10 +1204,30 @@ export function startNextSeason(state: GameState): GameState {
     })
     .filter((sp) => sp.seasonsRemaining > 0);
 
+  // V8: End 2-year National Team Presidency term if reached endSeason!
+  const natPresEnded =
+    state.nationalTeamPresidency && nextSeason >= state.nationalTeamPresidency.endSeason
+      ? state.nationalTeamPresidency
+      : null;
+  const nextNatPres = natPresEnded ? null : state.nationalTeamPresidency;
+  if (natPresEnded) {
+    milestones = [
+      {
+        season: state.season,
+        week: 32,
+        text: `Encerrou mandato de 2 anos como Presidente da ${natPresEnded.nationName} (${natPresEnded.matchesWon}V em ${natPresEnded.matchesPlayed}J, ${natPresEnded.trophies} taça(s))!`,
+      },
+      ...milestones,
+    ];
+  }
+
   return {
     ...state,
     season: nextSeason,
     week: 1,
+    usedEventTemplatesThisSeason: [], // Fresh season: all random events available 1x again!
+    nationalTeamPresidency: nextNatPres,
+    f1BetDoneThisWeek: false,
     agent: {
       ...state.agent,
       age: (state.agent.age ?? 28) + 1,
@@ -1890,11 +1952,8 @@ export function getClubWeeklyNetEstimate(club: Club, players: Player[]): {
     squad.reduce((s, p) => s + p.monthlyWage / 4, 0) + club.coach.monthlyWage / 4 + presWage
   );
   const presMult = 1 + (club.president?.commercialBonus ?? 0);
-  const avgMatchday = Math.round(
-    (club.division === 1 ? 85_000 : club.division === 2 ? 40_000 : 22_000) *
-      (0.65 + club.stadiumLevel * 0.35) *
-      presMult
-  );
+  const ticketEco = computeTicketEconomics(club);
+  const avgMatchday = Math.round(ticketEco.matchdayRevenue * 0.55);
   const promoBoost =
     (club.ticketPromoBoostWeeks ?? 0) > 0
       ? Math.round((30_000 + club.stadiumLevel * 26_000) * presMult)

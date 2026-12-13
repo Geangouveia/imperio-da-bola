@@ -58,7 +58,9 @@ export const ClubPurchaseOverlay: React.FC<ClubPurchaseOverlayProps> = ({
       <div className="relative w-full max-w-[400px] bg-[#101824] border border-amber-500/50 rounded-2xl p-6 text-center shadow-2xl animate-slide-up">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[11px] font-black uppercase tracking-wider mb-4">
           <Crown className="w-3.5 h-3.5" />
-          Aquisição Concluída • 100% SAF
+          {state.lastBuyoutVoteResult?.approved && state.lastBuyoutVoteResult.clubId === club.id
+            ? `Votação Aprovada (${state.lastBuyoutVoteResult.yesPct}%) • 100% SAF`
+            : 'Aquisição Concluída • 100% SAF'}
         </div>
 
         {/* Crest + Pulsing Stadium Ring */}

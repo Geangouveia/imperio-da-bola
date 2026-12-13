@@ -21,6 +21,7 @@ import { Club, Division, GameState, Player } from '../engine/types';
 import {
   findAnyClub,
   formatMoney,
+  getAbsoluteWeek,
   getClubSquadOvr,
   getDivisionLetter,
   getOvrBadgeStyle,
@@ -31,6 +32,10 @@ import {
 import { getClubSponsorshipCost } from '../engine/v3Systems';
 import { getClubOwnershipMinRep } from '../engine/v6Systems';
 import { CLUB_REVENUE_CAMPAIGNS, ClubRevenueCampaign } from '../engine/v7Systems';
+import {
+  computeTicketEconomics,
+  NATIONAL_TEAMS_CATALOG,
+} from '../engine/v8Systems';
 import { getNegotiationBlockKey } from '../engine/negotiation';
 import {
   getClubWeeklyNetEstimate,
@@ -58,6 +63,11 @@ interface ClubTabProps {
   onHireClubPresident: (presidentId: string) => void;
   onDismissClubPresident: () => void;
   onRunClubRevenueCampaign: (campaignId: ClubRevenueCampaign['id']) => void;
+  onSetTicketPrice: (price: number) => void;
+  onProposeBuyoutVote: (clubId: string) => void;
+  onRunNationalTeamElection: (nationId: string) => void;
+  onOrganizeNationalTeamMatch: (kind: 'friendly' | 'tournament') => void;
+  onResignNationalTeam: () => void;
 }
 
 const STADIUM_CAPACITIES: Record<number, string> = {
@@ -88,6 +98,11 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   onHireClubPresident,
   onDismissClubPresident,
   onRunClubRevenueCampaign,
+  onSetTicketPrice,
+  onProposeBuyoutVote,
+  onRunNationalTeamElection,
+  onOrganizeNationalTeamMatch,
+  onResignNationalTeam,
 }) => {
   const ownedClub = state.ownedClubId
     ? state.clubs.find((c) => c.id === state.ownedClubId) ?? null
@@ -98,7 +113,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   const [presidentSubTab, setPresidentSubTab] = useState<
     'overview' | 'events' | 'president' | 'squad' | 'buy' | 'coach' | 'market_clubs'
   >('overview');
-  const [clubDivFilter, setClubDivFilter] = useState<Division | 'giants'>(4);
+  const [clubDivFilter, setClubDivFilter] = useState<Division | 'giants' | 'nations'>(4);
   const [posFilter, setPosFilter] = useState<string>('ALL');
   const [confirmInviteId, setConfirmInviteId] = useState<string | null>(null);
   const [confirmResign, setConfirmResign] = useState(false);
@@ -308,7 +323,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
     const investedClubs = state.clubs.filter((c) => c.sharesOwned > 0 && c.sharesOwned < 100);
     const controlledClubs = state.clubs.filter((c) => state.ownedClubIds.includes(c.id));
     const list =
-      clubDivFilter === 'giants'
+      clubDivFilter === 'giants' || clubDivFilter === 'nations'
         ? []
         : state.clubs
             .filter((c) => c.division === clubDivFilter)
@@ -401,15 +416,16 @@ export const ClubTab: React.FC<ClubTabProps> = ({
           </div>
         )}
 
-        {/* Filter Pills: Série D / C / B / A / Gigantes */}
-        <div className="grid grid-cols-5 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800">
+        {/* Filter Pills: Série D / C / B / A / Gigantes / Seleções */}
+        <div className="grid grid-cols-3 gap-1 bg-[#0e1623] p-1 rounded-2xl border border-slate-800">
           {(
             [
               { v: 4, l: 'Série D' },
               { v: 3, l: 'Série C' },
               { v: 2, l: 'Série B' },
               { v: 1, l: 'Série A' },
-              { v: 'giants', l: '👑 Gigantes' },
+              { v: 'giants', l: 'Gigantes' },
+              { v: 'nations', l: 'Seleções (2a)' },
             ] as const
           ).map((f) => (
             <button
@@ -417,9 +433,11 @@ export const ClubTab: React.FC<ClubTabProps> = ({
               onClick={() => setClubDivFilter(f.v)}
               className={`py-2 px-1 rounded-xl text-[10px] font-extrabold transition cursor-pointer ${
                 clubDivFilter === f.v
-                  ? f.v === 'giants'
-                    ? 'bg-sky-400 text-slate-950'
-                    : 'bg-amber-400 text-slate-950'
+                  ? f.v === 'nations'
+                    ? 'bg-emerald-600 text-white'
+                    : f.v === 'giants'
+                      ? 'bg-sky-500 text-slate-950'
+                      : 'bg-amber-400 text-slate-950'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -428,8 +446,120 @@ export const ClubTab: React.FC<ClubTabProps> = ({
           ))}
         </div>
 
-        {/* GIANT PRESIDENT INVITES (MANCHESTER CITY, REAL MADRID, PSG, FLAMENGO...) */}
-        {clubDivFilter === 'giants' ? (
+        {/* SELEÇÕES NACIONAIS — ELEIÇÃO PARA PRESIDENTE POR 2 ANOS! */}
+        {clubDivFilter === 'nations' ? (
+          <div className="space-y-3">
+            {state.nationalTeamPresidency ? (
+              <div className="bg-[#101927] border-2 border-emerald-500/45 rounded-2xl p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[10px] font-black uppercase tracking-wider text-emerald-400">
+                      {state.nationalTeamPresidency.flag} Presidente Eleito • {state.nationalTeamPresidency.federationName}
+                    </div>
+                    <h3 className="text-lg font-black text-white mt-0.5">
+                      {state.nationalTeamPresidency.nationName}
+                    </h3>
+                    <div className="text-xs text-slate-400">
+                      Mandato de 2 anos: {state.nationalTeamPresidency.startSeason}–{state.nationalTeamPresidency.endSeason} • Salário{' '}
+                      <strong className="text-emerald-400">{formatMoney(state.nationalTeamPresidency.weeklySalary)}/sem</strong>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-black">
+                    {state.nationalTeamPresidency.approval}% aprov.
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-center bg-slate-900 rounded-xl p-2.5 border border-slate-800 text-xs">
+                  <div>
+                    <div className="text-[9px] text-slate-400 uppercase">Jogos</div>
+                    <div className="font-black text-white tabular-nums">{state.nationalTeamPresidency.matchesPlayed}</div>
+                  </div>
+                  <div>
+                    <div className="text-[9px] text-slate-400 uppercase">Vitórias</div>
+                    <div className="font-black text-emerald-400 tabular-nums">{state.nationalTeamPresidency.matchesWon}</div>
+                  </div>
+                  <div>
+                    <div className="text-[9px] text-slate-400 uppercase">Taças</div>
+                    <div className="font-black text-amber-300 tabular-nums">{state.nationalTeamPresidency.trophies}</div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    disabled={state.nationalTeamPresidency.friendlyDoneThisWeek}
+                    onClick={() => onOrganizeNationalTeamMatch('friendly')}
+                    className="py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[11px] font-black cursor-pointer"
+                  >
+                    Amistoso Data FIFA
+                  </button>
+                  <button
+                    disabled={state.nationalTeamPresidency.friendlyDoneThisWeek}
+                    onClick={() => onOrganizeNationalTeamMatch('tournament')}
+                    className="py-2.5 px-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black cursor-pointer"
+                  >
+                    Torneio Internacional
+                  </button>
+                </div>
+
+                <button
+                  onClick={onResignNationalTeam}
+                  className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-rose-300 text-[11px] font-bold cursor-pointer"
+                >
+                  Renunciar à Presidência da {state.nationalTeamPresidency.federationName}
+                </button>
+              </div>
+            ) : (
+              <div className="bg-[#101927] border border-emerald-500/30 rounded-2xl p-3.5 text-xs text-slate-300 leading-relaxed">
+                <strong className="text-emerald-400">Presidência de Seleções (Mandato de 2 Anos):</strong> Candidate-se na eleição das federações! Se eleito na votação, você acumula o cargo junto com sua agência, ganha salário da confederação, organiza jogos internacionais e valoriza seus atletas!
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              {NATIONAL_TEAMS_CATALOG.map((nat) => {
+                const repOk = state.agent.reputation >= nat.minReputation;
+                const cashOk = state.agent.cash >= nat.campaignCost;
+                const cdSeason = state.nationalTeamElectionCooldowns?.[nat.id] ?? 0;
+                const blocked = cdSeason > state.season;
+                const canRun = repOk && cashOk && !blocked && !state.nationalTeamPresidency;
+                return (
+                  <div key={nat.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-black text-white">
+                          {nat.flag} {nat.nationName} ({nat.federationName})
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          Mandato 2 anos • Salário <strong className="text-emerald-400">{formatMoney(nat.weeklySalary)}/sem</strong>
+                        </div>
+                      </div>
+                      <div className="text-right text-[10px]">
+                        <div className={repOk ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                          Rep {nat.minReputation}+
+                        </div>
+                        <div className="text-amber-300 font-black tabular-nums">
+                          Campanha {formatMoney(nat.campaignCost)}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      disabled={!canRun}
+                      onClick={() => onRunNationalTeamElection(nat.id)}
+                      className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-black cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {state.nationalTeamPresidency
+                        ? 'Já preside uma Seleção'
+                        : blocked
+                          ? `Derrota recente — Tentar em ${cdSeason}`
+                          : !repOk
+                            ? `Requer Reputação ${nat.minReputation}`
+                            : `Candidatar-se na Votação da ${nat.federationName}`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : clubDivFilter === 'giants' ? (
           <div className="space-y-3">
             <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3 flex items-start gap-2 text-[11px] text-rose-200">
               <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
@@ -531,6 +661,9 @@ export const ClubTab: React.FC<ClubTabProps> = ({
               const repOk = state.agent.reputation >= minRep;
               const isSponsored = state.clubSponsorships.some((s) => s.clubId === club.id);
               const sponsorInfo = getClubSponsorshipCost(club.division);
+              const nowAbs = getAbsoluteWeek(state.season, state.week);
+              const voteCd = (state.clubBuyoutCooldowns?.[club.id] ?? 0) - nowAbs;
+              const voteBlocked = voteCd > 0;
 
               return (
                 <div
@@ -594,13 +727,15 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                           +10% ({formatMoney(tenPct)})
                         </button>
                         <button
-                          disabled={!repOk || state.agent.cash < buyAllCost}
-                          onClick={() => onBuyShares(club.id, remainingPct)}
+                          disabled={!repOk || state.agent.cash < buyAllCost || voteBlocked}
+                          onClick={() => onProposeBuyoutVote(club.id)}
                           className="py-2 px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black transition cursor-pointer disabled:cursor-not-allowed"
                         >
-                          {!repOk
-                            ? `Requer Rep ${minRep}`
-                            : `Comprar 100% (${formatMoney(buyAllCost)})`}
+                          {voteBlocked
+                            ? `Rejeitado (${voteCd}s)`
+                            : !repOk
+                              ? `Requer Rep ${minRep}`
+                              : `Votar Compra 100% (${formatMoney(buyAllCost)})`}
                         </button>
                       </div>
                       {!isSponsored && !state.agent.agencyResigned && (
@@ -791,9 +926,83 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         ))}
       </div>
 
-      {/* ===== RECEITAS SEMANAIS, PROMOÇÕES DE TORCIDA & SHOWS ===== */}
+      {/* ===== RECEITAS SEMANAIS, PREÇO DO INGRESSO, PROMOÇÕES & SHOWS ===== */}
       {presidentSubTab === 'events' && (
         <div className="space-y-3">
+          {/* V8: CONTROLE DO PREÇO DO INGRESSO PELO DONO DO CLUBE! */}
+          {!exec && (() => {
+            const eco = computeTicketEconomics(managedDomesticClub);
+            return (
+              <div className="bg-[#101927] border border-amber-500/40 rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <Ticket className="w-4 h-4" />
+                    Preço do Ingresso no Estádio
+                  </div>
+                  <span className="text-sm font-black text-white tabular-nums">
+                    R$ {eco.price}
+                  </span>
+                </div>
+
+                <input
+                  type="range"
+                  min={20}
+                  max={220}
+                  step={5}
+                  value={eco.price}
+                  onChange={(e) => onSetTicketPrice(Number(e.target.value))}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[
+                    { label: 'Popular', val: Math.max(20, Math.round((eco.idealPrice * 0.65) / 5) * 5) },
+                    { label: 'Ideal', val: eco.idealPrice },
+                    { label: 'Alto', val: Math.round((eco.idealPrice * 1.35) / 5) * 5 },
+                    { label: 'VIP', val: Math.min(220, Math.round((eco.idealPrice * 1.8) / 5) * 5) },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      onClick={() => onSetTicketPrice(preset.val)}
+                      className={`py-1.5 rounded-lg text-[10px] font-black cursor-pointer ${
+                        eco.price === preset.val
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-slate-900 border border-slate-800 text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      {preset.label} (R${preset.val})
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-center bg-slate-900 rounded-xl p-2.5 border border-slate-800 text-[11px]">
+                  <div>
+                    <div className="text-[9px] text-slate-400 uppercase">Ocupação</div>
+                    <div className={`font-black tabular-nums ${eco.occupancyPct >= 80 ? 'text-emerald-400' : eco.occupancyPct < 50 ? 'text-rose-400' : 'text-amber-300'}`}>
+                      {eco.occupancyPct}%
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[9px] text-slate-400 uppercase">Público Est.</div>
+                    <div className="font-black text-white tabular-nums">
+                      {eco.attendance.toLocaleString('pt-BR')}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[9px] text-slate-400 uppercase">Bilheteria/Jogo</div>
+                    <div className="font-black text-emerald-400 tabular-nums">
+                      {formatMoney(eco.matchdayRevenue)}
+                    </div>
+                  </div>
+                </div>
+                <div className="text-[10px] text-slate-400 flex items-center justify-between">
+                  <span>Clima arquibancada: <strong className="text-slate-200">{eco.statusLabel}</strong></span>
+                  <span>Ideal Série {getDivisionLetter(managedDomesticClub.division)}: R$ {eco.idealPrice}</span>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Interactive Weekly Revenue & Attendance Campaigns (V7!) */}
           <div className="bg-[#101927] border border-emerald-500/35 rounded-2xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">

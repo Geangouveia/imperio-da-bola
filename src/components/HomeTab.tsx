@@ -18,6 +18,7 @@ import {
   getSeasonPhase,
   sortLeagueTable,
 } from '../engine/format';
+import { estimateSideBusinessesWeeklyNet } from '../engine/v8Systems';
 import { ClubBadge } from './ClubBadge';
 
 interface HomeTabProps {
@@ -70,6 +71,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const staffCost = (state.agent.staff ?? []).reduce((s, st) => s + st.weeklySalary, 0);
   const sponsorAgency = state.agencySponsors.reduce((s, sp) => s + sp.weeklyIncome, 0);
   const bettingCoProfit = state.bettingCompany?.owned ? state.bettingCompany.weeklyProfit : 0;
+  const sideBizNet = estimateSideBusinessesWeeklyNet(state);
+  const f1Net = state.racingTeam?.owned
+    ? state.racingTeam.weeklySponsor - state.racingTeam.weeklyUpkeep
+    : 0;
+  const natTeamSalary = state.nationalTeamPresidency?.weeklySalary ?? 0;
   const viceEst =
     (state.agent.vices?.alcoholAddicted ? 50_000 : 0) +
     (state.agent.vices?.smokingAddicted ? 18_000 : 0);
@@ -82,6 +88,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     sponsorComm +
     sponsorAgency +
     bettingCoProfit +
+    sideBizNet +
+    f1Net +
+    natTeamSalary +
     shareDividends +
     assetRent +
     execSalary -
@@ -91,6 +100,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     harasUpkeep -
     viceEst -
     loanEst;
+
+  const bizAtRisk = (state.sideBusinesses ?? []).filter((b) => b.attention < 35 || b.health < 40).length;
 
   const clubMap = new Map(state.clubs.map((c) => [c.id, c]));
   const ownedSet = new Set(state.ownedClubIds ?? []);
@@ -184,6 +195,15 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               Vício ativo (-{formatMoney(viceEst)}/s)
             </button>
           )}
+          {bizAtRisk > 0 && (
+            <button
+              onClick={() => onGoToTab('agency')}
+              className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 cursor-pointer"
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              {bizAtRisk} empresa(s) precisando de atenção!
+            </button>
+          )}
           {state.activeBets.length > 0 && (
             <button
               onClick={() => onGoToTab('agency')}
@@ -256,6 +276,26 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           </div>
         </button>
       </div>
+
+      {/* National Team Presidency Banner if elected */}
+      {state.nationalTeamPresidency && (
+        <button
+          onClick={() => onGoToTab('club')}
+          className="w-full text-left rounded-2xl bg-[#101927] border border-emerald-500/45 p-3 flex items-center justify-between gap-2 hover:border-emerald-400 transition cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="text-[10px] font-black uppercase tracking-wider text-emerald-400">
+              {state.nationalTeamPresidency.flag} Presidente da {state.nationalTeamPresidency.federationName} (Mandato até {state.nationalTeamPresidency.endSeason})
+            </div>
+            <div className="text-sm font-black text-white truncate">
+              {state.nationalTeamPresidency.nationName} • Aprovação {state.nationalTeamPresidency.approval}%
+            </div>
+          </div>
+          <span className="text-xs font-black text-emerald-400 tabular-nums shrink-0">
+            +{formatMoney(state.nationalTeamPresidency.weeklySalary)}/s
+          </span>
+        </button>
+      )}
 
       {/* Hybrid Goal Banner: Executive President OR Owned Club(s) OR Next Club Target */}
       {execClub && state.executivePresidency ? (

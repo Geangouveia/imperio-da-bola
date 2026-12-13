@@ -91,6 +91,24 @@ import {
   hireClubPresidentAction,
   runClubRevenueCampaignAction,
 } from './engine/v7Systems';
+import {
+  betOnFormula1Action,
+  buyRacingCarAction,
+  clearBuyoutVoteResult,
+  closeSideBusinessAction,
+  investInSideBusinessAction,
+  manageSideBusinessAction,
+  openOrUpgradeRacingTeamAction,
+  openSideBusinessAction,
+  organizeNationalTeamMatchAction,
+  proposeClubBuyoutVoteAction,
+  raceOwnF1CarAction,
+  resignNationalTeamPresidentAction,
+  runForNationalTeamPresidentAction,
+  setClubTicketPriceAction,
+  startPlayerDeepTalkAction,
+  upgradeRacingCarAction,
+} from './engine/v8Systems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -437,6 +455,7 @@ export function App() {
             <ClientsTab
               state={state}
               onTalk={(id, topic) => runFeedbackAction((p) => talkToClientAction(p, id, topic))}
+              onDeepTalk={(id) => runFeedbackAction((p) => startPlayerDeepTalkAction(p, id))}
               onOfferToMarket={(id) => runFeedbackAction((p) => offerClientToMarketAction(p, id))}
               onStartRenewal={handleStartRenewal}
               onReleaseClient={handleReleaseClient}
@@ -486,6 +505,11 @@ export function App() {
               onHireClubPresident={(pid) => runFeedbackAction((p) => hireClubPresidentAction(p, pid))}
               onDismissClubPresident={() => runFeedbackAction((p) => dismissClubPresidentAction(p))}
               onRunClubRevenueCampaign={(cid) => runFeedbackAction((p) => runClubRevenueCampaignAction(p, cid))}
+              onSetTicketPrice={(price) => runFeedbackAction((p) => setClubTicketPriceAction(p, price))}
+              onProposeBuyoutVote={(cid) => runFeedbackAction((p) => proposeClubBuyoutVoteAction(p, cid))}
+              onRunNationalTeamElection={(nid) => runFeedbackAction((p) => runForNationalTeamPresidentAction(p, nid))}
+              onOrganizeNationalTeamMatch={(k) => runFeedbackAction((p) => organizeNationalTeamMatchAction(p, k))}
+              onResignNationalTeam={() => runFeedbackAction((p) => resignNationalTeamPresidentAction(p))}
             />
           )}
 
@@ -524,6 +548,15 @@ export function App() {
               onHaveChild={() => runFeedbackAction((p) => haveChildAction(p))}
               onSucceedCompany={(mode, tid) => runFeedbackAction((p) => succeedCompanyAction(p, mode, tid))}
               onEnterOwnHorseRace={(hid, stake) => runFeedbackAction((p) => enterOwnHorseInBettingRaceAction(p, hid, stake))}
+              onOpenSideBusiness={(sec, name) => runFeedbackAction((p) => openSideBusinessAction(p, sec, name))}
+              onManageSideBusiness={(bid) => runFeedbackAction((p) => manageSideBusinessAction(p, bid))}
+              onInvestSideBusiness={(bid) => runFeedbackAction((p) => investInSideBusinessAction(p, bid))}
+              onCloseSideBusiness={(bid) => runFeedbackAction((p) => closeSideBusinessAction(p, bid))}
+              onOpenOrUpgradeRacingTeam={(name) => runFeedbackAction((p) => openOrUpgradeRacingTeamAction(p, name))}
+              onBuyRacingCar={(cid) => runFeedbackAction((p) => buyRacingCarAction(p, cid))}
+              onUpgradeRacingCar={(cid, part) => runFeedbackAction((p) => upgradeRacingCarAction(p, cid, part))}
+              onBetFormula1={(idx, stake) => runFeedbackAction((p) => betOnFormula1Action(p, idx, stake))}
+              onRaceOwnF1Car={(cid, stake) => runFeedbackAction((p) => raceOwnF1CarAction(p, cid, stake))}
               onImportSaveText={handleImportSaveText}
               onToast={showToast}
             />
@@ -568,10 +601,48 @@ export function App() {
         </nav>
 
         {/* Modals & Overlays */}
+        {state.lastBuyoutVoteResult && !state.lastBuyoutVoteResult.approved && (
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+            <div className="w-full max-w-[390px] bg-[#101927] border-2 border-rose-500/50 rounded-2xl p-5 space-y-3.5 text-center shadow-2xl animate-slide-up">
+              <div className="text-[11px] font-black uppercase tracking-widest text-rose-400">
+                Resultado da Assembleia de Sócios
+              </div>
+              <h3 className="text-xl font-black text-white">
+                Compra Rejeitada — {state.lastBuyoutVoteResult.clubName}
+              </h3>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-2.5">
+                  <div className="text-[10px] text-slate-400 uppercase">A Favor</div>
+                  <div className="text-lg font-black text-emerald-400 tabular-nums">
+                    {state.lastBuyoutVoteResult.yesPct}%
+                  </div>
+                </div>
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-2.5">
+                  <div className="text-[10px] text-slate-400 uppercase">Contra</div>
+                  <div className="text-lg font-black text-rose-400 tabular-nums">
+                    {state.lastBuyoutVoteResult.noPct}%
+                  </div>
+                </div>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {state.lastBuyoutVoteResult.summary}
+              </p>
+              <button
+                onClick={() => setState((prev) => (prev ? clearBuyoutVoteResult(prev) : prev))}
+                className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer"
+              >
+                Entendido
+              </button>
+            </div>
+          </div>
+        )}
+
         {state.lastPurchasedClubId && (
           <ClubPurchaseOverlay
             state={state}
-            onDismiss={() => setState((prev) => (prev ? clearPurchaseAnimation(prev) : prev))}
+            onDismiss={() =>
+              setState((prev) => (prev ? clearBuyoutVoteResult(clearPurchaseAnimation(prev)) : prev))
+            }
           />
         )}
 
