@@ -67,6 +67,7 @@ import {
   computeTicketEconomics,
   processWeeklySideBusinesses,
 } from './v8Systems';
+import { generateClubSponsorOffersForClub } from './v9Systems';
 
 function simulateMatch(
   home: Club,
@@ -440,7 +441,12 @@ export function computeSeasonSummary(state: GameState): SeasonAwardSummary {
 }
 
 export function advanceWeek(state: GameState): GameState {
-  if (state.activeEvent || state.activeNegotiation || state.seasonSummary) {
+  if (
+    state.activeEvent ||
+    state.activeNegotiation ||
+    state.seasonSummary ||
+    (state.activePlayerChat && state.activePlayerChat.context === 'wage_debate')
+  ) {
     return state;
   }
 
@@ -698,7 +704,10 @@ export function advanceWeek(state: GameState): GameState {
         ? ticketEco.matchdayRevenue
         : Math.round((c.division === 1 ? 28_000 : 14_000) * c.stadiumLevel * presMult);
 
-      const sponsorWithPres = Math.round((c.weeklySponsor + (c.weeklyPromoIncome ?? 0)) * presMult);
+      const dealsWeekly = (c.sponsorDeals ?? []).reduce((s, d) => s + d.weeklyIncome, 0);
+      const sponsorWithPres = Math.round(
+        (c.weeklySponsor + (c.weeklyPromoIncome ?? 0) + dealsWeekly) * presMult
+      );
       const clubNet = matchdayRevenue + promoBoost + sponsorWithPres - weeklyWages;
       if (playedHome || nextWeek % 4 === 0) {
         financeLogs = [
@@ -707,7 +716,7 @@ export function advanceWeek(state: GameState): GameState {
             season: state.season,
             week: nextWeek,
             label: playedHome
-              ? `Bilheteria (${ticketEco.occupancyPct}% • R$${ticketEco.price}) + Receitas - Folha (${c.shortName})`
+              ? `Bilheteria (${ticketEco.occupancyPct}% • R$${ticketEco.price}) + Patrocínios - Folha (${c.shortName})`
               : `Balanço semanal do clube (${c.shortName})`,
             amount: clubNet,
             scope: 'club' as const,
@@ -722,9 +731,46 @@ export function advanceWeek(state: GameState): GameState {
         10,
         100
       );
+
+      // V9: Advance New Stadium Construction weekly until inauguration!
+      let nextProject = c.newStadiumProject ?? null;
+      let nextCustomName = c.customStadiumName;
+      let nextCustomCap = c.customStadiumCapacity;
+      let nextStadLv = c.stadiumLevel;
+      let nextVal = c.valuation;
+      if (nextProject && nextProject.stage === 'building') {
+        const rem = nextProject.weeksRemaining - 1;
+        if (rem <= 0) {
+          nextCustomName = nextProject.arenaName;
+          nextCustomCap = nextProject.targetCapacity;
+          nextStadLv = 5;
+          nextVal = c.valuation + Math.round(nextProject.buildCost * 0.95);
+          nextProject = { ...nextProject, stage: 'completed', weeksRemaining: 0 };
+          news = [
+            {
+              id: uid('news'),
+              season: state.season,
+              week: nextWeek,
+              category: 'clube' as const,
+              highlight: true,
+              headline: `INAUGURAÇÃO HISTÓRICA! ${nextCustomName} (${nextCustomCap.toLocaleString('pt-BR')} lugares) abre as portas no ${c.name}!`,
+              body: `A nova arena própria do ${c.name} foi concluída! A capacidade do estádio explodiu e o valor de mercado do clube disparou!`,
+            },
+            ...news,
+          ];
+        } else {
+          nextProject = { ...nextProject, weeksRemaining: rem };
+        }
+      }
+
       return {
         ...c,
         cash: c.cash + clubNet,
+        valuation: nextVal,
+        stadiumLevel: nextStadLv,
+        customStadiumName: nextCustomName,
+        customStadiumCapacity: nextCustomCap,
+        newStadiumProject: nextProject,
         ticketPromoBoostWeeks: Math.max(0, (c.ticketPromoBoostWeeks ?? 0) - 1),
         fanSatisfaction: nextFanSat,
       };
@@ -806,12 +852,14 @@ export function advanceWeek(state: GameState): GameState {
     ];
   }
 
-  // V7: Update Europe Leagues AND distribute real European goals/assists for Top Scorers!
+  // V9: Update Europe Leagues, distribute European goals/assists AND save weekly European match scores!
   let nextEuropeClubs = state.europeClubs;
+  let europeRecentMatches = state.europeRecentMatches ?? [];
   if (phase.matchRound !== null) {
     const euroSim = simulateEuropeWeek(state.europeClubs, players);
     nextEuropeClubs = euroSim.europeClubs;
     players = euroSim.players;
+    europeRecentMatches = euroSim.recentMatches;
   }
 
   const nextHorses = state.horses.map((h) => ({
@@ -846,6 +894,13 @@ export function advanceWeek(state: GameState): GameState {
     },
     clubs,
     europeClubs: nextEuropeClubs,
+    europeRecentMatches,
+    clubSponsorOffers:
+      state.ownedClubId && ((state.clubSponsorOffers?.length ?? 0) < 3 || nextWeek % 6 === 1)
+        ? generateClubSponsorOffersForClub(
+            clubs.find((c) => c.id === state.ownedClubId) ?? clubs[0]
+          )
+        : state.clubSponsorOffers ?? [],
     players,
     loans: nextLoans,
     horses: nextHorses,
@@ -1101,6 +1156,9 @@ export function startNextSeason(state: GameState): GameState {
       boardGoal,
       weeklySponsor:
         Math.round((prestige * prestige * (division === 1 ? 60 : 25)) / 1_000) * 1_000,
+      sponsorDeals: (c.sponsorDeals ?? [])
+        .map((d) => ({ ...d, seasonsRemaining: d.seasonsRemaining - 1 }))
+        .filter((d) => d.seasonsRemaining > 0),
       table: { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, points: 0 },
       lastResults: [],
     };
@@ -1958,7 +2016,10 @@ export function getClubWeeklyNetEstimate(club: Club, players: Player[]): {
     (club.ticketPromoBoostWeeks ?? 0) > 0
       ? Math.round((30_000 + club.stadiumLevel * 26_000) * presMult)
       : 0;
-  const fixedRev = Math.round((club.weeklySponsor + (club.weeklyPromoIncome ?? 0)) * presMult);
+  const dealsWeekly = (club.sponsorDeals ?? []).reduce((s, d) => s + d.weeklyIncome, 0);
+  const fixedRev = Math.round(
+    (club.weeklySponsor + (club.weeklyPromoIncome ?? 0) + dealsWeekly) * presMult
+  );
   const income = fixedRev + avgMatchday + promoBoost;
   return {
     income,

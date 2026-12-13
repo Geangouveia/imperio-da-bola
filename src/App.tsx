@@ -109,6 +109,18 @@ import {
   startPlayerDeepTalkAction,
   upgradeRacingCarAction,
 } from './engine/v8Systems';
+import {
+  buyStadiumLandAction,
+  closePlayerChatAction,
+  delegateSponsorsToPresidentAction,
+  generateClubSponsorOffersForClub,
+  openCareerChatAction,
+  resolveWageChatWithConcessionAction,
+  sendPlayerChatMessageAction,
+  signClubSponsorDealAction,
+  startNewStadiumConstructionAction,
+  upgradeClubExtraFacilityAction,
+} from './engine/v9Systems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -123,6 +135,7 @@ import { ClubSquadModal } from './components/ClubSquadModal';
 import { PresidencyCampaignModal } from './components/PresidencyCampaignModal';
 import { ClubPurchaseOverlay } from './components/ClubPurchaseOverlay';
 import { BankruptcyModal } from './components/BankruptcyModal';
+import { PlayerChatModal } from './components/PlayerChatModal';
 
 type TabId = 'home' | 'clients' | 'market' | 'club' | 'agency';
 const THEME_KEY = 'imperio_da_bola_theme';
@@ -456,6 +469,7 @@ export function App() {
               state={state}
               onTalk={(id, topic) => runFeedbackAction((p) => talkToClientAction(p, id, topic))}
               onDeepTalk={(id) => runFeedbackAction((p) => startPlayerDeepTalkAction(p, id))}
+              onOpenChat={(id) => runFeedbackAction((p) => openCareerChatAction(p, id))}
               onOfferToMarket={(id) => runFeedbackAction((p) => offerClientToMarketAction(p, id))}
               onStartRenewal={handleStartRenewal}
               onReleaseClient={handleReleaseClient}
@@ -510,6 +524,20 @@ export function App() {
               onRunNationalTeamElection={(nid) => runFeedbackAction((p) => runForNationalTeamPresidentAction(p, nid))}
               onOrganizeNationalTeamMatch={(k) => runFeedbackAction((p) => organizeNationalTeamMatchAction(p, k))}
               onResignNationalTeam={() => runFeedbackAction((p) => resignNationalTeamPresidentAction(p))}
+              onUpgradeExtraFacility={(f) => runFeedbackAction((p) => upgradeClubExtraFacilityAction(p, f))}
+              onBuyStadiumLand={(idx, name) => runFeedbackAction((p) => buyStadiumLandAction(p, idx, name))}
+              onStartStadiumBuild={() => runFeedbackAction((p) => startNewStadiumConstructionAction(p))}
+              onSignClubSponsorDeal={(off) => runFeedbackAction((p) => signClubSponsorDealAction(p, off))}
+              onDelegateSponsorsToPresident={() => runFeedbackAction((p) => delegateSponsorsToPresidentAction(p))}
+              onRefreshClubSponsorOffers={() =>
+                setState((prev) => {
+                  if (!prev || !prev.ownedClubId) return prev;
+                  const c = prev.clubs.find((x) => x.id === prev.ownedClubId);
+                  if (!c) return prev;
+                  showToast('Novas propostas de patrocínio chegaram à mesa!');
+                  return { ...prev, clubSponsorOffers: generateClubSponsorOffersForClub(c) };
+                })
+              }
             />
           )}
 
@@ -657,6 +685,21 @@ export function App() {
             onUseTactic={handleUseTactic}
             onClose={() =>
               setState((prev) => (prev ? closeNegotiation(prev) : prev))
+            }
+          />
+        )}
+
+        {state.activePlayerChat && !state.activeNegotiation && !state.bankrupt && (
+          <PlayerChatModal
+            state={state}
+            onSendMessage={(txt) =>
+              setState((prev) => (prev ? sendPlayerChatMessageAction(prev, txt) : prev))
+            }
+            onResolveConcession={(kind) =>
+              setState((prev) => (prev ? resolveWageChatWithConcessionAction(prev, kind) : prev))
+            }
+            onClose={() =>
+              setState((prev) => (prev ? closePlayerChatAction(prev) : prev))
             }
           />
         )}

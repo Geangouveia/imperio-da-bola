@@ -14,6 +14,7 @@ import { Division, EuropeLeagueId, GameState, OFFICE_CONFIG, Offer } from '../en
 import {
   findAnyClub,
   formatMoney,
+  getAvgRating,
   getOvrBadgeStyle,
   getPositionStyle,
   getTransferWindowStatus,
@@ -49,6 +50,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
   const [subTab, setSubTab] = useState<'offers' | 'scout' | 'brasil' | 'europa'>(initialSubTab);
   const [brasilView, setBrasilView] = useState<Division | 'copa'>(1);
   const [euroLeague, setEuroLeague] = useState<EuropeLeagueId>('ENG');
+  const [statMetric, setStatMetric] = useState<'goals' | 'assists' | 'rating'>('goals');
 
   const clubMap = new Map(state.clubs.map((c) => [c.id, c]));
   const playerMap = new Map(state.players.map((p) => [p.id, p]));
@@ -74,37 +76,41 @@ export const MarketTab: React.FC<MarketTabProps> = ({
       ? sortLeagueTable(state.clubs.filter((c) => c.division === brasilView))
       : [];
 
-  const topScorers =
+  const brasilPlayersInDiv =
     brasilView !== 'copa'
-      ? state.players
-          .filter(
-            (p) =>
-              p.clubId &&
-              clubMap.get(p.clubId)?.division === brasilView &&
-              p.seasonStats.goals > 0
-          )
-          .sort((a, b) =>
-            b.seasonStats.goals !== a.seasonStats.goals
-              ? b.seasonStats.goals - a.seasonStats.goals
-              : b.seasonStats.assists - a.seasonStats.assists
-          )
-          .slice(0, 6)
+      ? state.players.filter(
+          (p) => p.clubId && clubMap.get(p.clubId)?.division === brasilView && p.seasonStats.matches > 0
+        )
+      : [];
+
+  const topScorers = [...brasilPlayersInDiv]
+    .sort((a, b) =>
+      statMetric === 'goals'
+        ? b.seasonStats.goals - a.seasonStats.goals
+        : statMetric === 'assists'
+          ? b.seasonStats.assists - a.seasonStats.assists
+          : getAvgRating(b) - getAvgRating(a)
+    )
+    .slice(0, 6);
+
+  const divRecentMatches =
+    brasilView !== 'copa'
+      ? state.recentMatches.filter((m) => m.division === brasilView)
       : [];
 
   const euroClubIdsInLeague = new Set(
     state.europeClubs.filter((c) => c.league === euroLeague).map((c) => c.id)
   );
+  const euroClubMap = new Map(state.europeClubs.map((c) => [c.id, c]));
+  const euroRecentInLeague = (state.europeRecentMatches ?? []).filter((m) => m.league === euroLeague);
   const euroTopScorers = state.players
-    .filter(
-      (p) =>
-        p.clubId &&
-        euroClubIdsInLeague.has(p.clubId) &&
-        p.seasonStats.goals > 0
-    )
+    .filter((p) => p.clubId && euroClubIdsInLeague.has(p.clubId) && p.seasonStats.matches > 0)
     .sort((a, b) =>
-      b.seasonStats.goals !== a.seasonStats.goals
+      statMetric === 'goals'
         ? b.seasonStats.goals - a.seasonStats.goals
-        : b.seasonStats.assists - a.seasonStats.assists
+        : statMetric === 'assists'
+          ? b.seasonStats.assists - a.seasonStats.assists
+          : getAvgRating(b) - getAvgRating(a)
     )
     .slice(0, 6);
 
@@ -627,14 +633,64 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                 </table>
               </div>
 
-              {topScorers.length > 0 && (
-                <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                    Artilharia • Série {brasilView === 1 ? 'A' : brasilView === 2 ? 'B' : brasilView === 3 ? 'C' : 'D'}
+              {divRecentMatches.length > 0 && (
+                <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5 space-y-2">
+                  <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
+                    Resultados da Última Rodada • Série {brasilView === 1 ? 'A' : brasilView === 2 ? 'B' : brasilView === 3 ? 'C' : 'D'}
                   </h4>
+                  <div className="grid grid-cols-1 gap-1.5">
+                    {divRecentMatches.map((m, idx) => {
+                      const h = clubMap.get(m.homeId);
+                      const a = clubMap.get(m.awayId);
+                      return (
+                        <div key={idx} className="flex items-center justify-between bg-slate-900 rounded-xl px-2.5 py-1.5 text-xs border border-slate-800">
+                          <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                            <ClubBadge club={h} size="xs" />
+                            <span className="truncate font-semibold text-slate-200">{h?.shortName}</span>
+                          </div>
+                          <span className="px-2 py-0.5 rounded bg-slate-800 font-black text-white tabular-nums mx-2">
+                            {m.homeGoals} - {m.awayGoals}
+                          </span>
+                          <div className="flex items-center justify-end gap-1.5 flex-1 min-w-0">
+                            <span className="truncate font-semibold text-slate-200">{a?.shortName}</span>
+                            <ClubBadge club={a} size="xs" />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {topScorers.length > 0 && (
+                <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                      Destaques • Série {brasilView === 1 ? 'A' : brasilView === 2 ? 'B' : brasilView === 3 ? 'C' : 'D'}
+                    </h4>
+                    <div className="flex gap-1">
+                      {(
+                        [
+                          { id: 'goals', label: 'Gols' },
+                          { id: 'assists', label: 'Assist.' },
+                          { id: 'rating', label: 'Nota' },
+                        ] as const
+                      ).map((m) => (
+                        <button
+                          key={m.id}
+                          onClick={() => setStatMetric(m.id)}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                            statMetric === m.id ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="space-y-1.5">
                     {topScorers.map((p, idx) => (
-                      <div key={p.id} className="flex items-center justify-between text-xs py-1">
+                      <div key={p.id} className="flex items-center justify-between text-xs py-1 border-b border-slate-800/50 last:border-0">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="text-slate-500 font-bold w-4">{idx + 1}.</span>
                           <ClubBadge club={findAnyClub(state, p.clubId)} size="xs" />
@@ -643,7 +699,9 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                           </span>
                         </div>
                         <span className="font-black text-amber-300 tabular-nums shrink-0">
-                          {p.seasonStats.goals}G • {p.seasonStats.assists}A
+                          {statMetric === 'rating'
+                            ? `★ ${getAvgRating(p)}`
+                            : `${p.seasonStats.goals}G • ${p.seasonStats.assists}A`}
                         </span>
                       </div>
                     ))}
@@ -766,11 +824,62 @@ export const MarketTab: React.FC<MarketTabProps> = ({
             </table>
           </div>
 
-          {/* European League Top Scorers (Artilheiros Reais!) */}
-          <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5">
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-amber-300 mb-2">
-              Artilharia • {EUROPE_LEAGUE_NAMES[euroLeague].name}
-            </h4>
+          {/* European Recent Matches */}
+          {euroRecentInLeague.length > 0 && (
+            <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5 space-y-2">
+              <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-300">
+                Última Rodada • {EUROPE_LEAGUE_NAMES[euroLeague].name}
+              </h4>
+              <div className="space-y-1.5">
+                {euroRecentInLeague.map((m, idx) => {
+                  const h = euroClubMap.get(m.homeId);
+                  const a = euroClubMap.get(m.awayId);
+                  return (
+                    <div key={idx} className="flex items-center justify-between bg-slate-900 rounded-xl px-2.5 py-1.5 text-xs border border-slate-800">
+                      <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                        <ClubBadge club={h} size="xs" />
+                        <span className="truncate font-semibold text-slate-200">{h?.shortName}</span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded bg-slate-800 font-black text-white tabular-nums mx-2">
+                        {m.homeGoals} - {m.awayGoals}
+                      </span>
+                      <div className="flex items-center justify-end gap-1.5 flex-1 min-w-0">
+                        <span className="truncate font-semibold text-slate-200">{a?.shortName}</span>
+                        <ClubBadge club={a} size="xs" />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* European League Top Scorers / Assists / Ratings */}
+          <div className="bg-[#101927] border border-slate-800/90 rounded-2xl p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                Destaques • {EUROPE_LEAGUE_NAMES[euroLeague].name}
+              </h4>
+              <div className="flex gap-1">
+                {(
+                  [
+                    { id: 'goals', label: 'Gols' },
+                    { id: 'assists', label: 'Assist.' },
+                    { id: 'rating', label: 'Nota' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => setStatMetric(m.id)}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                      statMetric === m.id ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             {euroTopScorers.length === 0 ? (
               <div className="text-[11px] text-slate-400">
                 Avance as rodadas da temporada para acompanhar a corrida pela artilharia europeia!
@@ -792,7 +901,9 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                       </div>
                     </div>
                     <span className="font-black text-amber-300 tabular-nums shrink-0">
-                      {p.seasonStats.goals}G • {p.seasonStats.assists}A
+                      {statMetric === 'rating'
+                        ? `★ ${getAvgRating(p)}`
+                        : `${p.seasonStats.goals}G • ${p.seasonStats.assists}A`}
                     </span>
                   </div>
                 ))}

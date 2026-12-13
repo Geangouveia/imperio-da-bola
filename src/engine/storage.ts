@@ -122,6 +122,10 @@ export function migrateGameState(raw: unknown): GameState | null {
     weeklyPromoIncome: c.weeklyPromoIncome ?? 0,
     ticketPromoBoostWeeks: c.ticketPromoBoostWeeks ?? 0,
     ticketPrice: c.ticketPrice ?? getIdealTicketPrice(c.division),
+    parkingLevel: c.parkingLevel ?? 1,
+    medicalLevel: c.medicalLevel ?? 1,
+    storeLevel: c.storeLevel ?? 1,
+    sponsorDeals: Array.isArray(c.sponsorDeals) ? c.sponsorDeals : [],
     president: c.president ?? null,
     nextElectionSeason:
       c.sharesOwned >= 100 && !c.nextElectionSeason ? (obj.season ?? 2026) + 2 : c.nextElectionSeason,
@@ -164,7 +168,7 @@ export function migrateGameState(raw: unknown): GameState | null {
         : [];
 
   const migrated: GameState = {
-    version: 8,
+    version: 9,
     started: obj.started ?? true,
     season: obj.season ?? 2026,
     week: obj.week ?? 1,
@@ -291,6 +295,9 @@ export function migrateGameState(raw: unknown): GameState | null {
       obj.nationalTeamElectionCooldowns && typeof obj.nationalTeamElectionCooldowns === 'object'
         ? obj.nationalTeamElectionCooldowns
         : {},
+    activePlayerChat: null,
+    europeRecentMatches: Array.isArray(obj.europeRecentMatches) ? obj.europeRecentMatches : [],
+    clubSponsorOffers: Array.isArray(obj.clubSponsorOffers) ? obj.clubSponsorOffers : [],
   };
 
   if (migrated.sponsorOffers.length === 0 && migrated.agencySponsors.length < 3) {

@@ -4,6 +4,7 @@ import {
   CupMatch,
   EuropeClub,
   EuropeLeagueId,
+  EuropeMatchRecord,
   GameState,
   Offer,
   Player,
@@ -89,7 +90,7 @@ export function createEuropeClubs(): EuropeClub[] {
 export function simulateEuropeWeek(
   europeClubs: EuropeClub[],
   players?: Player[]
-): { europeClubs: EuropeClub[]; players: Player[] } {
+): { europeClubs: EuropeClub[]; players: Player[]; recentMatches: EuropeMatchRecord[] } {
   const byLeague = new Map<EuropeLeagueId, EuropeClub[]>();
   for (const c of europeClubs) {
     const arr = byLeague.get(c.league) ?? [];
@@ -99,8 +100,9 @@ export function simulateEuropeWeek(
 
   const updated: EuropeClub[] = [];
   const goalsByClub = new Map<string, number>();
+  const recentMatches: EuropeMatchRecord[] = [];
 
-  byLeague.forEach((teams) => {
+  byLeague.forEach((teams, league) => {
     const shuffled = [...teams].sort(() => Math.random() - 0.5);
     for (let i = 0; i < shuffled.length; i += 2) {
       const home = shuffled[i];
@@ -115,6 +117,13 @@ export function simulateEuropeWeek(
 
       goalsByClub.set(home.id, hg);
       goalsByClub.set(away.id, ag);
+      recentMatches.push({
+        homeId: home.id,
+        awayId: away.id,
+        homeGoals: hg,
+        awayGoals: ag,
+        league,
+      });
 
       const apply = (c: EuropeClub, gf: number, ga: number): EuropeClub => ({
         ...c,
@@ -133,7 +142,7 @@ export function simulateEuropeWeek(
   });
 
   if (!players) {
-    return { europeClubs: updated, players: [] };
+    return { europeClubs: updated, players: [], recentMatches };
   }
 
   // Distribute real European goals, assists & match ratings so every European league has authentic Top Scorers!
@@ -192,7 +201,7 @@ export function simulateEuropeWeek(
     };
   });
 
-  return { europeClubs: updated, players: nextPlayers };
+  return { europeClubs: updated, players: nextPlayers, recentMatches };
 }
 
 export function createCopaDoBrasil(season: number, clubs: Club[]): CopaDoBrasilState {

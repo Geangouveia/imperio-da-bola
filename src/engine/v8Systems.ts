@@ -146,11 +146,11 @@ export function computeTicketEconomics(club: Club): {
     4: 68_000,
     5: 88_000,
   };
-  const capacity = capacities[club.stadiumLevel] ?? 18_000;
+  const capacity = club.customStadiumCapacity ?? capacities[club.stadiumLevel] ?? 18_000;
   const ratio = price / idealPrice;
 
-  // Occupancy drops sharply when ticket price exceeds ideal price; affordable prices pack the stadium!
-  let baseOcc = 0.72 + (club.fanSatisfaction - 60) * 0.004;
+  // Occupancy drops sharply when ticket price exceeds ideal price; affordable prices + good parking pack the stadium!
+  let baseOcc = 0.72 + (club.fanSatisfaction - 60) * 0.004 + ((club.parkingLevel ?? 1) - 1) * 0.025;
   if (ratio <= 0.75) baseOcc += 0.24;
   else if (ratio <= 1.05) baseOcc += 0.1;
   else if (ratio <= 1.35) baseOcc -= (ratio - 1.05) * 0.65;

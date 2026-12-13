@@ -44,6 +44,29 @@ export interface LeagueTableRow {
   points: number;
 }
 
+export type ClubSponsorSlot = 'master' | 'kit' | 'sleeve' | 'naming';
+
+export interface ClubSponsorDeal {
+  id: string;
+  slot: ClubSponsorSlot;
+  brand: string;
+  weeklyIncome: number;
+  upfrontBonus: number;
+  seasonsRemaining: number;
+  chosenBy: 'owner' | 'president';
+}
+
+export interface NewStadiumProject {
+  tierName: string;
+  arenaName: string;
+  targetCapacity: number;
+  landCost: number;
+  buildCost: number;
+  stage: 'land_bought' | 'building' | 'completed';
+  weeksRemaining: number;
+  totalBuildWeeks: number;
+}
+
 export interface Club {
   id: string;
   name: string;
@@ -59,6 +82,13 @@ export interface Club {
   stadiumLevel: number; // 1..5
   trainingLevel: number; // 1..5
   youthLevel: number; // 1..5
+  parkingLevel?: number; // V9 1..5 Estacionamento & Acesso
+  medicalLevel?: number; // V9 1..5 Depto. Médico & Fisiologia
+  storeLevel?: number; // V9 1..5 Loja Oficial & Museu
+  customStadiumName?: string; // V9 Nova Arena construída em terreno próprio!
+  customStadiumCapacity?: number;
+  newStadiumProject?: NewStadiumProject | null;
+  sponsorDeals?: ClubSponsorDeal[]; // V9 patrocinadores reais escolhidos por dono/presidente
   coach: Coach;
   fanSatisfaction: number; // 0..100
   boardGoal: 'Título' | 'G4 / Acesso' | 'Meio de Tabela' | 'Permanência';
@@ -289,6 +319,39 @@ export interface MatchRecord {
   awayGoals: number;
   division: Division;
   round: number;
+}
+
+export interface EuropeMatchRecord {
+  homeId: string;
+  awayId: string;
+  homeGoals: number;
+  awayGoals: number;
+  league: EuropeLeagueId;
+}
+
+// ===== V9: FREE-TEXT INTERACTIVE PLAYER CHAT (WAGE DEBATE & CAREER CHAT) =====
+export interface PlayerChatMessage {
+  id: string;
+  sender: 'player' | 'agent' | 'system';
+  text: string;
+  deltaNote?: string;
+}
+
+export interface PlayerChatSession {
+  id: string;
+  playerId: string;
+  context: 'wage_debate' | 'career_chat';
+  title: string;
+  negotiatedWage?: number;
+  expectedWage?: number;
+  compBonus?: number;
+  persuasion: number; // 0..100 (>= 75 = player convinced!)
+  turnsUsed: number;
+  maxTurns: number;
+  usedTopics: string[];
+  messages: PlayerChatMessage[];
+  status: 'active' | 'convinced' | 'compromised' | 'failed';
+  outcomeSummary?: string;
 }
 
 export interface SeasonAwardSummary {
@@ -747,6 +810,10 @@ export interface GameState {
   f1BetDoneThisWeek: boolean;
   nationalTeamPresidency: NationalTeamPresidency | null;
   nationalTeamElectionCooldowns: Record<string, number>; // nationId -> blockedUntilSeason
+  // V9 Systems:
+  activePlayerChat: PlayerChatSession | null;
+  europeRecentMatches: EuropeMatchRecord[];
+  clubSponsorOffers: ClubSponsorDeal[];
 }
 
 export const WEEKS_PER_SEASON = 32;

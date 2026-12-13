@@ -29,6 +29,7 @@ interface ClientsTabProps {
   state: GameState;
   onTalk: (playerId: string, topic: 'praise' | 'motivate' | 'sponsor_hunt') => void;
   onDeepTalk: (playerId: string) => void;
+  onOpenChat: (playerId: string) => void;
   onOfferToMarket: (playerId: string) => void;
   onStartRenewal: (playerId: string) => void;
   onReleaseClient: (playerId: string) => void;
@@ -41,6 +42,7 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
   state,
   onTalk,
   onDeepTalk,
+  onOpenChat,
   onOfferToMarket,
   onStartRenewal,
   onReleaseClient,
@@ -339,14 +341,23 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                           <span className="text-slate-500 normal-case">(feito esta semana)</span>
                         )}
                       </div>
-                      <button
-                        disabled={player.talkedThisWeek}
-                        onClick={() => onDeepTalk(player.id)}
-                        className="w-full mb-2 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        <MessageCircle className="w-4 h-4" />
-                        Conversa Particular (Desabafo, Família & Motivação)
-                      </button>
+                      <div className="grid grid-cols-2 gap-1.5 mb-2">
+                        <button
+                          onClick={() => onOpenChat(player.id)}
+                          className="py-2.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          Chat Livre (Digitar)
+                        </button>
+                        <button
+                          disabled={player.talkedThisWeek}
+                          onClick={() => onDeepTalk(player.id)}
+                          className="py-2.5 px-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[11px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <Heart className="w-3.5 h-3.5" />
+                          Desabafo Familiar
+                        </button>
+                      </div>
                       <div className="grid grid-cols-3 gap-1.5">
                         <button
                           disabled={player.talkedThisWeek}

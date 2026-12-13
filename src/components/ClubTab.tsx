@@ -4,14 +4,17 @@ import {
   ArrowDownCircle,
   ArrowUpCircle,
   Building,
+  Car,
   Crown,
   Dumbbell,
   GraduationCap,
   Handshake,
+  HeartPulse,
   LogOut,
   Music,
   Plus,
   Search,
+  ShoppingBag,
   Ticket,
   TrendingUp,
   UserCog,
@@ -36,6 +39,12 @@ import {
   computeTicketEconomics,
   NATIONAL_TEAMS_CATALOG,
 } from '../engine/v8Systems';
+import {
+  generateClubSponsorOffersForClub,
+  getExtraFacilityUpgradeCost,
+  SPONSOR_SLOT_LABELS,
+  STADIUM_LAND_TIERS,
+} from '../engine/v9Systems';
 import { getNegotiationBlockKey } from '../engine/negotiation';
 import {
   getClubWeeklyNetEstimate,
@@ -68,6 +77,12 @@ interface ClubTabProps {
   onRunNationalTeamElection: (nationId: string) => void;
   onOrganizeNationalTeamMatch: (kind: 'friendly' | 'tournament') => void;
   onResignNationalTeam: () => void;
+  onUpgradeExtraFacility: (facility: 'parking' | 'medical' | 'store') => void;
+  onBuyStadiumLand: (tierIdx: number, arenaName?: string) => void;
+  onStartStadiumBuild: () => void;
+  onSignClubSponsorDeal: (offer: import('../engine/types').ClubSponsorDeal) => void;
+  onDelegateSponsorsToPresident: () => void;
+  onRefreshClubSponsorOffers: () => void;
 }
 
 const STADIUM_CAPACITIES: Record<number, string> = {
@@ -103,6 +118,12 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   onRunNationalTeamElection,
   onOrganizeNationalTeamMatch,
   onResignNationalTeam,
+  onUpgradeExtraFacility,
+  onBuyStadiumLand,
+  onStartStadiumBuild,
+  onSignClubSponsorDeal,
+  onDelegateSponsorsToPresident,
+  onRefreshClubSponsorOffers,
 }) => {
   const ownedClub = state.ownedClubId
     ? state.clubs.find((c) => c.id === state.ownedClubId) ?? null
@@ -111,8 +132,9 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   const execClub = exec ? findAnyClub(state, exec.clubId) : null;
 
   const [presidentSubTab, setPresidentSubTab] = useState<
-    'overview' | 'events' | 'president' | 'squad' | 'buy' | 'coach' | 'market_clubs'
+    'overview' | 'events' | 'sponsors' | 'president' | 'squad' | 'buy' | 'coach' | 'market_clubs'
   >('overview');
+  const [arenaNameInput, setArenaNameInput] = useState('');
   const [clubDivFilter, setClubDivFilter] = useState<Division | 'giants' | 'nations'>(4);
   const [posFilter, setPosFilter] = useState<string>('ALL');
   const [confirmInviteId, setConfirmInviteId] = useState<string | null>(null);
@@ -903,8 +925,9 @@ export const ClubTab: React.FC<ClubTabProps> = ({
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {(
           [
-            { id: 'overview', label: 'Obras & Caixa' },
-            { id: 'events', label: 'Receitas & Torcida' },
+            { id: 'overview', label: 'Obras & Arena' },
+            { id: 'events', label: 'Ingressos & Torcida' },
+            ...(!exec ? [{ id: 'sponsors', label: 'Patrocínios' }] : []),
             ...(!exec ? [{ id: 'president', label: 'Presidente' }] : []),
             { id: 'squad', label: `Elenco (${mySquad.length})` },
             { id: 'buy', label: 'Contratar' },
@@ -1062,6 +1085,103 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         </div>
       )}
 
+      {/* ===== V9: PATROCINADORES DO CLUBE (DONO OU PRESIDENTE ESCOLHE!) ===== */}
+      {presidentSubTab === 'sponsors' && !exec && (() => {
+        const activeDeals = managedDomesticClub.sponsorDeals ?? [];
+        const availableOffers =
+          (state.clubSponsorOffers ?? []).length > 0
+            ? state.clubSponsorOffers
+            : generateClubSponsorOffersForClub(managedDomesticClub);
+        const totalDealsWeekly = activeDeals.reduce((s, d) => s + d.weeklyIncome, 0);
+
+        return (
+          <div className="space-y-3">
+            <div className="bg-[#101927] border border-emerald-500/35 rounded-2xl p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[10px] font-black uppercase tracking-wider text-emerald-400">
+                    Comercial & Patrocinadores ({activeDeals.length}/4 espaços)
+                  </div>
+                  <div className="text-sm font-black text-white mt-0.5">
+                    +{formatMoney(totalDealsWeekly)}/sem em contratos ativos
+                  </div>
+                </div>
+                <button
+                  onClick={onRefreshClubSponsorOffers}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer"
+                >
+                  Novas Propostas
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Escolha você mesmo os patrocinadores do clube ou delegue ao <strong>Presidente contratado</strong> (presidentes de perfil Comercial conseguem contratos até +15% melhores!).
+              </p>
+
+              <button
+                disabled={!managedDomesticClub.president || activeDeals.length >= 4}
+                onClick={onDelegateSponsorsToPresident}
+                className="w-full py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black text-xs cursor-pointer disabled:cursor-not-allowed"
+              >
+                {!managedDomesticClub.president
+                  ? 'Contrate um Presidente na aba Presidente para delegar'
+                  : activeDeals.length >= 4
+                    ? 'Todos os 4 espaços comerciais já preenchidos ✓'
+                    : `Deixar Presidente ${managedDomesticClub.president.name} Escolher Patrocinadores`}
+              </button>
+            </div>
+
+            {activeDeals.length > 0 && (
+              <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2">
+                <div className="text-[11px] font-extrabold uppercase text-slate-300">
+                  Contratos Ativos no {managedDomesticClub.shortName}
+                </div>
+                {activeDeals.map((d) => (
+                  <div key={d.id} className="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                    <div>
+                      <div className="font-extrabold text-white">{d.brand}</div>
+                      <div className="text-[10px] text-slate-400">
+                        {SPONSOR_SLOT_LABELS[d.slot]} • {d.seasonsRemaining} temp. • {d.chosenBy === 'president' ? 'Fechado pelo Presidente' : 'Escolhido pelo Dono'}
+                      </div>
+                    </div>
+                    <span className="font-black text-emerald-400 tabular-nums shrink-0">
+                      +{formatMoney(d.weeklyIncome)}/s
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-400 px-1">
+                Propostas de Patrocínio Disponíveis
+              </div>
+              {availableOffers.map((off) => {
+                const alreadySlot = activeDeals.some((d) => d.slot === off.slot);
+                return (
+                  <div key={off.id} className="bg-[#101927] border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold uppercase text-sky-300">
+                        {SPONSOR_SLOT_LABELS[off.slot]}
+                      </div>
+                      <div className="text-sm font-extrabold text-white truncate">{off.brand}</div>
+                      <div className="text-[11px] text-emerald-400 font-bold tabular-nums">
+                        +{formatMoney(off.upfrontBonus)} luvas • +{formatMoney(off.weeklyIncome)}/sem ({off.seasonsRemaining} temp.)
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => onSignClubSponsorDeal(off)}
+                      className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black shrink-0 cursor-pointer"
+                    >
+                      {alreadySlot ? 'Substituir' : 'Assinar'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* ===== ESCOLHER PRESIDENTE DO CLUBE & ELEIÇÃO BIENAL (V7!) ===== */}
       {presidentSubTab === 'president' && !exec && (
         <div className="space-y-3">
@@ -1187,7 +1307,9 @@ export const ClubTab: React.FC<ClubTabProps> = ({
               [
                 {
                   key: 'stadium' as const,
-                  label: `Estádio (${STADIUM_CAPACITIES[managedDomesticClub.stadiumLevel]})`,
+                  label: managedDomesticClub.customStadiumName
+                    ? `${managedDomesticClub.customStadiumName} (${(managedDomesticClub.customStadiumCapacity ?? 62_000).toLocaleString('pt-BR')} lug.)`
+                    : `Estádio (${STADIUM_CAPACITIES[managedDomesticClub.stadiumLevel]})`,
                   desc: 'Aumenta público, bilheteria e lucro de mega shows',
                   level: managedDomesticClub.stadiumLevel,
                   icon: <Building className="w-4 h-4 text-amber-400" />,
@@ -1251,6 +1373,152 @@ export const ClubTab: React.FC<ClubTabProps> = ({
               Promover Joia da Base (R$ 90 mil do clube)
             </button>
           </div>
+
+          {/* V9: INFRAESTRUTURA COMPLEMENTAR (ESTACIONAMENTO, DEPTO. MÉDICO & LOJA/MUSEU) */}
+          {!exec && (
+            <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                Complexo do Clube (Estacionamento, Médico & Loja)
+              </div>
+              {(
+                [
+                  {
+                    key: 'parking' as const,
+                    label: 'Estacionamento & Acesso VIP',
+                    desc: '+Ocupação do estádio e +R$ 12k/sem fixos por nível',
+                    level: managedDomesticClub.parkingLevel ?? 1,
+                    icon: <Car className="w-4 h-4 text-sky-400" />,
+                  },
+                  {
+                    key: 'medical' as const,
+                    label: 'Depto. Médico & Fisiologia',
+                    desc: 'Reduz lesões e acelera recuperação física do elenco',
+                    level: managedDomesticClub.medicalLevel ?? 1,
+                    icon: <HeartPulse className="w-4 h-4 text-rose-400" />,
+                  },
+                  {
+                    key: 'store' as const,
+                    label: 'Loja Oficial & Museu do Clube',
+                    desc: 'Gera +R$ 16k/sem fixos em produtos e visitas por nível',
+                    level: managedDomesticClub.storeLevel ?? 1,
+                    icon: <ShoppingBag className="w-4 h-4 text-emerald-400" />,
+                  },
+                ]
+              ).map((f) => {
+                const cost = getExtraFacilityUpgradeCost(f.level);
+                return (
+                  <div key={f.key} className="bg-slate-900/80 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-slate-800 flex items-center justify-center shrink-0">
+                        {f.icon}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-white">
+                          {f.label} <span className="text-emerald-400">Nv.{f.level}/5</span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 leading-tight">{f.desc}</div>
+                      </div>
+                    </div>
+                    {f.level < 5 ? (
+                      <button
+                        disabled={managedDomesticClub.cash < cost}
+                        onClick={() => onUpgradeExtraFacility(f.key)}
+                        className="px-2.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[11px] font-black shrink-0 tabular-nums cursor-pointer"
+                      >
+                        {formatMoney(cost)}
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-black text-emerald-400 px-2 py-1 rounded bg-emerald-500/15">MÁX</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* V9: COMPRAR TERRENO E CONSTRUIR NOVO ESTÁDIO PRÓPRIO! */}
+          {!exec && (
+            <div className="bg-[#101927] border border-amber-500/35 rounded-2xl p-3.5 space-y-2.5">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <Building className="w-4 h-4" />
+                Terreno & Construção de Novo Estádio
+              </div>
+              {managedDomesticClub.newStadiumProject?.stage === 'completed' ? (
+                <div className="bg-emerald-500/10 border border-emerald-500/35 rounded-xl p-3 text-xs text-emerald-200">
+                  <strong>{managedDomesticClub.customStadiumName}</strong> inaugurada com sucesso! Capacidade atual:{' '}
+                  <strong>{(managedDomesticClub.customStadiumCapacity ?? 62_000).toLocaleString('pt-BR')} lugares</strong>!
+                </div>
+              ) : managedDomesticClub.newStadiumProject?.stage === 'building' ? (
+                <div className="space-y-2">
+                  <div className="text-xs text-white font-bold">
+                    Obras em andamento: {managedDomesticClub.newStadiumProject.arenaName} (
+                    {managedDomesticClub.newStadiumProject.targetCapacity.toLocaleString('pt-BR')} lugares)
+                  </div>
+                  <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-amber-400 transition-all"
+                      style={{
+                        width: `${Math.round(
+                          ((managedDomesticClub.newStadiumProject.totalBuildWeeks -
+                            managedDomesticClub.newStadiumProject.weeksRemaining) /
+                            managedDomesticClub.newStadiumProject.totalBuildWeeks) *
+                            100
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="text-[11px] text-amber-300 font-bold">
+                    Faltam {managedDomesticClub.newStadiumProject.weeksRemaining} semana(s) para a inauguração!
+                  </div>
+                </div>
+              ) : managedDomesticClub.newStadiumProject?.stage === 'land_bought' ? (
+                <div className="space-y-2">
+                  <div className="text-xs text-slate-300">
+                    Terreno comprado para a <strong className="text-white">{managedDomesticClub.newStadiumProject.arenaName}</strong> (
+                    {managedDomesticClub.newStadiumProject.targetCapacity.toLocaleString('pt-BR')} lugares). Inicie a obra usando o caixa do clube:
+                  </div>
+                  <button
+                    disabled={managedDomesticClub.cash < managedDomesticClub.newStadiumProject.buildCost}
+                    onClick={onStartStadiumBuild}
+                    className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-black text-xs cursor-pointer"
+                  >
+                    Iniciar Construção ({formatMoney(managedDomesticClub.newStadiumProject.buildCost)} • {managedDomesticClub.newStadiumProject.totalBuildWeeks} sem)
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    Compre um terreno urbano próprio e construa uma Nova Arena moderna de até <strong>115.000 lugares</strong> para multiplicar a bilheteria do clube!
+                  </p>
+                  <input
+                    type="text"
+                    maxLength={28}
+                    value={arenaNameInput}
+                    onChange={(e) => setArenaNameInput(e.target.value)}
+                    placeholder={`Nome da Nova Arena (ex.: Arena ${managedDomesticClub.name})`}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
+                  />
+                  {STADIUM_LAND_TIERS.map((tier, idx) => (
+                    <div key={tier.id} className="bg-slate-900 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-white">{tier.tierName}</div>
+                        <div className="text-[10px] text-slate-400">
+                          Obra posterior: {formatMoney(tier.buildCost)} ({tier.buildWeeks} sem)
+                        </div>
+                      </div>
+                      <button
+                        disabled={managedDomesticClub.cash < tier.landCost}
+                        onClick={() => onBuyStadiumLand(idx, arenaNameInput || undefined)}
+                        className="px-2.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[10px] font-black shrink-0 tabular-nums cursor-pointer"
+                      >
+                        Terreno {formatMoney(tier.landCost)}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {exec ? (
             <button

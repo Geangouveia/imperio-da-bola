@@ -5,6 +5,7 @@ import { addXp } from './negotiation';
 import { generateDatingPool } from './lifestyle';
 import { maybeBuildRivalRetaliationEvent } from './v5Systems';
 import { createClubPresident } from './v7Systems';
+import { pickInauguralPresidentSponsor } from './v9Systems';
 
 export function buildRetirementEvent(state: GameState, vet: Player): ActiveEvent {
   const club = findAnyClub(state, vet.clubId);
@@ -2520,11 +2521,16 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
         if (choiceId === 'accept_commercial_member' || choiceId === 'accept_football_member') {
           const style = choiceId === 'accept_commercial_member' ? 'Comercial' : 'Futebol';
           const elected = createClubPresident(state.season, 74, 88, style, true);
+          const inauguralDeal = pickInauguralPresidentSponsor(targetClub, elected);
           clubs = clubs.map((c) =>
             c.id === targetClub.id
               ? {
                   ...c,
+                  cash: c.cash + (inauguralDeal?.upfrontBonus ?? 0),
                   president: elected,
+                  sponsorDeals: inauguralDeal
+                    ? [...(c.sponsorDeals ?? []), inauguralDeal]
+                    : c.sponsorDeals ?? [],
                   nextElectionSeason: state.season + 2,
                   fanSatisfaction: clamp(c.fanSatisfaction + (style === 'Comercial' ? 14 : 12), 0, 100),
                 }
@@ -2533,7 +2539,9 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
           repDelta += style === 'Comercial' ? 4 : 3;
           xpGain = 55;
           outcomeTitle = `Eleição Concluída no ${targetClub.name}!`;
-          outcomeText = `Os sócios elegeram ${elected.name} (${elected.style}, Nv.${elected.rating}) para um mandato de 2 temporadas! A torcida elogiou seu respeito democrático.`;
+          outcomeText = inauguralDeal
+            ? `Os sócios elegeram ${elected.name} (${elected.style}, Nv.${elected.rating}) por 2 temporadas! Logo na posse, ele já fechou patrocínio com ${inauguralDeal.brand} (+${formatMoney(inauguralDeal.weeklyIncome)}/sem)!`
+            : `Os sócios elegeram ${elected.name} (${elected.style}, Nv.${elected.rating}) para um mandato de 2 temporadas! A torcida elogiou seu respeito democrático.`;
           tags.push(
             { label: `Presidente: ${elected.name}`, positive: true },
             { label: '+12+ Torcida', positive: true },

@@ -17,6 +17,7 @@ import {
 import { calculateMonthlyWage, pick } from './worldGen';
 import { applyRivalPoachConsequences } from './v5Systems';
 import { getRequiredReputationForPlayer } from './v7Systems';
+import { buildWageDebateChat } from './v9Systems';
 
 export function getNegotiationBlockKey(
   mode: NegotiationMode,
@@ -1001,59 +1002,35 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
     }
   }
 
-  // Check if client feels the negotiated salary is TOO LOW (Transfer or Renewal)!
-  let lowWageEvent = state.activeEvent;
+  // V9: Calibrated wage satisfaction check -> opens INTERACTIVE FREE-TEXT CHAT instead of rigid 3-button popup!
+  let wageDebateChat = state.activePlayerChat;
   if ((neg.mode === 'transfer' || neg.mode === 'renewal') && player.isClient) {
     const targetDiv =
       targetClub && 'division' in targetClub ? targetClub.division : 1;
     const personalityMult =
       player.personality === 'Estrela'
-        ? 1.15
+        ? 1.08
         : player.personality === 'Ambicioso'
-          ? 1.08
-          : 0.96;
+          ? 1.02
+          : 0.92;
     const expectedWage = Math.max(
-      Math.round(player.monthlyWage * (neg.mode === 'renewal' ? 1.12 : 1.06)),
+      Math.round(player.monthlyWage * 0.96),
       Math.round(calculateMonthlyWage(player.ovr, targetDiv) * personalityMult)
     );
 
-    if (terms.monthlyWage < expectedWage * 0.9) {
+    if (terms.monthlyWage < expectedWage * 0.78) {
       const compBonus = Math.max(
-        20_000,
-        Math.round((Math.max(cashDelta, 60_000) * 0.35) / 5_000) * 5_000
+        18_000,
+        Math.round((Math.max(cashDelta, 50_000) * 0.28) / 5_000) * 5_000
       );
-      lowWageEvent = {
-        id: uid('evt'),
-        templateId: 'low_wage_complaint',
-        category: 'atleta',
-        title: '😠 Atleta Revoltado com o Salário!',
-        speaker: player.name,
-        speakerRole: `Seu Agenciado (${player.personality})`,
-        playerId: player.id,
-        amount: compBonus,
-        description: `"${state.agent.name}, que sacanagem é essa?! Você aceitou apenas ${formatMoney(terms.monthlyWage)}/mês pra mim, bem abaixo do que eu mereço (${formatMoney(expectedWage)}/mês) — enquanto pegou sua comissão de ${terms.commissionPct}%! Se não resolver isso agora, eu RESCINDO com a sua agência!"`,
-        choices: [
-          {
-            id: 'cut_commission',
-            label: 'Reduzir sua comissão futura em -3% para compensar',
-            hint: 'Acalma o atleta e salva o vínculo de agenciamento!',
-            tone: 'safe',
-          },
-          {
-            id: 'pay_out_pocket',
-            label: `Pagar bônus do seu bolso (${formatMoney(compBonus)})`,
-            hint: 'Sai do seu caixa, mas restaura +15 Lealdade e moral!',
-            cost: compBonus,
-            tone: 'money',
-          },
-          {
-            id: 'stand_firm',
-            label: 'Bater o pé: "Foi o melhor acordo que deu!"',
-            hint: 'ALTÍSSIMO RISCO: o atleta pode RESCINDIR contrato com sua agência!',
-            tone: 'aggressive',
-          },
-        ],
-      };
+      wageDebateChat = buildWageDebateChat(
+        state,
+        player,
+        terms.monthlyWage,
+        expectedWage,
+        compBonus,
+        targetClub?.name ?? 'o novo clube'
+      );
     }
   }
 
@@ -1072,7 +1049,7 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
     offers,
     loans,
     rivalAgencies,
-    activeEvent: lowWageEvent,
+    activePlayerChat: wageDebateChat,
     financeLogs: financeLogs.slice(0, 60),
     news: newsHeadline
       ? [

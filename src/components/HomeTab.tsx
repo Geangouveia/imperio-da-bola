@@ -19,6 +19,7 @@ import {
   sortLeagueTable,
 } from '../engine/format';
 import { estimateSideBusinessesWeeklyNet } from '../engine/v8Systems';
+import { generateAdvisorBriefing } from '../engine/v9Systems';
 import { ClubBadge } from './ClubBadge';
 
 interface HomeTabProps {
@@ -102,6 +103,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     loanEst;
 
   const bizAtRisk = (state.sideBusinesses ?? []).filter((b) => b.attention < 35 || b.health < 40).length;
+  const advisorNotes = generateAdvisorBriefing(state);
 
   const clubMap = new Map(state.clubs.map((c) => [c.id, c]));
   const ownedSet = new Set(state.ownedClubIds ?? []);
@@ -373,6 +375,49 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             </div>
           </button>
         )
+      )}
+
+      {/* V9: ASSESSOR EXECUTIVO / AJUDANTE PESSOAL (RELATÓRIOS & CONSELHOS EM TEMPO REAL!) */}
+      {advisorNotes.length > 0 && (
+        <div className="bg-[#101927] border border-sky-500/35 rounded-2xl p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="text-[11px] font-black uppercase tracking-wider text-sky-300">
+              Assessor Executivo • Dr. Renato Prado
+            </div>
+            <span className="text-[10px] text-slate-400">Relatório Semanal</span>
+          </div>
+          <div className="space-y-2">
+            {advisorNotes.map((note) => (
+              <button
+                key={note.id}
+                onClick={() => onGoToTab(note.targetTab)}
+                className={`w-full text-left p-2.5 rounded-xl border transition cursor-pointer ${
+                  note.severity === 'urgent'
+                    ? 'bg-rose-500/10 border-rose-500/35 hover:border-rose-400'
+                    : note.severity === 'opportunity'
+                      ? 'bg-emerald-500/10 border-emerald-500/30 hover:border-emerald-400'
+                      : 'bg-slate-900 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-[11px] font-extrabold ${
+                      note.severity === 'urgent'
+                        ? 'text-rose-300'
+                        : note.severity === 'opportunity'
+                          ? 'text-emerald-300'
+                          : 'text-sky-300'
+                    }`}
+                  >
+                    {note.title}
+                  </span>
+                  <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
+                </div>
+                <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">{note.body}</p>
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       {/* Recent Highlighted Matches */}

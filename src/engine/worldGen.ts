@@ -456,6 +456,10 @@ export function buildClubFromSeed(seed: ClubSeed): Club {
     weeklyPromoIncome: 0,
     ticketPromoBoostWeeks: 0,
     ticketPrice: getIdealTicketPrice(seed.division),
+    parkingLevel: 1,
+    medicalLevel: 1,
+    storeLevel: 1,
+    sponsorDeals: [],
     president: null,
     table: { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, points: 0 },
     lastResults: [],
@@ -603,7 +607,7 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
   const serieDIds = clubs.filter((c) => c.division === 4).map((c) => c.id);
 
   const initialState: GameState = {
-    version: 8,
+    version: 9,
     started: true,
     season: 2026,
     week: 1,
@@ -749,6 +753,9 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
     f1BetDoneThisWeek: false,
     nationalTeamPresidency: null,
     nationalTeamElectionCooldowns: {},
+    activePlayerChat: null,
+    europeRecentMatches: [],
+    clubSponsorOffers: [],
   };
 
   initialState.sponsorOffers = generateAgencySponsorOffers(initialState);

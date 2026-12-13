@@ -11,6 +11,7 @@ import {
 import { clamp, formatMoney, uid } from './format';
 import { pick, randInt } from './worldGen';
 import { addXp } from './negotiation';
+import { pickInauguralPresidentSponsor, SPONSOR_SLOT_LABELS } from './v9Systems';
 
 // =========================================================================
 // 1. REPUTAÇÃO REALISTA PARA CONTRATAR GRANDES ATLETAS
@@ -118,6 +119,12 @@ export function hireClubPresidentAction(
     };
   }
 
+  const inauguralSponsor = pickInauguralPresidentSponsor(club, candidate);
+  const nextDeals = inauguralSponsor
+    ? [...(club.sponsorDeals ?? []), inauguralSponsor]
+    : club.sponsorDeals ?? [];
+  const upfrontSponsorBonus = inauguralSponsor ? inauguralSponsor.upfrontBonus : 0;
+
   return {
     state: addXp(
       {
@@ -126,8 +133,9 @@ export function hireClubPresidentAction(
           c.id === club.id
             ? {
                 ...c,
-                cash: c.cash - signingCost,
+                cash: c.cash - signingCost + upfrontSponsorBonus,
                 president: { ...candidate, hiredSeason: state.season, electedByMembers: false },
+                sponsorDeals: nextDeals,
                 nextElectionSeason: c.nextElectionSeason ?? state.season + 2,
                 fanSatisfaction: clamp(c.fanSatisfaction + 4, 0, 100),
               }
@@ -143,12 +151,28 @@ export function hireClubPresidentAction(
             season: state.season,
             week: state.week,
             category: 'clube' as const,
-            headline: `${club.name} anuncia ${candidate.name} como novo Presidente Executivo!`,
-            body: `O dono ${state.agent.name} escolheu o dirigente de perfil ${candidate.style} (Nível ${candidate.rating}) com salário de ${formatMoney(candidate.monthlyWage)}/mês.`,
+            headline: inauguralSponsor
+              ? `${club.name} anuncia Presidente ${candidate.name} e já fecha com ${inauguralSponsor.brand}!`
+              : `${club.name} anuncia ${candidate.name} como novo Presidente Executivo!`,
+            body: inauguralSponsor
+              ? `Logo ao assumir o cargo (${candidate.style}, Nv.${candidate.rating}), ${candidate.name} já trouxe o patrocínio ${SPONSOR_SLOT_LABELS[inauguralSponsor.slot]} com ${inauguralSponsor.brand} (+${formatMoney(inauguralSponsor.weeklyIncome)}/sem)!`
+              : `O dono ${state.agent.name} escolheu o dirigente de perfil ${candidate.style} (Nível ${candidate.rating}) com salário de ${formatMoney(candidate.monthlyWage)}/mês.`,
           },
           ...state.news,
         ].slice(0, 50),
         financeLogs: [
+          ...(inauguralSponsor
+            ? [
+                {
+                  id: uid('fin'),
+                  season: state.season,
+                  week: state.week,
+                  label: `Patrocínio (Pres. ${candidate.name}): ${inauguralSponsor.brand}`,
+                  amount: inauguralSponsor.upfrontBonus,
+                  scope: 'club' as const,
+                },
+              ]
+            : []),
           {
             id: uid('fin'),
             season: state.season,
@@ -162,7 +186,9 @@ export function hireClubPresidentAction(
       },
       20
     ),
-    feedback: `${candidate.name} (${candidate.style}, Nv.${candidate.rating}) assumiu a presidência do ${club.name}! (+${Math.round(candidate.commercialBonus * 100)}% receita comercial)`,
+    feedback: inauguralSponsor
+      ? `${candidate.name} (${candidate.style}, Nv.${candidate.rating}) assumiu o ${club.name} e já fechou patrocínio com ${inauguralSponsor.brand} (+${formatMoney(inauguralSponsor.weeklyIncome)}/sem)!`
+      : `${candidate.name} (${candidate.style}, Nv.${candidate.rating}) assumiu a presidência do ${club.name}! (+${Math.round(candidate.commercialBonus * 100)}% receita comercial)`,
   };
 }
 
