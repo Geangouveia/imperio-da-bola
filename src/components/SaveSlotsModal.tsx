@@ -12,6 +12,7 @@ interface SaveSlotsModalProps {
   onSaveToSlot?: (slotId: string) => void;
   onStartNewInSlot: (slotId: string, agentName: string, agencyName: string) => void;
   onDeleteSlot: (slotId: string) => void;
+  onBackToMenu?: () => void;
   onClose: () => void;
 }
 
@@ -23,6 +24,7 @@ export const SaveSlotsModal: React.FC<SaveSlotsModalProps> = ({
   onSaveToSlot,
   onStartNewInSlot,
   onDeleteSlot,
+  onBackToMenu,
   onClose,
 }) => {
   const [creatingSlotId, setCreatingSlotId] = useState<string | null>(null);
@@ -232,6 +234,16 @@ export const SaveSlotsModal: React.FC<SaveSlotsModalProps> = ({
               </div>
             );
           })}
+
+          {inGame && onBackToMenu && (
+            <button
+              type="button"
+              onClick={onBackToMenu}
+              className="w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-extrabold cursor-pointer"
+            >
+              🏠 Ir para Tela Inicial (Menu de Carreiras)
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -26,10 +26,9 @@ import {
   importSaveJson,
   listSaveSlots,
   listSaveSlotsAsync,
-  loadBestGameAsync,
-  loadGame,
   loadGameFromSlot,
   loadGameFromSlotAsync,
+  resolveStartupCareerAsync,
   saveGame,
   saveGameToSlot,
   setActiveSlotId,
@@ -235,8 +234,13 @@ const THEME_KEY = 'imperio_da_bola_theme';
 export function App() {
   const [activeSlotId, setActiveSlotState] = useState<string>(() => getActiveSlotId());
   const [saveSlots, setSaveSlots] = useState<(SaveSlotMeta | null)[]>(() => listSaveSlots());
-  // V14 FIX: Auto-resume the player's active saved career immediately so it NEVER looks like a new empty game!
-  const [state, setState] = useState<GameState | null>(() => loadGame());
+  // V16.1 FIX: Wait for authoritative IndexedDB + localStorage slot resolution before auto-saving!
+  // Prevents race conditions where a fallback slot overwrote ACTIVE_SLOT_KEY or resurrected an older backup!
+  const [isHydratingSave, setIsHydratingSave] = useState<boolean>(true);
+  const [state, setState] = useState<GameState | null>(null);
+  const canAutoSaveRef = useRef<boolean>(false);
+  const skipNextAutoSaveRef = useRef<boolean>(false);
+  const loadSeqRef = useRef<number>(0);
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [marketSubTabHint, setMarketSubTabHint] = useState<'offers' | 'scout' | 'brasil' | 'europa' | 'copas'>('offers');
   const [inspectSquadClubId, setInspectSquadClubId] = useState<string | null>(null);
@@ -291,36 +295,50 @@ export function App() {
     void listSaveSlotsAsync().then((all) => setSaveSlots(all));
   };
 
-  // Hydrate IndexedDB slots AND check if IndexedDB has a newer save for the active slot!
+  // Authoritative startup load: checks BOTH localStorage AND IndexedDB for the EXACT active slot!
   useEffect(() => {
-    let active = true;
-    void listSaveSlotsAsync().then((all) => {
-      if (active) setSaveSlots(all);
-    });
-    void loadBestGameAsync().then((best) => {
-      if (!active || !best) return;
-      setState((cur) => {
-        if (!cur) return best;
-        if ((cur.saveSlotId ?? activeSlotId) !== (best.saveSlotId ?? activeSlotId)) return cur;
-        const curRank = cur.season * 1000 + cur.week * 10 + (cur.agent?.age ?? 26);
-        const bestRank = best.season * 1000 + best.week * 10 + (best.agent?.age ?? 26);
-        if (bestRank > curRank) {
+    let mounted = true;
+    void resolveStartupCareerAsync()
+      .then((res) => {
+        if (!mounted) return;
+        setSaveSlots(res.slots);
+        setActiveSlotState(res.slotId);
+        if (res.state) {
+          skipNextAutoSaveRef.current = true;
+          setState({ ...res.state, saveSlotId: res.slotId });
           showToast(
-            `✓ Save mais recente recuperado do IndexedDB (Temp. ${best.season}, Idade ${best.agent.age}a)!`
+            `✓ Carreira carregada: ${res.slotId.replace('slot_', 'Slot ')} — ${res.state.agent.name} (Temp. ${res.state.season}, Sem ${res.state.week})`
           );
-          return best;
+        } else {
+          setState(null);
         }
-        return cur;
+      })
+      .catch(() => {
+        if (!mounted) return;
+        const fallback = loadGameFromSlot(getActiveSlotId());
+        if (fallback) {
+          skipNextAutoSaveRef.current = true;
+          setState(fallback);
+        }
+      })
+      .finally(() => {
+        if (!mounted) return;
+        canAutoSaveRef.current = true;
+        setIsHydratingSave(false);
       });
-    });
     return () => {
-      active = false;
+      mounted = false;
     };
   }, []);
 
-  // Auto-save whenever state changes (IndexedDB + compacted localStorage in the active slot!)
+  // Auto-save whenever state changes AFTER startup hydration finishes (never overwrites during boot!)
   useEffect(() => {
     latestStateRef.current = state;
+    if (!canAutoSaveRef.current) return;
+    if (skipNextAutoSaveRef.current) {
+      skipNextAutoSaveRef.current = false;
+      return;
+    }
     if (state && state.started) {
       const slotId = state.saveSlotId || activeSlotId;
       const res = saveGameToSlot(state, slotId);
@@ -334,6 +352,7 @@ export function App() {
   // Flush save immediately when iPhone Safari / mobile browser goes to background or closes tab
   useEffect(() => {
     const flushNow = () => {
+      if (!canAutoSaveRef.current) return;
       const cur = latestStateRef.current;
       if (cur && cur.started) {
         saveGameToSlot(cur, cur.saveSlotId || getActiveSlotId());
@@ -403,10 +422,12 @@ export function App() {
 
   const handleLoadSlot = (slotId: string) => {
     setAutoPlay(false);
+    const seq = ++loadSeqRef.current;
     setActiveSlotId(slotId);
     setActiveSlotState(slotId);
     const syncLoaded = loadGameFromSlot(slotId);
     if (syncLoaded) {
+      skipNextAutoSaveRef.current = true;
       setState({ ...syncLoaded, saveSlotId: slotId });
       setActiveTab('home');
       setShowSaveSlotsModal(false);
@@ -415,17 +436,21 @@ export function App() {
       );
     }
     void loadGameFromSlotAsync(slotId).then((best) => {
-      if (!best) return;
+      if (seq !== loadSeqRef.current || !best) return;
       setState((cur) => {
         if (!cur || (cur.saveSlotId ?? slotId) !== slotId) {
+          skipNextAutoSaveRef.current = true;
           return { ...best, saveSlotId: slotId };
         }
-        const curRank = cur.season * 1000 + cur.week * 10 + (cur.agent?.age ?? 26);
-        const bestRank = best.season * 1000 + best.week * 10 + (best.agent?.age ?? 26);
-        return bestRank > curRank ? { ...best, saveSlotId: slotId } : cur;
+        if ((best.lastSavedAt ?? 0) > (cur.lastSavedAt ?? 0)) {
+          skipNextAutoSaveRef.current = true;
+          return { ...best, saveSlotId: slotId };
+        }
+        return cur;
       });
       setActiveTab('home');
       setShowSaveSlotsModal(false);
+      refreshSlotsList();
     });
   };
 
@@ -433,8 +458,10 @@ export function App() {
     if (!state) return;
     setActiveSlotId(slotId);
     setActiveSlotState(slotId);
+    const isDifferentSlot = (state.saveSlotId ?? activeSlotId) !== slotId;
     const nextState: GameState = { ...state, saveSlotId: slotId };
-    const res = saveGameToSlot(nextState, slotId);
+    const res = saveGameToSlot(nextState, slotId, { clearBackup: isDifferentSlot });
+    skipNextAutoSaveRef.current = true;
     setState(nextState);
     refreshSlotsList();
     showToast(
@@ -449,7 +476,8 @@ export function App() {
     setActiveSlotId(slotId);
     setActiveSlotState(slotId);
     const fresh: GameState = { ...createNewGame(agentName, agencyName), saveSlotId: slotId };
-    saveGameToSlot(fresh, slotId);
+    saveGameToSlot(fresh, slotId, { clearBackup: true });
+    skipNextAutoSaveRef.current = true;
     setState(fresh);
     setActiveTab('home');
     setShowSaveSlotsModal(false);
@@ -498,6 +526,19 @@ export function App() {
       `Save importado no ${targetSlot.replace('slot_', 'Slot ')}! Bem-vindo de volta, ${imported.agent.name}!`
     );
   };
+
+  if (isHydratingSave) {
+    return (
+      <div className="min-h-[100dvh] pitch-bg flex items-center justify-center p-4">
+        <div className="bg-[#0d1520] border border-slate-800 rounded-2xl px-6 py-5 text-center space-y-2 shadow-xl">
+          <div className="text-sm font-black text-white">Império da Bola</div>
+          <div className="text-xs text-emerald-400 font-bold animate-pulse">
+            Carregando sua carreira salva...
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!state) {
     return (
@@ -1370,6 +1411,12 @@ export function App() {
             onSaveToSlot={handleSaveToSlot}
             onStartNewInSlot={handleStartNewInSlot}
             onDeleteSlot={handleDeleteSlot}
+            onBackToMenu={() => {
+              setAutoPlay(false);
+              setShowSaveSlotsModal(false);
+              refreshSlotsList();
+              setState(null);
+            }}
             onClose={() => setShowSaveSlotsModal(false)}
           />
         )}

@@ -542,24 +542,39 @@ function openSaveDb(): Promise<IDBDatabase | null> {
   });
 }
 
-async function writeIdbSlot(slotId: string, payload: string): Promise<boolean> {
+async function writeIdbSlot(
+  slotId: string,
+  payload: string,
+  clearBackup = false
+): Promise<boolean> {
   const db = await openSaveDb();
   if (!db) return false;
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(IDB_STORE, 'readwrite');
       const store = tx.objectStore(IDB_STORE);
-      const getPrev = store.get(slotId);
-      getPrev.onsuccess = () => {
-        if (typeof getPrev.result === 'string' && getPrev.result.length > 100) {
-          store.put(getPrev.result, `${slotId}_backup`);
+      if (clearBackup) {
+        // Explicit new career / overwrite / import: wipe stale backups so old career NEVER resurrects!
+        store.delete(`${slotId}_backup`);
+        if (slotId === 'slot_1') {
+          store.delete('primary');
+          store.delete('backup');
         }
         store.put(payload, slotId);
-        // Mirror slot_1 to legacy 'primary' key too for zero regression
-        if (slotId === 'slot_1') {
-          store.put(payload, 'primary');
-        }
-      };
+      } else {
+        const getPrev = store.get(slotId);
+        getPrev.onsuccess = () => {
+          if (typeof getPrev.result === 'string' && getPrev.result.length > 100) {
+            store.put(getPrev.result, `${slotId}_backup`);
+          }
+          store.put(payload, slotId);
+          // Clean up legacy V13 keys once slot_1 is actively saved so they never shadow slot_1
+          if (slotId === 'slot_1') {
+            store.delete('primary');
+            store.delete('backup');
+          }
+        };
+      }
       tx.oncomplete = () => {
         db.close();
         resolve(true);
@@ -571,6 +586,28 @@ async function writeIdbSlot(slotId: string, payload: string): Promise<boolean> {
     } catch {
       db.close();
       resolve(false);
+    }
+  });
+}
+
+async function writeIdbRawKey(key: string, value: string): Promise<void> {
+  const db = await openSaveDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(value, key);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
     }
   });
 }
@@ -687,31 +724,59 @@ export function getActiveSlotId(): string {
 }
 
 export function setActiveSlotId(slotId: string): void {
+  if (!(SAVE_SLOT_IDS as readonly string[]).includes(slotId)) return;
   try {
-    if (typeof localStorage !== 'undefined' && (SAVE_SLOT_IDS as readonly string[]).includes(slotId)) {
+    if (typeof localStorage !== 'undefined') {
       localStorage.setItem(ACTIVE_SLOT_KEY, slotId);
     }
   } catch {
     // ignore
   }
+  if (typeof indexedDB !== 'undefined') {
+    void writeIdbRawKey('__active_slot__', slotId);
+  }
+}
+
+export async function getActiveSlotIdAsync(): Promise<string> {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(ACTIVE_SLOT_KEY);
+      if (saved && (SAVE_SLOT_IDS as readonly string[]).includes(saved)) {
+        return saved;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  const idbSlot = await readIdbKey('__active_slot__');
+  if (idbSlot && (SAVE_SLOT_IDS as readonly string[]).includes(idbSlot)) {
+    return idbSlot;
+  }
+  return 'slot_1';
 }
 
 export function listSaveSlots(): (SaveSlotMeta | null)[] {
   const metaMap = readMetaMap();
-  // Auto-detect legacy slot_1 save if metadata hasn't been indexed yet!
-  if (!metaMap.slot_1 && typeof localStorage !== 'undefined') {
-    const legacy = localStorage.getItem(SAVE_KEY);
-    if (legacy) {
-      try {
-        const parsed = migrateGameState(JSON.parse(legacy));
-        if (parsed) {
-          metaMap.slot_1 = buildSlotMeta(parsed, 'slot_1', parsed.lastSavedAt ?? Date.now());
-          writeMetaMap(metaMap);
+  // Auto-detect any localStorage slot save whose metadata wasn't indexed yet
+  if (typeof localStorage !== 'undefined') {
+    let dirty = false;
+    for (const slotId of SAVE_SLOT_IDS) {
+      if (!metaMap[slotId]) {
+        const raw = localStorage.getItem(getLocalSlotKey(slotId));
+        if (raw) {
+          try {
+            const parsed = migrateGameState(JSON.parse(raw));
+            if (parsed) {
+              metaMap[slotId] = buildSlotMeta(parsed, slotId, parsed.lastSavedAt ?? Date.now());
+              dirty = true;
+            }
+          } catch {
+            // ignore
+          }
         }
-      } catch {
-        // ignore
       }
     }
+    if (dirty) writeMetaMap(metaMap);
   }
   return SAVE_SLOT_IDS.map((id) => metaMap[id] ?? null);
 }
@@ -720,16 +785,19 @@ export async function listSaveSlotsAsync(): Promise<(SaveSlotMeta | null)[]> {
   const metaMap = readMetaMap();
   for (const slotId of SAVE_SLOT_IDS) {
     try {
-      const idbRaw =
-        (await readIdbKey(slotId)) ?? (slotId === 'slot_1' ? await readIdbKey('primary') : null);
+      // Read ONLY the primary IDB record for this slot (fall back to legacy 'primary' ONLY if slot_1 doesn't exist yet)
+      let idbRaw = await readIdbKey(slotId);
+      if (!idbRaw && slotId === 'slot_1' && !metaMap.slot_1) {
+        idbRaw = await readIdbKey('primary');
+      }
       if (idbRaw) {
         const parsed = migrateGameState(JSON.parse(idbRaw));
         if (parsed) {
-          const idbMeta = buildSlotMeta(parsed, slotId, parsed.lastSavedAt ?? Date.now());
+          const idbSavedAt = parsed.lastSavedAt ?? 0;
+          const idbMeta = buildSlotMeta(parsed, slotId, idbSavedAt || Date.now());
           const prev = metaMap[slotId];
-          const prevRank = prev ? prev.season * 1000 + prev.week * 10 + prev.age : -1;
-          const idbRank = idbMeta.season * 1000 + idbMeta.week * 10 + idbMeta.age;
-          if (!prev || idbRank > prevRank || idbMeta.savedAt > prev.savedAt) {
+          // ONLY replace metadata if missing or strictly NEWER by timestamp (never let an older career shadow a newer one!)
+          if (!prev || idbSavedAt > (prev.savedAt ?? 0)) {
             metaMap[slotId] = idbMeta;
           }
         }
@@ -759,7 +827,11 @@ export function getLastSaveResult(): SaveResult {
   return lastSaveResult;
 }
 
-export function saveGameToSlot(state: GameState, explicitSlotId?: string): SaveResult {
+export function saveGameToSlot(
+  state: GameState,
+  explicitSlotId?: string,
+  options?: { clearBackup?: boolean }
+): SaveResult {
   const slotId = explicitSlotId ?? state.saveSlotId ?? getActiveSlotId();
   setActiveSlotId(slotId);
   const savedAt = Date.now();
@@ -811,7 +883,7 @@ export function saveGameToSlot(state: GameState, explicitSlotId?: string): SaveR
   // Always save FULL compacted state to IndexedDB for this exact slot (100+ MB quota across all 5 slots!)
   const hasIdb = typeof indexedDB !== 'undefined';
   if (hasIdb) {
-    void writeIdbSlot(slotId, payload).then((idbOk) => {
+    void writeIdbSlot(slotId, payload, Boolean(options?.clearBackup)).then((idbOk) => {
       if (idbOk) {
         lastSaveResult = {
           ok: true,
@@ -851,14 +923,24 @@ export function loadGameFromSlot(explicitSlotId?: string): GameState | null {
 }
 
 export function loadGame(): GameState | null {
-  const active = loadGameFromSlot(getActiveSlotId());
+  const activeId = getActiveSlotId();
+  const active = loadGameFromSlot(activeId);
   if (active) return active;
-  // Fallback to any occupied slot if active slot was deleted
-  for (const id of SAVE_SLOT_IDS) {
-    const candidate = loadGameFromSlot(id);
-    if (candidate) return candidate;
+  // IMPORTANT V16.1 FIX: If the active slot exists in metadata (meaning it's stored in IndexedDB!),
+  // do NOT silently jump to another slot like slot_1! Let async startup load the EXACT active slot!
+  const metaMap = readMetaMap();
+  if (metaMap[activeId]) {
+    return null;
   }
-  return null;
+  // Only fall back if active slot truly doesn't exist — pick the MOST RECENTLY SAVED occupied slot!
+  const occupied = SAVE_SLOT_IDS.map((id) => ({
+    id,
+    savedAt: metaMap[id]?.savedAt ?? 0,
+    state: loadGameFromSlot(id),
+  }))
+    .filter((x): x is { id: SaveSlotId; savedAt: number; state: GameState } => Boolean(x.state))
+    .sort((a, b) => (b.state.lastSavedAt ?? b.savedAt) - (a.state.lastSavedAt ?? a.savedAt));
+  return occupied[0]?.state ?? null;
 }
 
 function getProgressRank(s: GameState): number {
@@ -866,54 +948,97 @@ function getProgressRank(s: GameState): number {
 }
 
 /**
- * Checks BOTH localStorage and IndexedDB for the chosen slot (primary + backup)
- * and ALWAYS returns the newest valid save!
+ * Pure read of a specific slot across BOTH localStorage and IndexedDB!
+ * - Always prefers the NEWEST save by `lastSavedAt` timestamp (never resurrects an older career just because it had a higher season!).
+ * - Only touches `_backup` or legacy keys if BOTH primary localStorage and primary IDB are missing/corrupted!
+ * - NEVER mutates `activeSlotId` or overwrites storage while reading!
  */
 export async function loadGameFromSlotAsync(explicitSlotId?: string): Promise<GameState | null> {
-  const slotId = explicitSlotId ?? getActiveSlotId();
-  const candidates: GameState[] = [];
+  const slotId = explicitSlotId ?? (await getActiveSlotIdAsync());
+  const primaryCandidates: GameState[] = [];
+
   const fromLocal = loadGameFromSlot(slotId);
-  if (fromLocal) candidates.push(fromLocal);
+  if (fromLocal) primaryCandidates.push(fromLocal);
 
-  const idbKeys =
-    slotId === 'slot_1'
-      ? ['slot_1', 'slot_1_backup', 'primary', 'backup']
-      : [slotId, `${slotId}_backup`];
+  try {
+    const idbPrimaryRaw = await readIdbKey(slotId);
+    if (idbPrimaryRaw) {
+      const m = migrateGameState(JSON.parse(idbPrimaryRaw));
+      if (m) primaryCandidates.push({ ...m, saveSlotId: slotId });
+    }
+  } catch {
+    // ignore corrupt primary
+  }
 
-  for (const k of idbKeys) {
-    try {
-      const raw = await readIdbKey(k);
-      if (raw) {
-        const m = migrateGameState(JSON.parse(raw));
-        if (m) candidates.push({ ...m, saveSlotId: slotId });
+  // Only inspect backup/legacy keys if NO primary save exists for this slot!
+  if (primaryCandidates.length === 0) {
+    const fallbackKeys =
+      slotId === 'slot_1' ? ['primary', 'slot_1_backup', 'backup'] : [`${slotId}_backup`];
+    for (const k of fallbackKeys) {
+      try {
+        const raw = await readIdbKey(k);
+        if (raw) {
+          const m = migrateGameState(JSON.parse(raw));
+          if (m) {
+            primaryCandidates.push({ ...m, saveSlotId: slotId });
+            break;
+          }
+        }
+      } catch {
+        // ignore corrupt backup
       }
-    } catch {
-      // ignore corrupt backup
     }
   }
 
-  if (candidates.length === 0) return null;
+  if (primaryCandidates.length === 0) return null;
 
-  candidates.sort((a, b) => {
-    const rankDiff = getProgressRank(b) - getProgressRank(a);
-    if (rankDiff !== 0) return rankDiff;
-    return (b.lastSavedAt ?? 0) - (a.lastSavedAt ?? 0);
+  // ALWAYS pick the most recently saved copy (timestamp first, progress rank only as tie-breaker)!
+  primaryCandidates.sort((a, b) => {
+    const tsDiff = (b.lastSavedAt ?? 0) - (a.lastSavedAt ?? 0);
+    if (tsDiff !== 0) return tsDiff;
+    return getProgressRank(b) - getProgressRank(a);
   });
 
-  const best = { ...candidates[0], saveSlotId: slotId };
-  setActiveSlotId(slotId);
-  saveGameToSlot(best, slotId);
-  return best;
+  return { ...primaryCandidates[0], saveSlotId: slotId };
+}
+
+/**
+ * Deterministic startup resolver:
+ * 1. Refreshes metadata for all 5 slots from localStorage + IndexedDB.
+ * 2. Loads the EXACT last active slot (checked in localStorage + IndexedDB).
+ * 3. Only if that slot is genuinely empty/deleted, loads the most recently played slot by `savedAt`.
+ */
+export async function resolveStartupCareerAsync(): Promise<{
+  slotId: string;
+  state: GameState | null;
+  slots: (SaveSlotMeta | null)[];
+}> {
+  const slots = await listSaveSlotsAsync();
+  const preferredSlotId = await getActiveSlotIdAsync();
+  const preferredState = await loadGameFromSlotAsync(preferredSlotId);
+  if (preferredState) {
+    return { slotId: preferredSlotId, state: preferredState, slots };
+  }
+
+  // Preferred slot is empty/deleted -> find the most recently saved occupied slot!
+  const rankedSlots = slots
+    .filter((m): m is SaveSlotMeta => Boolean(m))
+    .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+
+  for (const meta of rankedSlots) {
+    const loaded = await loadGameFromSlotAsync(meta.slotId);
+    if (loaded) {
+      setActiveSlotId(meta.slotId);
+      return { slotId: meta.slotId, state: loaded, slots };
+    }
+  }
+
+  return { slotId: preferredSlotId, state: null, slots };
 }
 
 export async function loadBestGameAsync(): Promise<GameState | null> {
-  const active = await loadGameFromSlotAsync(getActiveSlotId());
-  if (active) return active;
-  for (const id of SAVE_SLOT_IDS) {
-    const c = await loadGameFromSlotAsync(id);
-    if (c) return c;
-  }
-  return null;
+  const res = await resolveStartupCareerAsync();
+  return res.state;
 }
 
 export function deleteSaveSlot(slotId: string): void {
@@ -928,6 +1053,14 @@ export function deleteSaveSlot(slotId: string): void {
   delete metaMap[slotId];
   writeMetaMap(metaMap);
   void deleteIdbSlot(slotId);
+
+  // If the deleted slot was the active slot, point activeSlotId to the most recent remaining slot (if any)
+  if (getActiveSlotId() === slotId) {
+    const nextRecent = Object.values(metaMap).sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))[0];
+    if (nextRecent) {
+      setActiveSlotId(nextRecent.slotId);
+    }
+  }
 }
 
 export function clearSave(): void {
@@ -947,7 +1080,7 @@ export function importSaveJson(rawText: string, explicitSlotId?: string): GameSt
     if (!migrated) return null;
     const targetSlot = explicitSlotId ?? findFirstEmptySlotId();
     const stamped = { ...migrated, saveSlotId: targetSlot };
-    saveGameToSlot(stamped, targetSlot);
+    saveGameToSlot(stamped, targetSlot, { clearBackup: true });
     return stamped;
   } catch {
     return null;
