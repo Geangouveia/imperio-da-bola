@@ -1,4 +1,4 @@
-import { ClubPitchOps, GameState, OFFICE_CONFIG, WEEKS_PER_SEASON } from './types';
+import { ClubPitchOps, GameState, OFFICE_CONFIG, SaveSlotMeta, WEEKS_PER_SEASON } from './types';
 import { createCopaDoBrasil, createEuropeClubs } from './competitions';
 import {
   createInitialHaras,
@@ -21,8 +21,17 @@ import { createInitialRacingTeam, getIdealTicketPrice } from './v8Systems';
 import { createSeasonInternationalTournaments } from './v12Competitions';
 
 const SAVE_KEY = 'imperio_da_bola_save_v1';
+const ACTIVE_SLOT_KEY = 'imperio_da_bola_active_slot_v1';
+const SLOTS_META_KEY = 'imperio_da_bola_slots_meta_v1';
 const IDB_NAME = 'imperio_da_bola_idb_v1';
 const IDB_STORE = 'saves';
+
+export const SAVE_SLOT_IDS = ['slot_1', 'slot_2', 'slot_3', 'slot_4', 'slot_5'] as const;
+export type SaveSlotId = (typeof SAVE_SLOT_IDS)[number];
+
+function getLocalSlotKey(slotId: string): string {
+  return slotId === 'slot_1' ? SAVE_KEY : `imperio_da_bola_${slotId}`;
+}
 
 export interface SaveResult {
   ok: boolean;
@@ -204,8 +213,8 @@ export function migrateGameState(raw: unknown): GameState | null {
     }
   }
 
-  // Inject missing real players ONLY when upgrading pre-V10 saves (never re-clone retired players on future reloads!)
-  if ((obj.version ?? 1) < 10) {
+  // Inject newly added real players ONLY ONCE when migrating up to V14 (so existing saves get Fluminense/Ligue1/LigaPT/ARG real squads without ever re-cloning retired players!)
+  if ((obj.version ?? 1) < 14) {
     const validIds = new Set([...clubs.map((c) => c.id), ...europeClubs.map((e) => e.id)]);
     const existingNames = new Set(players.map((p) => p.name.toLowerCase()));
     const missingRealOnes = createRealPlayersList(clubs, europeClubs).filter(
@@ -279,7 +288,7 @@ export function migrateGameState(raw: unknown): GameState | null {
   );
 
   const migrated: GameState = {
-    version: 13,
+    version: 14,
     started: obj.started ?? true,
     season: obj.season ?? 2026,
     week: obj.week ?? 1,
@@ -475,6 +484,8 @@ export function migrateGameState(raw: unknown): GameState | null {
     activePresidentTalk: null,
     activeChildChat: null,
     lastSavedAt: obj.lastSavedAt ?? Date.now(),
+    saveSlotId: obj.saveSlotId ?? 'slot_1',
+    insolventWeeks: obj.insolventWeeks ?? 0,
   };
 
   if (migrated.sponsorOffers.length < 4 && migrated.agencySponsors.length < 6) {
@@ -484,7 +495,7 @@ export function migrateGameState(raw: unknown): GameState | null {
   return pruneStateForSave(migrated);
 }
 
-// ===== INDEXEDDB HIGH-CAPACITY PERSISTENCE (100+ MB QUOTA FOR IPHONE/CHROME/DESKTOP) =====
+// ===== INDEXEDDB HIGH-CAPACITY MULTI-SLOT PERSISTENCE (5 SLOTS + BACKUP) =====
 function openSaveDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   return new Promise((resolve) => {
@@ -504,19 +515,23 @@ function openSaveDb(): Promise<IDBDatabase | null> {
   });
 }
 
-async function writeIdbSave(payload: string): Promise<boolean> {
+async function writeIdbSlot(slotId: string, payload: string): Promise<boolean> {
   const db = await openSaveDb();
   if (!db) return false;
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(IDB_STORE, 'readwrite');
       const store = tx.objectStore(IDB_STORE);
-      const getPrev = store.get('primary');
+      const getPrev = store.get(slotId);
       getPrev.onsuccess = () => {
         if (typeof getPrev.result === 'string' && getPrev.result.length > 100) {
-          store.put(getPrev.result, 'backup');
+          store.put(getPrev.result, `${slotId}_backup`);
         }
-        store.put(payload, 'primary');
+        store.put(payload, slotId);
+        // Mirror slot_1 to legacy 'primary' key too for zero regression
+        if (slotId === 'slot_1') {
+          store.put(payload, 'primary');
+        }
       };
       tx.oncomplete = () => {
         db.close();
@@ -533,7 +548,7 @@ async function writeIdbSave(payload: string): Promise<boolean> {
   });
 }
 
-async function readIdbSave(key: 'primary' | 'backup' = 'primary'): Promise<string | null> {
+async function readIdbKey(key: string): Promise<string | null> {
   const db = await openSaveDb();
   if (!db) return null;
   return new Promise((resolve) => {
@@ -555,14 +570,19 @@ async function readIdbSave(key: 'primary' | 'backup' = 'primary'): Promise<strin
   });
 }
 
-async function clearIdbSave(): Promise<void> {
+async function deleteIdbSlot(slotId: string): Promise<void> {
   const db = await openSaveDb();
   if (!db) return;
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(IDB_STORE, 'readwrite');
-      tx.objectStore(IDB_STORE).delete('primary');
-      tx.objectStore(IDB_STORE).delete('backup');
+      const store = tx.objectStore(IDB_STORE);
+      store.delete(slotId);
+      store.delete(`${slotId}_backup`);
+      if (slotId === 'slot_1') {
+        store.delete('primary');
+        store.delete('backup');
+      }
       tx.oncomplete = () => {
         db.close();
         resolve();
@@ -578,6 +598,129 @@ async function clearIdbSave(): Promise<void> {
   });
 }
 
+function buildSlotMeta(state: GameState, slotId: string, savedAt: number): SaveSlotMeta {
+  const idx = Math.max(1, SAVE_SLOT_IDS.indexOf(slotId as SaveSlotId) + 1);
+  const owned = state.ownedClubId
+    ? state.clubs.find((c) => c.id === state.ownedClubId)?.name ?? null
+    : state.executivePresidency
+      ? state.clubs.find((c) => c.id === state.executivePresidency!.clubId)?.name ??
+        state.europeClubs.find((c) => c.id === state.executivePresidency!.clubId)?.name ??
+        null
+      : null;
+  return {
+    slotId,
+    slotIndex: idx,
+    agentName: state.agent.name,
+    agencyName: state.agent.agencyName,
+    season: state.season,
+    week: state.week,
+    age: state.agent.age,
+    cash: state.agent.cash,
+    reputation: state.agent.reputation,
+    clientsCount: state.players.filter((p) => p.isClient).length,
+    ownedClubName: owned,
+    savedAt,
+  };
+}
+
+function readMetaMap(): Record<string, SaveSlotMeta> {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(SLOTS_META_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMetaMap(map: Record<string, SaveSlotMeta>): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(SLOTS_META_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function getActiveSlotId(): string {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(ACTIVE_SLOT_KEY);
+      if (saved && (SAVE_SLOT_IDS as readonly string[]).includes(saved)) {
+        return saved;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return 'slot_1';
+}
+
+export function setActiveSlotId(slotId: string): void {
+  try {
+    if (typeof localStorage !== 'undefined' && (SAVE_SLOT_IDS as readonly string[]).includes(slotId)) {
+      localStorage.setItem(ACTIVE_SLOT_KEY, slotId);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function listSaveSlots(): (SaveSlotMeta | null)[] {
+  const metaMap = readMetaMap();
+  // Auto-detect legacy slot_1 save if metadata hasn't been indexed yet!
+  if (!metaMap.slot_1 && typeof localStorage !== 'undefined') {
+    const legacy = localStorage.getItem(SAVE_KEY);
+    if (legacy) {
+      try {
+        const parsed = migrateGameState(JSON.parse(legacy));
+        if (parsed) {
+          metaMap.slot_1 = buildSlotMeta(parsed, 'slot_1', parsed.lastSavedAt ?? Date.now());
+          writeMetaMap(metaMap);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return SAVE_SLOT_IDS.map((id) => metaMap[id] ?? null);
+}
+
+export async function listSaveSlotsAsync(): Promise<(SaveSlotMeta | null)[]> {
+  const metaMap = readMetaMap();
+  for (const slotId of SAVE_SLOT_IDS) {
+    try {
+      const idbRaw =
+        (await readIdbKey(slotId)) ?? (slotId === 'slot_1' ? await readIdbKey('primary') : null);
+      if (idbRaw) {
+        const parsed = migrateGameState(JSON.parse(idbRaw));
+        if (parsed) {
+          const idbMeta = buildSlotMeta(parsed, slotId, parsed.lastSavedAt ?? Date.now());
+          const prev = metaMap[slotId];
+          const prevRank = prev ? prev.season * 1000 + prev.week * 10 + prev.age : -1;
+          const idbRank = idbMeta.season * 1000 + idbMeta.week * 10 + idbMeta.age;
+          if (!prev || idbRank > prevRank || idbMeta.savedAt > prev.savedAt) {
+            metaMap[slotId] = idbMeta;
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  writeMetaMap(metaMap);
+  return SAVE_SLOT_IDS.map((id) => metaMap[id] ?? null);
+}
+
+export function findFirstEmptySlotId(): string {
+  const slots = listSaveSlots();
+  const emptyIdx = slots.findIndex((s) => s === null);
+  return emptyIdx >= 0 ? SAVE_SLOT_IDS[emptyIdx] : SAVE_SLOT_IDS[0];
+}
+
 let lastSaveResult: SaveResult = {
   ok: true,
   bytes: 0,
@@ -589,40 +732,59 @@ export function getLastSaveResult(): SaveResult {
   return lastSaveResult;
 }
 
-export function saveGame(state: GameState): SaveResult {
+export function saveGameToSlot(state: GameState, explicitSlotId?: string): SaveResult {
+  const slotId = explicitSlotId ?? state.saveSlotId ?? getActiveSlotId();
+  setActiveSlotId(slotId);
   const savedAt = Date.now();
-  const compacted = pruneStateForSave({ ...state, lastSavedAt: savedAt });
+  const compacted = pruneStateForSave({ ...state, saveSlotId: slotId, lastSavedAt: savedAt });
   let payload = JSON.stringify(compacted);
   let localOk = false;
   let errMsg: string | undefined;
 
+  // Update lightweight 5-slot index first (always tiny < 2 KB!)
+  const metaMap = readMetaMap();
+  metaMap[slotId] = buildSlotMeta(compacted, slotId, savedAt);
+  writeMetaMap(metaMap);
+
   if (typeof localStorage !== 'undefined') {
+    const localKey = getLocalSlotKey(slotId);
     try {
-      localStorage.setItem(SAVE_KEY, payload);
+      localStorage.setItem(localKey, payload);
       localOk = true;
     } catch (e) {
-      // Emergency ultra-compact pass if localStorage is tight on an old device
+      // Free space from OTHER localStorage slot copies (IndexedDB still holds ALL 5 slots safely!)
       try {
-        const ultraCompact: GameState = {
-          ...compacted,
-          seasonMatches: (compacted.seasonMatches ?? []).slice(-120),
-          news: (compacted.news ?? []).slice(0, 25),
-          financeLogs: (compacted.financeLogs ?? []).slice(0, 30),
-        };
-        const smallPayload = JSON.stringify(ultraCompact);
-        localStorage.setItem(SAVE_KEY, smallPayload);
+        for (const otherId of SAVE_SLOT_IDS) {
+          if (otherId !== slotId) {
+            localStorage.removeItem(getLocalSlotKey(otherId));
+          }
+        }
+        localStorage.setItem(localKey, payload);
         localOk = true;
-        payload = smallPayload;
       } catch {
-        errMsg = e instanceof Error ? e.message : 'QuotaExceededError';
+        // Emergency ultra-compact pass if device storage is extremely tight
+        try {
+          const ultraCompact: GameState = {
+            ...compacted,
+            seasonMatches: (compacted.seasonMatches ?? []).slice(-120),
+            news: (compacted.news ?? []).slice(0, 25),
+            financeLogs: (compacted.financeLogs ?? []).slice(0, 30),
+          };
+          const smallPayload = JSON.stringify(ultraCompact);
+          localStorage.setItem(localKey, smallPayload);
+          localOk = true;
+          payload = smallPayload;
+        } catch {
+          errMsg = e instanceof Error ? e.message : 'QuotaExceededError';
+        }
       }
     }
   }
 
-  // Always mirror full compacted save asynchronously to IndexedDB (100+ MB quota!)
+  // Always save FULL compacted state to IndexedDB for this exact slot (100+ MB quota across all 5 slots!)
   const hasIdb = typeof indexedDB !== 'undefined';
   if (hasIdb) {
-    void writeIdbSave(payload).then((idbOk) => {
+    void writeIdbSlot(slotId, payload).then((idbOk) => {
       if (idbOk) {
         lastSaveResult = {
           ok: true,
@@ -644,48 +806,63 @@ export function saveGame(state: GameState): SaveResult {
   return lastSaveResult;
 }
 
-export function loadGame(): GameState | null {
+export function saveGame(state: GameState): SaveResult {
+  return saveGameToSlot(state, state.saveSlotId ?? getActiveSlotId());
+}
+
+export function loadGameFromSlot(explicitSlotId?: string): GameState | null {
+  const slotId = explicitSlotId ?? getActiveSlotId();
   try {
     if (typeof localStorage === 'undefined') return null;
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(getLocalSlotKey(slotId));
     if (!raw) return null;
-    return migrateGameState(JSON.parse(raw));
+    const m = migrateGameState(JSON.parse(raw));
+    return m ? { ...m, saveSlotId: slotId } : null;
   } catch {
     return null;
   }
 }
 
+export function loadGame(): GameState | null {
+  const active = loadGameFromSlot(getActiveSlotId());
+  if (active) return active;
+  // Fallback to any occupied slot if active slot was deleted
+  for (const id of SAVE_SLOT_IDS) {
+    const candidate = loadGameFromSlot(id);
+    if (candidate) return candidate;
+  }
+  return null;
+}
+
 function getProgressRank(s: GameState): number {
-  return (s.season ?? 2026) * 1000 + (s.week ?? 1) * 10 + (s.agent?.age ?? 28);
+  return (s.season ?? 2026) * 1000 + (s.week ?? 1) * 10 + (s.agent?.age ?? 26);
 }
 
 /**
- * Checks BOTH localStorage and IndexedDB (primary + backup) and ALWAYS returns the newest valid save!
- * Guarantees zero lost seasons even if localStorage ever hits a device quota.
+ * Checks BOTH localStorage and IndexedDB for the chosen slot (primary + backup)
+ * and ALWAYS returns the newest valid save!
  */
-export async function loadBestGameAsync(): Promise<GameState | null> {
+export async function loadGameFromSlotAsync(explicitSlotId?: string): Promise<GameState | null> {
+  const slotId = explicitSlotId ?? getActiveSlotId();
   const candidates: GameState[] = [];
-  const fromLocal = loadGame();
+  const fromLocal = loadGameFromSlot(slotId);
   if (fromLocal) candidates.push(fromLocal);
 
-  try {
-    const idbPrimary = await readIdbSave('primary');
-    if (idbPrimary) {
-      const m = migrateGameState(JSON.parse(idbPrimary));
-      if (m) candidates.push(m);
-    }
-  } catch {
-    // ignore corrupt primary, try backup
-  }
+  const idbKeys =
+    slotId === 'slot_1'
+      ? ['slot_1', 'slot_1_backup', 'primary', 'backup']
+      : [slotId, `${slotId}_backup`];
 
-  try {
-    const idbBackup = await readIdbSave('backup');
-    if (idbBackup) {
-      const m = migrateGameState(JSON.parse(idbBackup));
-      if (m) candidates.push(m);
+  for (const k of idbKeys) {
+    try {
+      const raw = await readIdbKey(k);
+      if (raw) {
+        const m = migrateGameState(JSON.parse(raw));
+        if (m) candidates.push({ ...m, saveSlotId: slotId });
+      }
+    } catch {
+      // ignore corrupt backup
     }
-  } catch {
-    // ignore
   }
 
   if (candidates.length === 0) return null;
@@ -696,36 +873,55 @@ export async function loadBestGameAsync(): Promise<GameState | null> {
     return (b.lastSavedAt ?? 0) - (a.lastSavedAt ?? 0);
   });
 
-  const best = candidates[0];
-  // Heal localStorage if IndexedDB had a newer save
-  saveGame(best);
+  const best = { ...candidates[0], saveSlotId: slotId };
+  setActiveSlotId(slotId);
+  saveGameToSlot(best, slotId);
   return best;
 }
 
-export function clearSave(): void {
+export async function loadBestGameAsync(): Promise<GameState | null> {
+  const active = await loadGameFromSlotAsync(getActiveSlotId());
+  if (active) return active;
+  for (const id of SAVE_SLOT_IDS) {
+    const c = await loadGameFromSlotAsync(id);
+    if (c) return c;
+  }
+  return null;
+}
+
+export function deleteSaveSlot(slotId: string): void {
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem(SAVE_KEY);
+      localStorage.removeItem(getLocalSlotKey(slotId));
     }
   } catch {
     // ignore
   }
-  void clearIdbSave();
+  const metaMap = readMetaMap();
+  delete metaMap[slotId];
+  writeMetaMap(metaMap);
+  void deleteIdbSlot(slotId);
+}
+
+export function clearSave(): void {
+  deleteSaveSlot(getActiveSlotId());
 }
 
 export function exportSaveJson(state: GameState): string {
   return JSON.stringify(pruneStateForSave(state));
 }
 
-export function importSaveJson(rawText: string): GameState | null {
+export function importSaveJson(rawText: string, explicitSlotId?: string): GameState | null {
   try {
     const trimmed = rawText.trim();
     if (!trimmed) return null;
     const parsed = JSON.parse(trimmed);
     const migrated = migrateGameState(parsed);
     if (!migrated) return null;
-    saveGame(migrated);
-    return migrated;
+    const targetSlot = explicitSlotId ?? findFirstEmptySlotId();
+    const stamped = { ...migrated, saveSlotId: targetSlot };
+    saveGameToSlot(stamped, targetSlot);
+    return stamped;
   } catch {
     return null;
   }

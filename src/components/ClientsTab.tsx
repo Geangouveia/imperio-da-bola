@@ -31,6 +31,8 @@ import { ClubBadge } from './ClubBadge';
 interface ClientsTabProps {
   state: GameState;
   onTalk: (playerId: string, topic: 'praise' | 'motivate' | 'sponsor_hunt') => void;
+  onOpenPlayerSponsors: (playerId: string) => void;
+  onInviteActivePartner: (playerId: string) => void;
   onDeepTalk: (playerId: string) => void;
   onOpenChat: (playerId: string) => void;
   onGiveGift: (playerId: string, giftId: PlayerGiftId) => void;
@@ -47,6 +49,8 @@ interface ClientsTabProps {
 export const ClientsTab: React.FC<ClientsTabProps> = ({
   state,
   onTalk,
+  onOpenPlayerSponsors,
+  onInviteActivePartner,
   onDeepTalk,
   onOpenChat,
   onGiveGift,
@@ -299,6 +303,19 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                             {player.awards[0]}
                           </span>
                         )}
+                        {player.isActiveCompanyPartner && (
+                          <span className="text-[10px] font-black text-emerald-200 bg-emerald-500/25 border border-emerald-400/45 px-2 py-0.5 rounded-lg">
+                            🌟 Sócio-Atleta Ativo
+                          </span>
+                        )}
+                        {(player.brandSponsors ?? []).map((bs) => (
+                          <span
+                            key={bs.id}
+                            className="text-[10px] font-bold text-sky-200 bg-sky-500/15 border border-sky-400/35 px-2 py-0.5 rounded-lg"
+                          >
+                            🏷️ {bs.brand}
+                          </span>
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -409,34 +426,47 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                           Motivar
                         </button>
                         <button
-                          disabled={player.talkedThisWeek}
-                          onClick={() => onTalk(player.id, 'sponsor_hunt')}
-                          className="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-[11px] font-bold text-sky-300 flex flex-col items-center gap-0.5 transition cursor-pointer disabled:cursor-not-allowed"
+                          onClick={() => onOpenPlayerSponsors(player.id)}
+                          className="py-2 px-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-[11px] font-black text-sky-200 flex flex-col items-center gap-0.5 transition cursor-pointer"
                         >
                           <Megaphone className="w-3.5 h-3.5" />
-                          Patrocínio
+                          {(player.brandSponsors?.length ?? 0) > 0
+                            ? `Patrocínio (${player.brandSponsors!.length})`
+                            : 'Patrocínio'}
                         </button>
                       </div>
                     </div>
 
-                    {/* V11: Friendship Gifts & Invite to Retire as Company Partner */}
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        disabled={(state.giftedPlayerIdsThisWeek ?? []).includes(player.id) || state.agent.cash < 25_000}
-                        onClick={() => onGiveGift(player.id, 'camarote_resenha')}
-                        className="py-2 px-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-35 border border-amber-500/35 text-amber-200 text-[10px] font-extrabold cursor-pointer"
-                      >
-                        {(state.giftedPlayerIdsThisWeek ?? []).includes(player.id)
-                          ? '🎁 Presenteado ✓'
-                          : '🎁 Dar Presente (25k)'}
-                      </button>
+                    {/* V11/V14: Presentes, Sócio-Atleta Ativo (Jogando!) & Convite p/ Aposentar */}
+                    <div className="space-y-1.5">
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          disabled={(state.giftedPlayerIdsThisWeek ?? []).includes(player.id) || state.agent.cash < 25_000}
+                          onClick={() => onGiveGift(player.id, 'camarote_resenha')}
+                          className="py-2 px-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-35 border border-amber-500/35 text-amber-200 text-[10px] font-extrabold cursor-pointer"
+                        >
+                          {(state.giftedPlayerIdsThisWeek ?? []).includes(player.id)
+                            ? '🎁 Presenteado ✓'
+                            : '🎁 Dar Presente (25k)'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(player.isActiveCompanyPartner)}
+                          onClick={() => onInviteActivePartner(player.id)}
+                          className="py-2 px-2 rounded-xl bg-emerald-600/85 hover:bg-emerald-500 disabled:bg-emerald-950/60 disabled:text-emerald-300 border border-emerald-400/35 text-white text-[10px] font-black cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          {player.isActiveCompanyPartner
+                            ? '🌟 Sócio-Atleta ✓'
+                            : '🌟 Sócio (Jogando)'}
+                        </button>
+                      </div>
                       <button
                         type="button"
                         onClick={() => onInviteToRetireStaff(player.id)}
-                        className="py-2 px-2 rounded-xl bg-purple-600/80 hover:bg-purple-500 text-white text-[10px] font-black cursor-pointer"
+                        className="w-full py-1.5 px-2 rounded-xl bg-purple-600/75 hover:bg-purple-500 text-white text-[10px] font-black cursor-pointer"
                       >
-                        🤝 Convidar p/ Empresa
+                        🤝 Convidar p/ Aposentar & Trabalhar na Empresa
                       </button>
                     </div>
 

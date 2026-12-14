@@ -130,6 +130,8 @@ interface EmpireTabProps {
   onOpenBetPlayerChat: (playerId: string) => void;
   onGivePlayerGift: (playerId: string, giftId: PlayerGiftId) => void;
   onInvitePlayerToStaff: (playerId: string) => void;
+  onInviteActivePartner: (playerId: string) => void;
+  onOpenSaveSlots: () => void;
   onRunRandomSkillChallenge: () => void;
   onSucceedCompany: (mode: 'child' | 'sell_buyer', targetId: string) => void;
   onEnterOwnHorseRace: (horseId: string, betStake: number) => void;
@@ -190,6 +192,8 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
   onOpenBetPlayerChat,
   onGivePlayerGift,
   onInvitePlayerToStaff,
+  onInviteActivePartner,
+  onOpenSaveSlots,
   onRunRandomSkillChallenge,
   onSucceedCompany,
   onEnterOwnHorseRace,
@@ -563,14 +567,26 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
                             ))}
                           </div>
 
-                          <button
-                            type="button"
-                            disabled={Boolean(agent.agencyResigned)}
-                            onClick={() => onInvitePlayerToStaff(p.id)}
-                            className="w-full py-1.5 px-2.5 rounded-lg bg-purple-600/85 hover:bg-purple-500 disabled:opacity-40 text-white text-[10px] font-black cursor-pointer"
-                          >
-                            🤝 Convidar p/ Aposentar e Trabalhar ao Meu Lado (Amizade {friend}%)
-                          </button>
+                          <div className="grid grid-cols-1 gap-1.5">
+                            <button
+                              type="button"
+                              disabled={Boolean(agent.agencyResigned) || Boolean(p.isActiveCompanyPartner)}
+                              onClick={() => onInviteActivePartner(p.id)}
+                              className="w-full py-1.5 px-2.5 rounded-lg bg-emerald-600/85 hover:bg-emerald-500 disabled:opacity-45 text-white text-[10px] font-black cursor-pointer"
+                            >
+                              {p.isActiveCompanyPartner
+                                ? '🌟 Já é Sócio-Atleta Ativo na Sua Empresa ✓'
+                                : `🌟 Convidar p/ Sócio-Atleta (Mesmo Jogando! • Amizade ${friend}%)`}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={Boolean(agent.agencyResigned)}
+                              onClick={() => onInvitePlayerToStaff(p.id)}
+                              className="w-full py-1.5 px-2.5 rounded-lg bg-purple-600/85 hover:bg-purple-500 disabled:opacity-40 text-white text-[10px] font-black cursor-pointer"
+                            >
+                              🤝 Convidar p/ Aposentar e Trabalhar ao Meu Lado (Amizade {friend}%)
+                            </button>
+                          </div>
                         </div>
                       );
                     })}
@@ -754,20 +770,29 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
             )}
           </div>
 
-          {/* EXPORT / IMPORT SAVE + V13 SAVE HEALTH (INDEXEDDB + LOCAL) */}
+          {/* EXPORT / IMPORT SAVE + V14 MULTI-SLOT SAVE MANAGER */}
           <div className="bg-[#101927] border border-sky-500/30 rounded-2xl p-4 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <h3 className="text-xs font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
                 <Download className="w-4 h-4" />
-                Save Blindado & Backup (PC ↔ Celular)
+                Saves & Slots ({(state.saveSlotId ?? 'slot_1').replace('slot_', 'Slot ')})
               </h3>
-              <button
-                type="button"
-                onClick={onForceSave}
-                className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-[10px] font-black cursor-pointer"
-              >
-                💾 Salvar Agora
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onOpenSaveSlots}
+                  className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-[10px] font-black cursor-pointer"
+                >
+                  📂 5 Slots
+                </button>
+                <button
+                  type="button"
+                  onClick={onForceSave}
+                  className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-[10px] font-black cursor-pointer"
+                >
+                  💾 Salvar
+                </button>
+              </div>
             </div>
             {(() => {
               const sv = getLastSaveResult();

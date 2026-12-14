@@ -1512,6 +1512,78 @@ export const ClubTab: React.FC<ClubTabProps> = ({
               </div>
             </div>
 
+            {/* V14: Tabela de Classificação Completa da Divisão! */}
+            <div className="bg-[#101927] border border-slate-800 rounded-2xl overflow-hidden">
+              <div className="px-3 py-2 bg-slate-900/70 border-b border-slate-800 flex items-center justify-between text-[10px] font-black uppercase">
+                <span className="text-amber-300">
+                  🏆 Tabela de Classificação • Série {getDivisionLetter(managedDomesticClub.division)}
+                </span>
+                <span className="text-slate-400">G4 / Z-Rebaixamento</span>
+              </div>
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="text-[9px] font-bold uppercase text-slate-400 bg-slate-900/80 border-b border-slate-800">
+                    <th className="py-1.5 pl-2.5 w-6">#</th>
+                    <th className="py-1.5">Clube</th>
+                    <th className="py-1.5 text-center w-6">J</th>
+                    <th className="py-1.5 text-center w-6">V</th>
+                    <th className="py-1.5 text-center w-6">E</th>
+                    <th className="py-1.5 text-center w-6">D</th>
+                    <th className="py-1.5 text-center w-7">SG</th>
+                    <th className="py-1.5 pr-2.5 text-right w-8">P</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60 text-[11px]">
+                  {divTable.map((tc, idx) => {
+                    const pos = idx + 1;
+                    const gd = tc.table.gf - tc.table.ga;
+                    const isMine = tc.id === managedDomesticClub.id;
+                    const zoneColor =
+                      pos === 1
+                        ? 'text-amber-300'
+                        : pos <= (managedDomesticClub.division === 1 ? 4 : 3)
+                          ? 'text-emerald-400'
+                          : managedDomesticClub.division !== 4 && pos >= 10
+                            ? 'text-rose-400'
+                            : 'text-slate-400';
+                    return (
+                      <tr
+                        key={tc.id}
+                        onClick={() => onInspectClubSquad(tc.id)}
+                        className={`cursor-pointer transition ${
+                          isMine ? 'bg-amber-500/15 hover:bg-amber-500/25' : 'hover:bg-slate-800/50'
+                        }`}
+                      >
+                        <td className={`py-1.5 pl-2.5 font-black tabular-nums ${zoneColor}`}>{pos}</td>
+                        <td className="py-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <ClubBadge club={tc} size="xs" />
+                            <span
+                              className={`truncate ${
+                                isMine ? 'font-black text-amber-300' : 'font-semibold text-slate-200'
+                              }`}
+                            >
+                              {tc.name}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-1.5 text-center text-slate-400 tabular-nums">{tc.table.played}</td>
+                        <td className="py-1.5 text-center text-slate-300 tabular-nums">{tc.table.won}</td>
+                        <td className="py-1.5 text-center text-slate-400 tabular-nums">{tc.table.drawn}</td>
+                        <td className="py-1.5 text-center text-slate-400 tabular-nums">{tc.table.lost}</td>
+                        <td className="py-1.5 text-center text-slate-400 tabular-nums">
+                          {gd > 0 ? `+${gd}` : gd}
+                        </td>
+                        <td className="py-1.5 pr-2.5 text-right font-black text-white tabular-nums">
+                          {tc.table.points}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
             {/* Próximos Jogos */}
             {upcoming.length > 0 && (
               <div className="bg-[#101927] border border-slate-800 rounded-2xl p-3.5 space-y-2">

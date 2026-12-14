@@ -1,4 +1,4 @@
-# Império da Bola — Empresário & Presidente FC (V13 • 100% Offline PWA)
+# Império da Bola — Empresário & Presidente FC (V14 • 100% Offline PWA)
 
 Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dinastia no futebol brasileiro e mundial.
 
@@ -6,6 +6,15 @@ Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dina
 **[Abrir Império da Bola](https://geangouveia.github.io/imperio-da-bola/)**
 
 *(**100% Offline no iPhone, Android e PC!** No iPhone, abra no **Safari**, toque em **Compartilhar → "Adicionar à Tela de Início"** e abra o ícone 1 vez com internet — depois jogue até no Modo Avião! Use **Exportar/Importar Save** para transferir sua carreira entre aparelhos.)*
+
+## Novidades da V14
+- **Gerenciador de 5 Saves Independentes + Retomada Automática + Fim da Barreira dos 30 Anos**: crie até **5 carreiras diferentes** (Slots 1 a 5) sem nunca apagar as antigas! Ao reabrir o jogo, ele volta direto para o seu save ativo automaticamente (nunca cria save novo por engano), e a correção da falência prematura permite jogar livremente dos **26 até os 50, 60+ anos** e passar o legado aos filhos!
+- **Patrocínios Reais de Jogadores (21 Marcas Reais + % Exata do Contrato)**: toque em **Patrocínio** no card de qualquer atleta seu para negociar com marcas reais em 3 categorias — **Roupas/Esporte** (*Nike, Adidas, Puma, New Balance, Lacoste, Under Armour, Umbro*), **Alimentos/Bebidas** (*Red Bull, Coca-Cola, McDonald's, Burger King, Nestlé, Gatorade, Guaraná Antarctica*) e **Tech & TV** (*Apple, Netflix, Samsung, Sony PlayStation, Globo/SporTV, Mercado Livre, Nubank*). Escolha 1 ou 2 temporadas e receba **exatamente a sua % contratual** sobre o patrocínio mensal (ex.: 14% ou 20% de R\$ 100 mil/mês!).
+- **Comissão Acima de 20% (até 35%) com Luvas**: ao assinar com um jogador, você agora pode pedir **até 35% de comissão** — quanto acima de 20%, mais difícil o atleta aceitar, exigindo boas luvas na mesa de negociação!
+- **Sócio-Atleta em Atividade (Mesmo Ainda Jogando!)**: crie boa amizade (`65%+`) com qualquer jogador em atividade (como *Yuri Alberto*, *Ganso*, *CR7* ou *Messi*) e convide-o para ser **Sócio-Atleta** da sua empresa sem precisar se aposentar! A cada 1–2 temporadas ele pode fazer **aportes financeiros** ou **indicar um garoto promissor de 17 anos da base** do clube dele!
+- **Notícias Mais Ricas e com Impacto Real em Campo**: manchetes detalhadas de bastidores (ex.: *jogador flagrado no shopping antes do treino perde forma e moral na rodada*, *show no coletivo sobe a forma*, *olheiros europeus observando*) + filtros por categoria na tela inicial!
+- **Tabelas de Classificação Completas em Todo o Jogo**: classificação clássica (`# | Clube | J | V | E | D | SG | P` com G4 e Z-Rebaixamento) no **Início**, em **Clubes → Campanha**, em **Mercado → Tabelas** (Séries A/B/C/D) e em todas as **10 Ligas Mundiais**!
+- **Ligue 1, Liga Portugal, Liga Argentina & 720+ Jogadores Reais (136 Clubes Reais!)**: adicionadas **Ligue 1 (França)**, **Liga Portugal**, **Liga Profesional Argentina**, além de clubes da Turquia/Escócia/Holanda e **240+ novos jogadores reais** — incluindo o elenco real completo do **Fluminense** (*Fábio, Thiago Silva, Ganso, Samuel Xavier, Renê, Jhon Arias, Germán Cano, Martinelli, Hércules, Canobbio, Kevin Serna, Keno, Ignácio, Freytes, Nonato, Lima, Bernal, Everaldo, Kauã Elias*) e gigantes do Brasil e do mundo!
 
 ## Novidades da V13
 - **Save Blindado para Carreiras Infinitas (Correção do bug dos 36→40 anos)**: agora o jogo limpa agentes livres obsoletos a cada temporada (mantendo o save leve em ~650–850 KB mesmo após 30+ temporadas!), grava em armazenamento duplo de alta capacidade (**IndexedDB + LocalStorage com backup automático**) e salva instantaneamente ao minimizar no celular (`pagehide` / `visibilitychange`).

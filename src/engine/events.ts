@@ -3826,6 +3826,80 @@ export function resolveEventChoice(state: GameState, choiceId: string): GameStat
       }
       break;
     }
+
+    // ===== V14: ACTIVE PLAYER-PARTNER CONTRIBUTIONS (WHILE STILL PLAYING!) =====
+    case 'active_partner_youth_tip': {
+      const [pName, cName] = (evt.extraName ?? 'Sócio-Atleta|Clube').split('|');
+      // Mark this partner as having contributed this season (1x per 1-2 seasons!)
+      if (evt.playerId) {
+        players = players.map((p) =>
+          p.id === evt.playerId ? { ...p, lastActivePartnerSeason: state.season } : p
+        );
+      }
+      if (choiceId === 'sign_partner_kid') {
+        cashDelta -= 35_000;
+        const kid = createYouthProspect(evt.clubId ?? null, 63, 72);
+        kid.age = 17;
+        kid.pot = clamp(randInt(83, 92), kid.ovr + 12, 93);
+        const signedKid: Player = {
+          ...kid,
+          isClient: true,
+          commissionPct: 12,
+          loyalty: 86,
+          friendship: 74,
+          scoutLevel: 2,
+          isInEurope: Boolean(evt.clubId && evt.clubId.startsWith('eur_')),
+        };
+        players = [signedKid, ...players];
+        repDelta += 3;
+        xpGain = 55;
+        outcomeTitle = `Joia Indicada por ${pName} Contratada!`;
+        outcomeText = `Graças à indicação de bastidores de ${pName} no ${cName}, você fechou com ${signedKid.name} (17a, OVR ${signedKid.ovr} / POT ${signedKid.pot}) antes dos rivais!`;
+        tags.push(
+          { label: `Novo Atleta: ${signedKid.name}`, positive: true },
+          { label: `POT ${signedKid.pot}`, positive: true }
+        );
+      } else {
+        extraScouts += 3;
+        repDelta += 2;
+        xpGain = 25;
+        outcomeTitle = 'Olheiros Acionados!';
+        outcomeText = `Você agradeceu a dica de ${pName} e liberou +3 Olheiros extras para monitorar a base do ${cName}!`;
+        tags.push({ label: '+3 Olheiros', positive: true }, { label: '+2 Reputação', positive: true });
+      }
+      break;
+    }
+
+    case 'active_partner_investment': {
+      const pName = evt.extraName ?? 'Sócio-Atleta';
+      const amount = evt.amount ?? 350_000;
+      if (evt.playerId) {
+        players = players.map((p) =>
+          p.id === evt.playerId
+            ? {
+                ...p,
+                lastActivePartnerSeason: state.season,
+                friendship: clamp((p.friendship ?? 70) + (choiceId === 'accept_player_partner_cash' ? 10 : 15), 0, 100),
+              }
+            : p
+        );
+      }
+      if (choiceId === 'accept_player_partner_cash') {
+        cashDelta += amount;
+        repDelta += 3;
+        xpGain = 50;
+        outcomeTitle = `Aporte de ${pName} Recebido!`;
+        outcomeText = `${pName} transferiu ${formatMoney(amount)} para o caixa da ${state.agent.agencyName}! A sociedade está cada vez mais forte!`;
+        tags.push({ label: `+${formatMoney(amount)}`, positive: true }, { label: '+3 Reputação', positive: true });
+      } else {
+        repDelta += 3;
+        xpGain = 35;
+        outcomeTitle = 'Amizade Fortalecida!';
+        outcomeText = `${pName} admirou sua postura de não depender do dinheiro dele (+15 Amizade, +3 Reputação)!`;
+        tags.push({ label: '+15 Amizade', positive: true }, { label: '+3 Reputação', positive: true });
+      }
+      break;
+    }
   }
 
   if (cashDelta !== 0) {

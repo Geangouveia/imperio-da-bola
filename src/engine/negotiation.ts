@@ -523,8 +523,20 @@ function computeDealScore(neg: NegotiationSession, terms: NegotiationTerms): num
   // Score <= 1.0 means AI is happy to accept! Higher means agent is asking too much.
   const t = neg.aiTarget;
   if (neg.mode === 'sign_client') {
-    const bonusRatio = t.signOnBonus > 0 ? t.signOnBonus / Math.max(5_000, terms.signOnBonus) : 1;
+    const baseBonus = Math.max(15_000, t.signOnBonus);
+    const offeredBonus = Math.max(5_000, terms.signOnBonus);
+    const bonusRatio = baseBonus / offeredBonus;
     const commRatio = terms.commissionPct / Math.max(5, t.commissionPct);
+
+    // V14: Allow commission > 20% (up to 35%), much harder to accept UNLESS compensated by very generous luvas!
+    if (terms.commissionPct > 20) {
+      const extraPct = terms.commissionPct - 20; // 1..15
+      const requiredBonusMult = 1.65 + extraPct * 0.24; // e.g. 25% -> 2.85x luvas, 30% -> 4.05x luvas
+      const actualBonusMult = offeredBonus / baseBonus;
+      const highCommRatio = requiredBonusMult / Math.max(0.25, actualBonusMult);
+      return Math.max(0.88, highCommRatio * 0.78 + commRatio * 0.14);
+    }
+
     return bonusRatio * 0.55 + commRatio * 0.45;
   }
   if (neg.mode === 'transfer') {

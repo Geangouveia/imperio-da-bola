@@ -17,9 +17,12 @@ export const EUROPE_LEAGUE_NAMES: Record<EuropeLeagueId, { name: string; flag: s
   ESP: { name: 'La Liga', flag: '🇪🇸' },
   GER: { name: 'Bundesliga', flag: '🇩🇪' },
   ITA: { name: 'Serie A Itália', flag: '🇮🇹' },
+  FRA: { name: 'Ligue 1', flag: '🇫🇷' },
+  POR: { name: 'Liga Portugal', flag: '🇵🇹' },
+  ARG: { name: 'Liga Argentina', flag: '🇦🇷' },
   SAU: { name: 'Saudi Pro League', flag: '🇸🇦' },
   USA: { name: 'MLS (EUA)', flag: '🇺🇸' },
-  EUR: { name: 'Outros Gigantes', flag: '🇪🇺' },
+  EUR: { name: 'Holanda & Europa', flag: '🇪🇺' },
 };
 
 const EUROPE_SEEDS: Omit<EuropeClub, 'table'>[] = [
@@ -71,15 +74,45 @@ const EUROPE_SEEDS: Omit<EuropeClub, 'table'>[] = [
   { id: 'eur_bol', name: 'Bologna', shortName: 'BOL', country: 'Itália', league: 'ITA', primaryColor: '#991b1b', secondaryColor: '#1e3a8a', prestige: 81, budget: 62_000_000 },
   { id: 'eur_tor', name: 'Torino', shortName: 'TOR', country: 'Itália', league: 'ITA', primaryColor: '#7f1d1d', secondaryColor: '#ffffff', prestige: 79, budget: 55_000_000 },
 
-  // Outros Gigantes Europeus (França, Portugal, Holanda — 8 clubes reais)
-  { id: 'eur_psg', name: 'Paris Saint-Germain', shortName: 'PSG', country: 'França', league: 'EUR', primaryColor: '#1e3a8a', secondaryColor: '#dc2626', prestige: 94, budget: 215_000_000 },
-  { id: 'eur_ben', name: 'Benfica', shortName: 'BEN', country: 'Portugal', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 86, budget: 90_000_000 },
-  { id: 'eur_por', name: 'FC Porto', shortName: 'POR', country: 'Portugal', league: 'EUR', primaryColor: '#1d4ed8', secondaryColor: '#ffffff', prestige: 85, budget: 84_000_000 },
-  { id: 'eur_spo', name: 'Sporting CP', shortName: 'SCP', country: 'Portugal', league: 'EUR', primaryColor: '#15803d', secondaryColor: '#ffffff', prestige: 86, budget: 85_000_000 },
-  { id: 'eur_aja', name: 'Ajax', shortName: 'AJA', country: 'Holanda', league: 'EUR', primaryColor: '#ffffff', secondaryColor: '#dc2626', prestige: 83, budget: 72_000_000 },
-  { id: 'eur_psv', name: 'PSV Eindhoven', shortName: 'PSV', country: 'Holanda', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 84, budget: 76_000_000 },
-  { id: 'eur_fey', name: 'Feyenoord', shortName: 'FEY', country: 'Holanda', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#111827', prestige: 83, budget: 68_000_000 },
-  { id: 'eur_oma', name: 'Olympique Marseille', shortName: 'OM', country: 'França', league: 'EUR', primaryColor: '#ffffff', secondaryColor: '#0284c7', prestige: 84, budget: 86_000_000 },
+  // França — Ligue 1 (8 clubes reais — V14!)
+  { id: 'eur_psg', name: 'Paris Saint-Germain', shortName: 'PSG', country: 'França', league: 'FRA', primaryColor: '#1e3a8a', secondaryColor: '#dc2626', prestige: 94, budget: 215_000_000 },
+  { id: 'eur_oma', name: 'Olympique Marseille', shortName: 'OM', country: 'França', league: 'FRA', primaryColor: '#ffffff', secondaryColor: '#0284c7', prestige: 85, budget: 92_000_000 },
+  { id: 'fra_mon', name: 'AS Monaco', shortName: 'MON', country: 'França', league: 'FRA', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 86, budget: 98_000_000 },
+  { id: 'fra_lyo', name: 'Olympique Lyonnais', shortName: 'OL', country: 'França', league: 'FRA', primaryColor: '#ffffff', secondaryColor: '#1d4ed8', prestige: 84, budget: 86_000_000 },
+  { id: 'fra_lil', name: 'LOSC Lille', shortName: 'LIL', country: 'França', league: 'FRA', primaryColor: '#dc2626', secondaryColor: '#1e3a8a', prestige: 84, budget: 82_000_000 },
+  { id: 'fra_nic', name: 'OGC Nice', shortName: 'NIC', country: 'França', league: 'FRA', primaryColor: '#dc2626', secondaryColor: '#111827', prestige: 81, budget: 72_000_000 },
+  { id: 'fra_len', name: 'RC Lens', shortName: 'LEN', country: 'França', league: 'FRA', primaryColor: '#eab308', secondaryColor: '#dc2626', prestige: 80, budget: 64_000_000 },
+  { id: 'fra_ren', name: 'Stade Rennais', shortName: 'REN', country: 'França', league: 'FRA', primaryColor: '#b91c1c', secondaryColor: '#111827', prestige: 80, budget: 68_000_000 },
+
+  // Portugal — Liga Portugal (8 clubes reais — V14!)
+  { id: 'eur_ben', name: 'Benfica', shortName: 'BEN', country: 'Portugal', league: 'POR', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 87, budget: 95_000_000 },
+  { id: 'eur_spo', name: 'Sporting CP', shortName: 'SCP', country: 'Portugal', league: 'POR', primaryColor: '#15803d', secondaryColor: '#ffffff', prestige: 87, budget: 92_000_000 },
+  { id: 'eur_por', name: 'FC Porto', shortName: 'POR', country: 'Portugal', league: 'POR', primaryColor: '#1d4ed8', secondaryColor: '#ffffff', prestige: 86, budget: 88_000_000 },
+  { id: 'por_bra', name: 'SC Braga', shortName: 'BRA', country: 'Portugal', league: 'POR', primaryColor: '#dc2626', secondaryColor: '#f8fafc', prestige: 81, budget: 54_000_000 },
+  { id: 'por_vit', name: 'Vitória SC', shortName: 'VSC', country: 'Portugal', league: 'POR', primaryColor: '#111827', secondaryColor: '#ffffff', prestige: 77, budget: 36_000_000 },
+  { id: 'por_fam', name: 'FC Famalicão', shortName: 'FAM', country: 'Portugal', league: 'POR', primaryColor: '#1d4ed8', secondaryColor: '#ffffff', prestige: 75, budget: 28_000_000 },
+  { id: 'por_boa', name: 'Boavista', shortName: 'BOA', country: 'Portugal', league: 'POR', primaryColor: '#111827', secondaryColor: '#f8fafc', prestige: 74, budget: 24_000_000 },
+  { id: 'por_est', name: 'Estoril Praia', shortName: 'EST', country: 'Portugal', league: 'POR', primaryColor: '#facc15', secondaryColor: '#1e3a8a', prestige: 74, budget: 24_000_000 },
+
+  // Argentina — Liga Profesional (8 clubes reais — V14!)
+  { id: 'arg_riv', name: 'River Plate', shortName: 'RIV', country: 'Argentina', league: 'ARG', primaryColor: '#ffffff', secondaryColor: '#dc2626', prestige: 88, budget: 72_000_000 },
+  { id: 'arg_boc', name: 'Boca Juniors', shortName: 'BOC', country: 'Argentina', league: 'ARG', primaryColor: '#1e3a8a', secondaryColor: '#facc15', prestige: 87, budget: 68_000_000 },
+  { id: 'arg_rac', name: 'Racing Club', shortName: 'RAC', country: 'Argentina', league: 'ARG', primaryColor: '#38bdf8', secondaryColor: '#ffffff', prestige: 84, budget: 52_000_000 },
+  { id: 'arg_ind', name: 'Independiente', shortName: 'IND', country: 'Argentina', league: 'ARG', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 81, budget: 38_000_000 },
+  { id: 'arg_slo', name: 'San Lorenzo', shortName: 'SLO', country: 'Argentina', league: 'ARG', primaryColor: '#1e3a8a', secondaryColor: '#dc2626', prestige: 80, budget: 36_000_000 },
+  { id: 'arg_est', name: 'Estudiantes LP', shortName: 'EDLP', country: 'Argentina', league: 'ARG', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 81, budget: 40_000_000 },
+  { id: 'arg_vel', name: 'Vélez Sarsfield', shortName: 'VEL', country: 'Argentina', league: 'ARG', primaryColor: '#ffffff', secondaryColor: '#1d4ed8', prestige: 81, budget: 42_000_000 },
+  { id: 'arg_ros', name: 'Rosario Central', shortName: 'ROS', country: 'Argentina', league: 'ARG', primaryColor: '#1d4ed8', secondaryColor: '#facc15', prestige: 79, budget: 32_000_000 },
+
+  // Holanda, Escócia & Turquia — Outros Gigantes Europeus (8 clubes reais)
+  { id: 'eur_aja', name: 'Ajax', shortName: 'AJA', country: 'Holanda', league: 'EUR', primaryColor: '#ffffff', secondaryColor: '#dc2626', prestige: 84, budget: 76_000_000 },
+  { id: 'eur_psv', name: 'PSV Eindhoven', shortName: 'PSV', country: 'Holanda', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 85, budget: 80_000_000 },
+  { id: 'eur_fey', name: 'Feyenoord', shortName: 'FEY', country: 'Holanda', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#111827', prestige: 84, budget: 72_000_000 },
+  { id: 'eur_az', name: 'AZ Alkmaar', shortName: 'AZ', country: 'Holanda', league: 'EUR', primaryColor: '#dc2626', secondaryColor: '#ffffff', prestige: 79, budget: 52_000_000 },
+  { id: 'eur_gal', name: 'Galatasaray', shortName: 'GAL', country: 'Turquia', league: 'EUR', primaryColor: '#eab308', secondaryColor: '#b91c1c', prestige: 85, budget: 96_000_000 },
+  { id: 'eur_fen', name: 'Fenerbahçe', shortName: 'FEN', country: 'Turquia', league: 'EUR', primaryColor: '#1e3a8a', secondaryColor: '#facc15', prestige: 84, budget: 92_000_000 },
+  { id: 'eur_cel', name: 'Celtic', shortName: 'CEL', country: 'Escócia', league: 'EUR', primaryColor: '#15803d', secondaryColor: '#ffffff', prestige: 82, budget: 64_000_000 },
+  { id: 'eur_ran', name: 'Rangers', shortName: 'RAN', country: 'Escócia', league: 'EUR', primaryColor: '#1d4ed8', secondaryColor: '#ffffff', prestige: 80, budget: 58_000_000 },
 
   // Arábia Saudita — Saudi Pro League (8 clubes reais — V10!)
   { id: 'sau_nas', name: 'Al-Nassr', shortName: 'NAS', country: 'Arábia Saudita', league: 'SAU', primaryColor: '#facc15', secondaryColor: '#1d4ed8', prestige: 88, budget: 240_000_000 },

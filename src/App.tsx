@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Crown,
   Gem,
+  HardDrive,
   Home,
   Moon,
   Pause,
@@ -16,9 +17,23 @@ import {
   Wallet,
   WifiOff,
 } from 'lucide-react';
-import { AgentSkills, GameState, NegotiationTerms, Offer } from './engine/types';
+import { AgentSkills, GameState, NegotiationTerms, Offer, SaveSlotMeta } from './engine/types';
 import { createNewGame } from './engine/worldGen';
-import { clearSave, importSaveJson, loadBestGameAsync, loadGame, saveGame } from './engine/storage';
+import {
+  deleteSaveSlot,
+  findFirstEmptySlotId,
+  getActiveSlotId,
+  importSaveJson,
+  listSaveSlots,
+  listSaveSlotsAsync,
+  loadBestGameAsync,
+  loadGame,
+  loadGameFromSlot,
+  loadGameFromSlotAsync,
+  saveGame,
+  saveGameToSlot,
+  setActiveSlotId,
+} from './engine/storage';
 import { formatMoney } from './engine/format';
 import {
   advanceMultipleWeeks,
@@ -166,6 +181,10 @@ import {
   openChildChatAction,
   sendChildChatMessageAction,
 } from './engine/v13ChildSystems';
+import {
+  inviteActivePlayerAsPartnerAction,
+  signPlayerBrandSponsorAction,
+} from './engine/v14Systems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -184,6 +203,8 @@ import { PlayerChatModal } from './components/PlayerChatModal';
 import { PlayerHistoryModal } from './components/PlayerHistoryModal';
 import { PresidentPlayerTalkModal } from './components/PresidentPlayerTalkModal';
 import { ChildChatModal } from './components/ChildChatModal';
+import { PlayerSponsorModal } from './components/PlayerSponsorModal';
+import { SaveSlotsModal } from './components/SaveSlotsModal';
 import { F1RaceModal } from './components/F1RaceModal';
 import { OfflinePwaModal } from './components/OfflinePwaModal';
 import { usePwaOffline } from './pwa';
@@ -192,12 +213,16 @@ type TabId = 'home' | 'clients' | 'market' | 'club' | 'agency';
 const THEME_KEY = 'imperio_da_bola_theme';
 
 export function App() {
-  const [savedExists, setSavedExists] = useState<boolean>(() => Boolean(loadGame()));
-  const [state, setState] = useState<GameState | null>(null);
+  const [activeSlotId, setActiveSlotState] = useState<string>(() => getActiveSlotId());
+  const [saveSlots, setSaveSlots] = useState<(SaveSlotMeta | null)[]>(() => listSaveSlots());
+  // V14 FIX: Auto-resume the player's active saved career immediately so it NEVER looks like a new empty game!
+  const [state, setState] = useState<GameState | null>(() => loadGame());
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [marketSubTabHint, setMarketSubTabHint] = useState<'offers' | 'scout' | 'brasil' | 'europa' | 'copas'>('offers');
   const [inspectSquadClubId, setInspectSquadClubId] = useState<string | null>(null);
   const [inspectHistoryPlayerId, setInspectHistoryPlayerId] = useState<string | null>(null);
+  const [sponsorModalPlayerId, setSponsorModalPlayerId] = useState<string | null>(null);
+  const [showSaveSlotsModal, setShowSaveSlotsModal] = useState(false);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [autoPlay, setAutoPlay] = useState(false);
   const [autoSpeed, setAutoSpeed] = useState<1 | 2 | 3>(2);
@@ -240,37 +265,57 @@ export function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Check IndexedDB on mount so saves stored in high-capacity storage are always detected!
+  const refreshSlotsList = () => {
+    setSaveSlots(listSaveSlots());
+    void listSaveSlotsAsync().then((all) => setSaveSlots(all));
+  };
+
+  // Hydrate IndexedDB slots AND check if IndexedDB has a newer save for the active slot!
   useEffect(() => {
     let active = true;
+    void listSaveSlotsAsync().then((all) => {
+      if (active) setSaveSlots(all);
+    });
     void loadBestGameAsync().then((best) => {
-      if (active && best) {
-        setSavedExists(true);
-      }
+      if (!active || !best) return;
+      setState((cur) => {
+        if (!cur) return best;
+        if ((cur.saveSlotId ?? activeSlotId) !== (best.saveSlotId ?? activeSlotId)) return cur;
+        const curRank = cur.season * 1000 + cur.week * 10 + (cur.agent?.age ?? 26);
+        const bestRank = best.season * 1000 + best.week * 10 + (best.agent?.age ?? 26);
+        if (bestRank > curRank) {
+          showToast(
+            `✓ Save mais recente recuperado do IndexedDB (Temp. ${best.season}, Idade ${best.agent.age}a)!`
+          );
+          return best;
+        }
+        return cur;
+      });
     });
     return () => {
       active = false;
     };
   }, []);
 
-  // Auto-save whenever state changes (IndexedDB + compacted localStorage, never silent failure!)
+  // Auto-save whenever state changes (IndexedDB + compacted localStorage in the active slot!)
   useEffect(() => {
     latestStateRef.current = state;
     if (state && state.started) {
-      const res = saveGame(state);
-      setSavedExists(true);
+      const slotId = state.saveSlotId || activeSlotId;
+      const res = saveGameToSlot(state, slotId);
+      setSaveSlots(listSaveSlots());
       if (!res.ok) {
         showToast('⚠️ Aviso de armazenamento: faça backup em Império → Baixar Save!');
       }
     }
-  }, [state]);
+  }, [state, activeSlotId]);
 
   // Flush save immediately when iPhone Safari / mobile browser goes to background or closes tab
   useEffect(() => {
     const flushNow = () => {
       const cur = latestStateRef.current;
       if (cur && cur.started) {
-        saveGame(cur);
+        saveGameToSlot(cur, cur.saveSlotId || getActiveSlotId());
       }
     };
     const onVis = () => {
@@ -297,6 +342,8 @@ export function App() {
       state.activeF1Race ||
       state.seasonSummary ||
       state.lastPurchasedClubId ||
+      sponsorModalPlayerId ||
+      showSaveSlotsModal ||
       (state.lastBuyoutVoteResult && !state.lastBuyoutVoteResult.approved)
   );
 
@@ -330,59 +377,117 @@ export function App() {
     return () => window.clearInterval(id);
   }, [autoPlay, autoSpeed, hasBlockingModal]);
 
-  const handleContinue = () => {
-    // Load best save across BOTH localStorage and high-capacity IndexedDB!
-    const syncLoaded = loadGame();
+  const handleLoadSlot = (slotId: string) => {
+    setAutoPlay(false);
+    setActiveSlotId(slotId);
+    setActiveSlotState(slotId);
+    const syncLoaded = loadGameFromSlot(slotId);
     if (syncLoaded) {
-      setState(syncLoaded);
+      setState({ ...syncLoaded, saveSlotId: slotId });
+      setActiveTab('home');
+      setShowSaveSlotsModal(false);
+      showToast(
+        `📂 Carreira carregada (${slotId.replace('slot_', 'Slot ')} — ${syncLoaded.agent.name}, Temp. ${syncLoaded.season})!`
+      );
     }
-    void loadBestGameAsync().then((best) => {
+    void loadGameFromSlotAsync(slotId).then((best) => {
       if (!best) return;
       setState((cur) => {
-        if (!cur) return best;
+        if (!cur || (cur.saveSlotId ?? slotId) !== slotId) {
+          return { ...best, saveSlotId: slotId };
+        }
         const curRank = cur.season * 1000 + cur.week * 10 + (cur.agent?.age ?? 26);
         const bestRank = best.season * 1000 + best.week * 10 + (best.agent?.age ?? 26);
-        if (bestRank > curRank) {
-          showToast(`✓ Save mais recente recuperado do IndexedDB (Temp. ${best.season}, Idade ${best.agent.age}a)!`);
-          return best;
-        }
-        return cur;
+        return bestRank > curRank ? { ...best, saveSlotId: slotId } : cur;
       });
+      setActiveTab('home');
+      setShowSaveSlotsModal(false);
     });
   };
 
-  const handleStartNew = (agentName: string, agencyName: string) => {
-    const fresh = createNewGame(agentName, agencyName);
+  const handleSaveToSlot = (slotId: string) => {
+    if (!state) return;
+    setActiveSlotId(slotId);
+    setActiveSlotState(slotId);
+    const nextState: GameState = { ...state, saveSlotId: slotId };
+    const res = saveGameToSlot(nextState, slotId);
+    setState(nextState);
+    refreshSlotsList();
+    showToast(
+      res.ok
+        ? `💾 Carreira salva no ${slotId.replace('slot_', 'Slot ')} (${Math.round(res.bytes / 1024)} KB)!`
+        : '⚠️ Armazenamento local cheio! Use Baixar para salvar o arquivo .json.'
+    );
+  };
+
+  const handleStartNewInSlot = (slotId: string, agentName: string, agencyName: string) => {
+    setAutoPlay(false);
+    setActiveSlotId(slotId);
+    setActiveSlotState(slotId);
+    const fresh: GameState = { ...createNewGame(agentName, agencyName), saveSlotId: slotId };
+    saveGameToSlot(fresh, slotId);
     setState(fresh);
     setActiveTab('home');
-    showToast(`Bem-vindo à ${fresh.agent.agencyName}! Boa sorte na carreira.`);
+    setShowSaveSlotsModal(false);
+    refreshSlotsList();
+    showToast(
+      `Nova carreira iniciada no ${slotId.replace('slot_', 'Slot ')} — ${fresh.agent.agencyName}!`
+    );
+  };
+
+  const handleStartNew = (agentName: string, agencyName: string) => {
+    const emptySlot = findFirstEmptySlotId();
+    const targetSlot = emptySlot ?? activeSlotId;
+    handleStartNewInSlot(targetSlot, agentName, agencyName);
+  };
+
+  const handleDeleteSlot = (slotId: string) => {
+    deleteSaveSlot(slotId);
+    refreshSlotsList();
+    if (state && (state.saveSlotId ?? activeSlotId) === slotId) {
+      setState(null);
+      setShowSaveSlotsModal(false);
+    }
+    showToast(`${slotId.replace('slot_', 'Slot ')} removido.`);
   };
 
   const handleResetGame = () => {
-    clearSave();
-    setSavedExists(false);
+    const slotId = state?.saveSlotId || activeSlotId;
+    deleteSaveSlot(slotId);
+    refreshSlotsList();
     setState(null);
   };
 
   const handleImportSaveText = (jsonText: string) => {
-    const imported = importSaveJson(jsonText);
+    const targetSlot = state?.saveSlotId || findFirstEmptySlotId() || activeSlotId;
+    const imported = importSaveJson(jsonText, targetSlot);
     if (!imported) {
       showToast('Código ou arquivo de save inválido! Verifique e tente novamente.');
       return;
     }
-    setState(imported);
+    setActiveSlotId(targetSlot);
+    setActiveSlotState(targetSlot);
+    setState({ ...imported, saveSlotId: targetSlot });
     setActiveTab('home');
-    showToast(`Save importado com sucesso! Bem-vindo de volta, ${imported.agent.name}!`);
+    refreshSlotsList();
+    showToast(
+      `Save importado no ${targetSlot.replace('slot_', 'Slot ')}! Bem-vindo de volta, ${imported.agent.name}!`
+    );
   };
 
   if (!state) {
     return (
       <>
         <StartScreen
-          hasSavedGame={savedExists}
+          slots={saveSlots}
+          activeSlotId={activeSlotId}
           theme={theme}
           onToggleTheme={toggleTheme}
-          onContinue={handleContinue}
+          onLoadSlot={handleLoadSlot}
+          onOpenSaveSlots={() => {
+            refreshSlotsList();
+            setShowSaveSlotsModal(true);
+          }}
           onStartNew={handleStartNew}
           onImportSaveText={handleImportSaveText}
         />
@@ -403,6 +508,17 @@ export function App() {
             </>
           )}
         </button>
+        {showSaveSlotsModal && (
+          <SaveSlotsModal
+            slots={saveSlots}
+            activeSlotId={activeSlotId}
+            inGame={false}
+            onLoadSlot={handleLoadSlot}
+            onStartNewInSlot={handleStartNewInSlot}
+            onDeleteSlot={handleDeleteSlot}
+            onClose={() => setShowSaveSlotsModal(false)}
+          />
+        )}
         {showOfflineModal && (
           <OfflinePwaModal
             pwa={pwa}
@@ -637,6 +753,20 @@ export function App() {
               )}
               <button
                 type="button"
+                onClick={() => {
+                  refreshSlotsList();
+                  setShowSaveSlotsModal(true);
+                }}
+                title="Gerenciar 5 Slots de Save (Trocar / Nova Carreira)"
+                className="p-1.5 rounded-xl bg-slate-900 border border-sky-500/40 text-sky-300 hover:text-white cursor-pointer flex items-center gap-1"
+              >
+                <HardDrive className="w-3.5 h-3.5" />
+                <span className="text-[10px] font-black hidden xs:inline">
+                  S{(state.saveSlotId ?? activeSlotId).replace('slot_', '')}
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowOfflineModal(true)}
                 title={!pwa.isOnline ? 'Jogando Offline' : 'App & Modo Offline'}
                 className={`p-1.5 rounded-xl border cursor-pointer flex items-center gap-1 ${
@@ -721,6 +851,10 @@ export function App() {
               onToggleAutoPlay={handleToggleAutoPlay}
               onSetAutoSpeed={(spd) => setAutoSpeed(spd)}
               onGoToTab={(tab) => setActiveTab(tab)}
+              onOpenStandings={() => {
+                setMarketSubTabHint('brasil');
+                setActiveTab('market');
+              }}
               onHireAdvisor={(advisorId) =>
                 runFeedbackAction((p) => hireExecutiveAdvisorAction(p, advisorId))
               }
@@ -731,6 +865,10 @@ export function App() {
             <ClientsTab
               state={state}
               onTalk={(id, topic) => runFeedbackAction((p) => talkToClientAction(p, id, topic))}
+              onOpenPlayerSponsors={(pid) => setSponsorModalPlayerId(pid)}
+              onInviteActivePartner={(pid) =>
+                runFeedbackAction((p) => inviteActivePlayerAsPartnerAction(p, pid))
+              }
               onDeepTalk={(id) => runFeedbackAction((p) => startPlayerDeepTalkAction(p, id))}
               onOpenChat={(id) => runFeedbackAction((p) => openCareerChatAction(p, id))}
               onGiveGift={(id, gid) => runFeedbackAction((p) => givePlayerGiftAction(p, id, gid))}
@@ -869,6 +1007,7 @@ export function App() {
               onOpenChildChat={(cid) => runFeedbackAction((p) => openChildChatAction(p, cid))}
               onForceSave={() => {
                 const res = saveGame(state);
+                refreshSlotsList();
                 showToast(
                   res.ok
                     ? `💾 Save gravado com sucesso (${Math.round(res.bytes / 1024)} KB • ${res.mode === 'indexeddb+local' ? 'IndexedDB + Local' : res.mode})!`
@@ -889,6 +1028,13 @@ export function App() {
               onInvitePlayerToStaff={(pid) =>
                 runFeedbackAction((p) => invitePlayerToRetireAndJoinStaffAction(p, pid))
               }
+              onInviteActivePartner={(pid) =>
+                runFeedbackAction((p) => inviteActivePlayerAsPartnerAction(p, pid))
+              }
+              onOpenSaveSlots={() => {
+                refreshSlotsList();
+                setShowSaveSlotsModal(true);
+              }}
               onRunRandomSkillChallenge={() =>
                 runFeedbackAction((p) => runRandomSkillChallengeAction(p))
               }
@@ -1136,6 +1282,30 @@ export function App() {
             onClose={() =>
               setState((prev) => (prev ? closeChildChatAction(prev) : prev))
             }
+          />
+        )}
+
+        {sponsorModalPlayerId && !state.bankrupt && (
+          <PlayerSponsorModal
+            state={state}
+            playerId={sponsorModalPlayerId}
+            onSignBrand={(pid, brandId, duration) =>
+              runFeedbackAction((p) => signPlayerBrandSponsorAction(p, pid, brandId, duration))
+            }
+            onClose={() => setSponsorModalPlayerId(null)}
+          />
+        )}
+
+        {showSaveSlotsModal && (
+          <SaveSlotsModal
+            slots={saveSlots}
+            activeSlotId={state.saveSlotId ?? activeSlotId}
+            inGame={true}
+            onLoadSlot={handleLoadSlot}
+            onSaveToSlot={handleSaveToSlot}
+            onStartNewInSlot={handleStartNewInSlot}
+            onDeleteSlot={handleDeleteSlot}
+            onClose={() => setShowSaveSlotsModal(false)}
           />
         )}
       </div>

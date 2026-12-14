@@ -133,8 +133,8 @@ export interface Club {
   lastResults: ('V' | 'E' | 'D')[];
 }
 
-// ===== INTERNATIONAL LEAGUES (EUROPA, SAUDI PRO LEAGUE & MLS) =====
-export type EuropeLeagueId = 'ENG' | 'ESP' | 'GER' | 'ITA' | 'SAU' | 'USA' | 'EUR';
+// ===== INTERNATIONAL LEAGUES (EUROPA, FRANÇA, PORTUGAL, ARGENTINA, SAUDI PRO LEAGUE & MLS) =====
+export type EuropeLeagueId = 'ENG' | 'ESP' | 'GER' | 'ITA' | 'FRA' | 'POR' | 'ARG' | 'SAU' | 'USA' | 'EUR';
 
 export interface EuropeClub {
   id: string;
@@ -177,6 +177,33 @@ export interface SeasonStats {
 }
 
 export type AlcoholStatus = 'none' | 'early' | 'severe' | 'recovering';
+
+export type BrandSponsorCategory = 'esportivo' | 'alimentos' | 'tecnologia_tv';
+
+export interface PlayerBrandSponsor {
+  id: string;
+  brand: string;
+  category: BrandSponsorCategory;
+  monthlyValue: number; // Pago mensalmente ao jogador (você ganha sua % real de comissão!)
+  weeksRemaining: number;
+  totalWeeks: number;
+  signedSeason: number;
+}
+
+export interface SaveSlotMeta {
+  slotId: string;
+  slotIndex: number; // 1..5
+  agentName: string;
+  agencyName: string;
+  season: number;
+  week: number;
+  age: number;
+  cash: number;
+  reputation: number;
+  clientsCount: number;
+  ownedClubName?: string | null;
+  savedAt: number;
+}
 
 export interface PlayerCareerEntry {
   period: string;
@@ -291,6 +318,10 @@ export interface Player {
     weeksUntilReply: number;
     context: 'renewal' | 'stay';
   } | null;
+  // V14 Real Individual Brand Sponsors & Active Player-Partner
+  brandSponsors?: PlayerBrandSponsor[];
+  isActiveCompanyPartner?: boolean;
+  lastActivePartnerSeason?: number;
 }
 
 export type OfferKind = 'transfer' | 'renewal' | 'free_agent' | 'europe_transfer';
@@ -1091,10 +1122,12 @@ export interface GameState {
   superClubWorldCup?: IntlTournamentState | null;
   nationalTeamCup?: IntlTournamentState | null;
   superWorldCupQualifiedClubs?: IntlCupTeam[];
-  // V13 Systems: FM/FIFA President Talks, Child Chat & Save Health
+  // V13/V14 Systems: FM/FIFA President Talks, Child Chat & Multi-Slot Save Health
   activePresidentTalk?: PresidentPlayerTalkSession | null;
   activeChildChat?: ChildChatSession | null;
   lastSavedAt?: number;
+  saveSlotId?: string;
+  insolventWeeks?: number;
 }
 
 export const WEEKS_PER_SEASON = 32;
@@ -1106,7 +1139,7 @@ export const OFFICE_CONFIG: Record<
   1: {
     name: 'Home Office & Celular',
     maxClients: 4,
-    weeklyCost: 2500,
+    weeklyCost: 550,
     upgradeCost: 180000,
     scoutsPerWeek: 2,
   },

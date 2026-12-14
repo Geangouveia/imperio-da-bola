@@ -181,7 +181,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
           }`}
         >
           <Trophy className="w-3 h-3" />
-          Brasil
+          Tabelas
         </button>
 
         <button
@@ -577,15 +577,25 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                 👆 Toque em qualquer clube na tabela para abrir o <strong>Elenco Completo</strong> e contratar ou aliciar atletas de outras agências!
               </div>
               <div className="bg-[#101927] border border-slate-800/90 rounded-2xl overflow-hidden">
+                <div className="px-3 py-2 bg-slate-900/60 border-b border-slate-800 flex items-center justify-between text-[10px] font-bold">
+                  <span className="text-amber-300 uppercase">
+                    Classificação • Série {brasilView === 1 ? 'A' : brasilView === 2 ? 'B' : brasilView === 3 ? 'C' : 'D'}
+                  </span>
+                  <span className="text-slate-400">
+                    🏆 Líder • <span className="text-emerald-400">G4/Acesso</span> • <span className="text-rose-400">Z-Reb</span>
+                  </span>
+                </div>
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="text-[10px] font-bold uppercase text-slate-400 bg-slate-900/80 border-b border-slate-800">
-                      <th className="py-2.5 pl-3 w-7">#</th>
-                      <th className="py-2.5">Clube</th>
-                      <th className="py-2.5 text-center w-7">J</th>
-                      <th className="py-2.5 text-center w-7">V</th>
-                      <th className="py-2.5 text-center w-8">SG</th>
-                      <th className="py-2.5 pr-3 text-right w-10">PTS</th>
+                      <th className="py-2 pl-2.5 w-6">#</th>
+                      <th className="py-2">Clube</th>
+                      <th className="py-2 text-center w-6">J</th>
+                      <th className="py-2 text-center w-6">V</th>
+                      <th className="py-2 text-center w-6">E</th>
+                      <th className="py-2 text-center w-6">D</th>
+                      <th className="py-2 text-center w-7">SG</th>
+                      <th className="py-2 pr-2.5 text-right w-8">P</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 text-xs">
@@ -620,12 +630,12 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                             isMine ? 'bg-amber-500/10 hover:bg-amber-500/20' : 'hover:bg-slate-800/60'
                           }`}
                         >
-                          <td className={`py-2 pl-3 font-black tabular-nums ${zoneColor}`}>{pos}</td>
+                          <td className={`py-2 pl-2.5 font-black tabular-nums ${zoneColor}`}>{pos}</td>
                           <td className="py-2">
-                            <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0">
                               <ClubBadge club={c} size="xs" />
                               <span
-                                className={`truncate font-semibold ${
+                                className={`truncate text-[11px] font-semibold ${
                                   isMine ? 'text-amber-300 font-extrabold' : 'text-slate-200'
                                 }`}
                               >
@@ -633,12 +643,14 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                               </span>
                             </div>
                           </td>
-                          <td className="py-2 text-center text-slate-400 tabular-nums">{c.table.played}</td>
-                          <td className="py-2 text-center text-slate-400 tabular-nums">{c.table.won}</td>
-                          <td className="py-2 text-center text-slate-400 tabular-nums">
+                          <td className="py-2 text-center text-[11px] text-slate-400 tabular-nums">{c.table.played}</td>
+                          <td className="py-2 text-center text-[11px] text-slate-300 tabular-nums">{c.table.won}</td>
+                          <td className="py-2 text-center text-[11px] text-slate-400 tabular-nums">{c.table.drawn}</td>
+                          <td className="py-2 text-center text-[11px] text-slate-400 tabular-nums">{c.table.lost}</td>
+                          <td className="py-2 text-center text-[11px] text-slate-400 tabular-nums">
                             {gd > 0 ? `+${gd}` : gd}
                           </td>
-                          <td className="py-2 pr-3 text-right font-black text-white tabular-nums">
+                          <td className="py-2 pr-2.5 text-right font-black text-white tabular-nums">
                             {c.table.points}
                           </td>
                         </tr>
@@ -734,7 +746,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
           <div className="rounded-2xl bg-gradient-to-br from-indigo-500/20 via-[#131e32] to-[#0e1624] border border-indigo-400/35 p-3.5">
             <div className="text-xs font-black text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
               <Plane className="w-4 h-4" />
-              Mercado & Ligas Internacionais (Europa, Arábia & MLS)
+              10 Ligas Mundiais (Europa, Argentina, Arábia & MLS)
             </div>
             <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
               Clubes europeus pagam até <strong>1,75x mais</strong> pelos seus atletas de destaque (OVR 73+ ou joias com POT 85+). Fique de olho nas ofertas internacionais!
@@ -766,15 +778,13 @@ export const MarketTab: React.FC<MarketTabProps> = ({
             </div>
           )}
 
-          {/* League Selector: Premier League, La Liga, Bundesliga, Serie A, Saudi Pro League, MLS, Outros */}
+          {/* League Selector: 10 International Leagues */}
           <div className="grid grid-cols-2 gap-1.5">
-            {(['ENG', 'ESP', 'GER', 'ITA', 'SAU', 'USA', 'EUR'] as EuropeLeagueId[]).map((lid) => (
+            {(['ENG', 'ESP', 'GER', 'ITA', 'FRA', 'POR', 'ARG', 'SAU', 'USA', 'EUR'] as EuropeLeagueId[]).map((lid) => (
               <button
                 key={lid}
                 onClick={() => setEuroLeague(lid)}
                 className={`py-2 px-2.5 rounded-xl text-[11px] font-extrabold border text-left transition cursor-pointer ${
-                  lid === 'EUR' ? 'col-span-2 text-center' : ''
-                } ${
                   euroLeague === lid
                     ? 'bg-indigo-500/25 border-indigo-400/50 text-indigo-200'
                     : 'bg-[#101927] border-slate-800 text-slate-400'
@@ -787,18 +797,28 @@ export const MarketTab: React.FC<MarketTabProps> = ({
 
           {/* European League Table */}
           <div className="text-[11px] text-indigo-300 bg-indigo-500/10 border border-indigo-500/25 rounded-xl px-3 py-2">
-            Toque em qualquer clube europeu abaixo para ver o elenco real completo e a agência de cada craque!
+            Toque em qualquer clube abaixo para ver o elenco real completo e a agência de cada craque!
           </div>
           <div className="bg-[#101927] border border-slate-800/90 rounded-2xl overflow-hidden">
+            <div className="px-3 py-2 bg-slate-900/60 border-b border-slate-800 flex items-center justify-between text-[10px] font-bold">
+              <span className="text-indigo-300 uppercase">
+                Classificação • {EUROPE_LEAGUE_NAMES[euroLeague].flag} {EUROPE_LEAGUE_NAMES[euroLeague].name}
+              </span>
+              <span className="text-slate-400">
+                🏆 Líder • <span className="text-emerald-400">G4</span>
+              </span>
+            </div>
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="text-[10px] font-bold uppercase text-slate-400 bg-slate-900/80 border-b border-slate-800">
-                  <th className="py-2.5 pl-3 w-7">#</th>
-                  <th className="py-2.5">Clube</th>
-                  <th className="py-2.5 text-center w-7">J</th>
-                  <th className="py-2.5 text-center w-7">V</th>
-                  <th className="py-2.5 text-center w-8">SG</th>
-                  <th className="py-2.5 pr-3 text-right w-10">PTS</th>
+                  <th className="py-2 pl-2.5 w-6">#</th>
+                  <th className="py-2">Clube</th>
+                  <th className="py-2 text-center w-6">J</th>
+                  <th className="py-2 text-center w-6">V</th>
+                  <th className="py-2 text-center w-6">E</th>
+                  <th className="py-2 text-center w-6">D</th>
+                  <th className="py-2 text-center w-7">SG</th>
+                  <th className="py-2 pr-2.5 text-right w-8">P</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-xs">
@@ -810,26 +830,28 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                       onClick={() => onInspectClubSquad(ec.id)}
                       className="hover:bg-slate-800/60 cursor-pointer transition"
                     >
-                      <td className={`py-2 pl-3 font-black tabular-nums ${idx === 0 ? 'text-amber-300' : idx < 4 ? 'text-emerald-400' : 'text-slate-400'}`}>
+                      <td className={`py-2 pl-2.5 font-black tabular-nums ${idx === 0 ? 'text-amber-300' : idx < 4 ? 'text-emerald-400' : 'text-slate-400'}`}>
                         {idx + 1}
                       </td>
                       <td className="py-2">
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <ClubBadge club={ec} size="xs" />
                           <div className="min-w-0">
-                            <div className="font-semibold text-slate-200 truncate">{ec.name}</div>
-                            <div className="text-[10px] text-slate-500">
-                              {ec.country} • Prestígio {ec.prestige}
+                            <div className="text-[11px] font-semibold text-slate-200 truncate">{ec.name}</div>
+                            <div className="text-[9px] text-slate-500">
+                              {ec.country} • Prest. {ec.prestige}
                             </div>
                           </div>
                         </div>
                       </td>
-                      <td className="py-2 text-center text-slate-400 tabular-nums">{ec.table.played}</td>
-                      <td className="py-2 text-center text-slate-400 tabular-nums">{ec.table.won}</td>
-                      <td className="py-2 text-center text-slate-400 tabular-nums">
+                      <td className="py-2 text-center text-[11px] text-slate-400 tabular-nums">{ec.table.played}</td>
+                      <td className="py-2 text-center text-[11px] text-slate-300 tabular-nums">{ec.table.won}</td>
+                      <td className="py-2 text-center text-[11px] text-slate-400 tabular-nums">{ec.table.drawn}</td>
+                      <td className="py-2 text-center text-[11px] text-slate-400 tabular-nums">{ec.table.lost}</td>
+                      <td className="py-2 text-center text-[11px] text-slate-400 tabular-nums">
                         {gd > 0 ? `+${gd}` : gd}
                       </td>
-                      <td className="py-2 pr-3 text-right font-black text-white tabular-nums">
+                      <td className="py-2 pr-2.5 text-right font-black text-white tabular-nums">
                         {ec.table.points}
                       </td>
                     </tr>

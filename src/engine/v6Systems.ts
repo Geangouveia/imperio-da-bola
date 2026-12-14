@@ -509,16 +509,24 @@ export function processWeeklyVicesAndBankruptcy(state: GameState): GameState {
   const clubEquity = state.clubs.reduce((s, c) => s + c.valuation * (c.sharesOwned / 100), 0);
   const totalNetWorth = nextCash + assetsValue + horsesValue + clubEquity;
 
-  // Bankruptcy condition: deeply negative cash AND negative net worth (or extreme debt below -R$ 750k)!
-  const isBankrupt =
-    (nextCash <= -250_000 && totalNetWorth <= 0) || nextCash <= -750_000;
-
   const activeAddictions: string[] = [];
   if (v.alcoholAddicted) activeAddictions.push('álcool');
   if (v.smokingAddicted) activeAddictions.push('cigarro');
   if (v.drugsAddicted) activeAddictions.push('drogas');
   if (v.gamblingAddicted) activeAddictions.push('jogos/cassino');
   const hasAddictedChild = (state.agent.children ?? []).some((c) => c.status === 'viciado');
+
+  // V14 FIX: Never bankrupt a player unfairly around age 28-31 while skipping seasons or playing normally!
+  // Bankruptcy ONLY occurs when:
+  // (a) Untreated addictions drain cash <= -700k AND net worth <= -400k, OR
+  // (b) Catastrophic debt (cash <= -1.8M AND net worth <= -1M) persists for 16+ consecutive weeks, OR
+  // (c) Extreme ruin (cash <= -4M AND net worth <= -1.8M).
+  const deeplyInsolvent = nextCash <= -1_800_000 && totalNetWorth <= -1_000_000;
+  const nextInsolventWeeks = deeplyInsolvent ? (state.insolventWeeks ?? 0) + 1 : 0;
+  const isBankrupt =
+    (activeAddictions.length > 0 && nextCash <= -700_000 && totalNetWorth <= -400_000) ||
+    (deeplyInsolvent && nextInsolventWeeks >= 16) ||
+    (nextCash <= -4_000_000 && totalNetWorth <= -1_800_000);
 
   let bankruptReason: string | undefined;
   if (isBankrupt) {
@@ -527,12 +535,13 @@ export function processWeeklyVicesAndBankruptcy(state: GameState): GameState {
         ? `Os gastos fora de controle com seus vícios (${activeAddictions.join(', ')}) e dívidas consumiram todo o patrimônio da ${state.agent.agencyName}. A Justiça decretou falência.`
         : hasAddictedChild
           ? `Tentando salvar seu filho do vício entre clínicas e emergências, você esgotou todo o caixa e patrimônio da ${state.agent.agencyName}. A Justiça decretou falência.`
-          : `Dívidas acumuladas e prejuízos levaram a ${state.agent.agencyName} à falência total. Será necessário iniciar uma nova carreira.`;
+          : `Dívidas acumuladas e prejuízos contínuos levaram a ${state.agent.agencyName} à falência total. Você pode iniciar uma nova carreira em qualquer slot.`;
   }
 
   const anyAddiction = activeAddictions.length > 0;
   return {
     ...state,
+    insolventWeeks: nextInsolventWeeks,
     bankrupt: state.bankrupt || isBankrupt,
     bankruptReason: state.bankruptReason ?? bankruptReason,
     agent: {

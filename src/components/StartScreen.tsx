@@ -1,20 +1,26 @@
 import React, { useState } from 'react';
-import { Briefcase, Crown, MessageSquare, Moon, Play, Sun, Trophy, Upload } from 'lucide-react';
+import { Briefcase, Crown, HardDrive, MessageSquare, Moon, Play, Sun, Trophy, Upload } from 'lucide-react';
+import { SaveSlotMeta } from '../engine/types';
+import { formatMoney } from '../engine/format';
 
 interface StartScreenProps {
-  hasSavedGame: boolean;
+  slots: (SaveSlotMeta | null)[];
+  activeSlotId: string;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
-  onContinue: () => void;
+  onLoadSlot: (slotId: string) => void;
+  onOpenSaveSlots: () => void;
   onStartNew: (agentName: string, agencyName: string) => void;
   onImportSaveText: (jsonText: string) => void;
 }
 
 export const StartScreen: React.FC<StartScreenProps> = ({
-  hasSavedGame,
+  slots,
+  activeSlotId,
   theme,
   onToggleTheme,
-  onContinue,
+  onLoadSlot,
+  onOpenSaveSlots,
   onStartNew,
   onImportSaveText,
 }) => {
@@ -22,6 +28,12 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   const [agencyName, setAgencyName] = useState('Império Sports');
   const [showImport, setShowImport] = useState(false);
   const [importText, setImportText] = useState('');
+
+  const occupiedSlots = slots
+    .map((meta, idx) => (meta ? { meta, index: idx + 1 } : null))
+    .filter((x): x is { meta: SaveSlotMeta; index: number } => Boolean(x));
+  const firstEmptyIdx = slots.findIndex((s) => !s);
+  const hasSavedGame = occupiedSlots.length > 0;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,13 +90,57 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         </div>
 
         {hasSavedGame && (
-          <button
-            onClick={onContinue}
-            className="w-full mb-4 py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition cursor-pointer"
-          >
-            <Play className="w-4 h-4 fill-current" />
-            Continuar Carreira Salva
-          </button>
+          <div className="mb-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">
+                💾 Suas Carreiras Salvas ({occupiedSlots.length}/5)
+              </span>
+              <button
+                type="button"
+                onClick={onOpenSaveSlots}
+                className="text-[10px] font-black text-sky-300 hover:text-sky-200 flex items-center gap-1 cursor-pointer"
+              >
+                <HardDrive className="w-3 h-3" />
+                Gerenciar 5 Slots
+              </button>
+            </div>
+            <div className="space-y-1.5 max-h-[210px] overflow-y-auto pr-0.5">
+              {occupiedSlots.map(({ meta, index }) => {
+                const isLastActive = meta.slotId === activeSlotId;
+                return (
+                  <button
+                    key={meta.slotId}
+                    type="button"
+                    onClick={() => onLoadSlot(meta.slotId)}
+                    className={`w-full text-left p-3 rounded-xl border flex items-center justify-between gap-2 transition active:scale-[0.99] cursor-pointer ${
+                      isLastActive
+                        ? 'bg-amber-400/15 hover:bg-amber-400/25 border-amber-400/60'
+                        : 'bg-slate-900 hover:bg-slate-800 border-slate-700'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-slate-800 text-sky-300">
+                          Slot {index}
+                        </span>
+                        <span className="text-xs font-black text-white truncate">
+                          {meta.agentName} • {meta.agencyName}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-300 mt-0.5 tabular-nums">
+                        Temp. {meta.season} (S{meta.week}) • <strong className="text-amber-300">{meta.age}a</strong> •{' '}
+                        <strong className="text-emerald-400">{formatMoney(meta.cash)}</strong>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1 shrink-0">
+                      <Play className="w-3 h-3 fill-current" />
+                      Jogar
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-3">
@@ -120,7 +176,11 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             type="submit"
             className="w-full mt-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition cursor-pointer"
           >
-            {hasSavedGame ? 'Iniciar Nova Carreira' : 'Começar Carreira'}
+            {hasSavedGame
+              ? firstEmptyIdx >= 0
+                ? `Nova Carreira no Slot ${firstEmptyIdx + 1} (sem apagar!)`
+                : 'Iniciar Nova Carreira (Slot Ativo)'
+              : 'Começar Carreira'}
           </button>
         </form>
 
@@ -176,7 +236,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         </div>
 
         <p className="text-[10px] text-center text-slate-500 mt-3">
-          Séries A/B/C/D + Copa BR • Premier, La Liga & Serie A • Sucessão & Dinastia
+          5 Slots de Save • Séries A/B/C/D + Copa BR • 10 Ligas Mundiais • 720+ Jogadores Reais
         </p>
       </div>
     </div>

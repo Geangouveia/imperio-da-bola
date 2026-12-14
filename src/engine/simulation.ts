@@ -85,6 +85,11 @@ import {
 } from './v12Competitions';
 import { processWeeklyClubOpsAndTalks } from './v13PresidentSystems';
 import { maybeBuildChildImmersionEvent } from './v13ChildSystems';
+import {
+  generateDetailedJournalismAndEffects,
+  maybeBuildActivePlayerPartnerEvent,
+  tickWeeklyPlayerBrandSponsors,
+} from './v14Systems';
 
 function simulateMatch(
   home: Club,
@@ -607,12 +612,12 @@ export function advanceWeek(state: GameState): GameState {
   const clients = players.filter((p) => p.isClient);
   const salaryCommWeekly = Math.round(
     clients.reduce(
-      (sum, c) => sum + (c.clubId ? (c.monthlyWage * (Math.min(12, c.commissionPct) / 100)) / 5 : 0),
+      (sum, c) => sum + (c.clubId ? (c.monthlyWage * (c.commissionPct / 100)) / 5 : 0),
       0
     )
   );
   const sponsorCommWeekly = Math.round(
-    clients.reduce((sum, c) => sum + (c.monthlySponsor * (Math.min(12, c.commissionPct) / 100)) / 5, 0)
+    clients.reduce((sum, c) => sum + (c.monthlySponsor * (c.commissionPct / 100)) / 4, 0)
   );
 
   // Minority share dividends
@@ -1029,6 +1034,17 @@ export function advanceWeek(state: GameState): GameState {
   // V13: Process pending FM/FIFA player agent responses, club staff salaries & pitch/irrigation maintenance!
   nextState = processWeeklyClubOpsAndTalks(nextState);
 
+  // V14: Tick weekly real player brand sponsors (Nike, Adidas, Apple, Globo...) & rich sports journalism with on-pitch effects!
+  nextState = tickWeeklyPlayerBrandSponsors(nextState);
+  const v14Press = generateDetailedJournalismAndEffects(nextState);
+  if (v14Press.news.length > 0) {
+    nextState = {
+      ...nextState,
+      players: v14Press.players,
+      news: [...v14Press.news, ...nextState.news].slice(0, 65),
+    };
+  }
+
   // V5: Run Official Seleção Brasileira Data FIFA Call-Up on Weeks 10 & 23!
   nextState = runNationalTeamCallup(nextState, nextWeek);
 
@@ -1120,6 +1136,28 @@ export function advanceWeek(state: GameState): GameState {
         usedEventTemplatesThisSeason: Array.from(
           new Set([...(nextState.usedEventTemplatesThisSeason ?? []), 'sponsor_campaign_conflict'])
         ),
+      };
+    }
+  }
+
+  // V14: Active Player-Partner Contribution Event (e.g. Yuri Alberto recommends a youth gem or invests — 1x per 1-2 seasons!)
+  if (
+    !nextState.activeEvent &&
+    nextState.players.some((p) => p.isActiveCompanyPartner && !p.retired) &&
+    Math.random() < 0.14
+  ) {
+    const activePartnerEvt = maybeBuildActivePlayerPartnerEvent(nextState);
+    if (activePartnerEvt) {
+      return {
+        ...nextState,
+        activeEvent: activePartnerEvt,
+        usedEventTemplatesThisSeason: Array.from(
+          new Set([...(nextState.usedEventTemplatesThisSeason ?? []), activePartnerEvt.templateId])
+        ),
+        recentEventHistory: [
+          activePartnerEvt.templateId,
+          ...(nextState.recentEventHistory ?? []).filter((id) => id !== activePartnerEvt.templateId),
+        ].slice(0, 14),
       };
     }
   }

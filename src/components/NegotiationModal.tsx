@@ -299,16 +299,35 @@ export const NegotiationModal: React.FC<NegotiationModalProps> = ({
                       label="Luvas de Assinatura (você paga)"
                       valueLabel={formatMoney(draft.signOnBonus)}
                       highlight="text-amber-300"
-                      onDec={() => adjust('signOnBonus', -10_000, 0, 1_500_000)}
-                      onInc={() => adjust('signOnBonus', 10_000, 0, 1_500_000)}
+                      onDec={() =>
+                        adjust(
+                          'signOnBonus',
+                          draft.signOnBonus >= 3_000_000 ? -250_000 : draft.signOnBonus >= 500_000 ? -50_000 : -10_000,
+                          0,
+                          25_000_000
+                        )
+                      }
+                      onInc={() =>
+                        adjust(
+                          'signOnBonus',
+                          draft.signOnBonus >= 3_000_000 ? 250_000 : draft.signOnBonus >= 500_000 ? 50_000 : 10_000,
+                          0,
+                          25_000_000
+                        )
+                      }
                     />
                     <StepperRow
-                      label="Sua Comissão de Empresário"
+                      label="Sua Comissão de Empresário (Salários & Patrocínios)"
                       valueLabel={`${draft.commissionPct}%`}
-                      highlight="text-emerald-400"
-                      onDec={() => adjust('commissionPct', -1, 5, 20)}
-                      onInc={() => adjust('commissionPct', 1, 5, 20)}
+                      highlight={draft.commissionPct > 20 ? 'text-amber-300' : 'text-emerald-400'}
+                      onDec={() => adjust('commissionPct', -1, 5, 35)}
+                      onInc={() => adjust('commissionPct', 1, 5, 35)}
                     />
+                    {draft.commissionPct > 20 && (
+                      <div className="text-[10px] font-bold text-amber-200 bg-amber-500/15 border border-amber-400/35 rounded-xl px-2.5 py-1.5">
+                        ⚠️ Comissão acima de 20% ({draft.commissionPct}%): o atleta só aceita ceder essa fatia se você pagar luvas bem generosas!
+                      </div>
+                    )}
                   </>
                 )}
 

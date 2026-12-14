@@ -571,7 +571,36 @@ export function createRealPlayersList(clubs: Club[], europeClubs: EuropeClub[]):
   const clubMap = new Map(clubs.map((c) => [c.id, c]));
   const euroMap = new Map(europeClubs.map((c) => [c.id, c]));
 
-  return REAL_PLAYERS.map((rp) => {
+  // Deduplicate exact names and same-club overlapping short/full names (e.g. "Martinelli" vs "Matheus Martinelli")
+  const seenKeys = new Set<string>();
+  const seenClubTokens = new Map<string, { pos: Position; tokens: string[] }[]>();
+  const uniqueSeeds = REAL_PLAYERS.filter((rp) => {
+    const norm = rp.name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s*\([^)]*\)/g, '')
+      .trim();
+    const key = `${rp.clubId}::${norm}`;
+    if (seenKeys.has(key)) return false;
+
+    const tokens = norm.split(/\s+/).filter((t) => t.length >= 4);
+    const clubExisting = seenClubTokens.get(rp.clubId) ?? [];
+    const overlapsExisting = clubExisting.some(
+      (ex) =>
+        ex.pos === rp.position &&
+        tokens.some((t) => ex.tokens.includes(t)) &&
+        (tokens.length === 1 || ex.tokens.length === 1)
+    );
+    if (overlapsExisting) return false;
+
+    seenKeys.add(key);
+    clubExisting.push({ pos: rp.position, tokens });
+    seenClubTokens.set(rp.clubId, clubExisting);
+    return true;
+  });
+
+  return uniqueSeeds.map((rp) => {
     const domClub = clubMap.get(rp.clubId);
     const eurClub = euroMap.get(rp.clubId);
     const val = calculatePlayerValue(rp.ovr, rp.pot, rp.age);
@@ -628,7 +657,7 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
 
   for (const club of clubs) {
     const existingCount = players.filter((p) => p.clubId === club.id).length;
-    squadPositions.slice(existingCount > 3 ? 3 : existingCount).forEach((pos, idx) => {
+    squadPositions.slice(existingCount).forEach((pos, idx) => {
       const isYoung = idx === 5 || idx === 9;
       players.push(createPlayerForClub(club, pos, isYoung ? [17, 21] : [22, 32], idx === 8 ? 2 : 0));
     });
@@ -710,7 +739,7 @@ export function createNewGame(agentName = 'Gean Silva', agencyName = 'Império S
   const intlCups = createSeasonInternationalTournaments(2026, clubs, europeClubs);
 
   const initialState: GameState = {
-    version: 13,
+    version: 14,
     started: true,
     season: 2026,
     week: 1,
