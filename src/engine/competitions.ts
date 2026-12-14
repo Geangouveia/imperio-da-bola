@@ -155,6 +155,10 @@ export function simulateEuropeWeek(
 
   const updated: EuropeClub[] = [];
   const goalsByClub = new Map<string, number>();
+  const matchInfoByClub = new Map<
+    string,
+    { round: number; opponent: string; score: string; result: 'V' | 'E' | 'D'; isHome: boolean }
+  >();
   const recentMatches: EuropeMatchRecord[] = [];
 
   byLeague.forEach((teams, league) => {
@@ -172,6 +176,20 @@ export function simulateEuropeWeek(
 
       goalsByClub.set(home.id, hg);
       goalsByClub.set(away.id, ag);
+      matchInfoByClub.set(home.id, {
+        round: home.table.played + 1,
+        opponent: away.shortName,
+        score: `${hg}x${ag}`,
+        result: hg > ag ? 'V' : hg === ag ? 'E' : 'D',
+        isHome: true,
+      });
+      matchInfoByClub.set(away.id, {
+        round: away.table.played + 1,
+        opponent: home.shortName,
+        score: `${hg}x${ag}`,
+        result: ag > hg ? 'V' : ag === hg ? 'E' : 'D',
+        isHome: false,
+      });
       recentMatches.push({
         homeId: home.id,
         awayId: away.id,
@@ -239,20 +257,41 @@ export function simulateEuropeWeek(
   });
 
   const nextPlayers = players.map((p) => {
-    if (!p.clubId || !goalsByClub.has(p.clubId) || p.retired) return p;
+    if (!p.clubId || !goalsByClub.has(p.clubId) || p.retired || p.injuredWeeks > 0 || p.refusesToPlay) {
+      return p;
+    }
     const g = goalAlloc.get(p.id) ?? 0;
     const a = assistAlloc.get(p.id) ?? 0;
-    const rating = clamp(6.4 + g * 0.85 + a * 0.45 + (Math.random() * 1.1 - 0.4), 5.4, 9.8);
+    const rating = clamp(Number((6.4 + g * 0.85 + a * 0.45 + (Math.random() * 1.1 - 0.4)).toFixed(1)), 5.4, 9.8);
+    const info = matchInfoByClub.get(p.clubId);
+    const nextLogs = info
+      ? [
+          {
+            round: info.round,
+            opponent: info.opponent,
+            score: info.score,
+            result: info.result,
+            goals: g,
+            assists: a,
+            rating,
+            isHome: info.isHome,
+          },
+          ...(p.recentMatchLogs ?? []),
+        ].slice(0, 10)
+      : p.recentMatchLogs;
+
     return {
       ...p,
       seasonStats: {
         matches: p.seasonStats.matches + 1,
         goals: p.seasonStats.goals + g,
         assists: p.seasonStats.assists + a,
-        ratingSum: p.seasonStats.ratingSum + rating,
+        ratingSum: Number((p.seasonStats.ratingSum + rating).toFixed(1)),
       },
       careerMatches: p.careerMatches + 1,
       careerGoals: p.careerGoals + g,
+      careerAssists: (p.careerAssists ?? 0) + a,
+      recentMatchLogs: nextLogs,
     };
   });
 

@@ -87,20 +87,38 @@ export function pruneStateForSave(state: GameState): GameState {
   const keptFreeAgents = freeAgentPool.slice(0, 40);
 
   const compactedPlayers = [...essentialPlayers, ...keptFreeAgents].map((p) => {
-    if (p.isClient || p.isRealPlayer) {
-      // Preserve rich history for all clients & real players (cap at 18 snapshots)
+    const isManagedClubPlayer =
+      p.clubId !== null &&
+      (p.clubId === state.ownedClubId || p.clubId === state.executivePresidency?.clubId);
+    if (p.isClient || isManagedClubPlayer) {
       return {
         ...p,
         ovrHistory: p.ovrHistory && p.ovrHistory.length > 18 ? p.ovrHistory.slice(-18) : p.ovrHistory,
         careerHistory:
           p.careerHistory && p.careerHistory.length > 16 ? p.careerHistory.slice(-16) : p.careerHistory,
+        recentMatchLogs:
+          p.recentMatchLogs && p.recentMatchLogs.length > 10
+            ? p.recentMatchLogs.slice(0, 10)
+            : p.recentMatchLogs,
       };
     }
-    // Generic NPCs only need last 3 OVR snapshots & no bloated career history array
+    if (p.isRealPlayer) {
+      return {
+        ...p,
+        ovrHistory: p.ovrHistory && p.ovrHistory.length > 18 ? p.ovrHistory.slice(-18) : p.ovrHistory,
+        careerHistory:
+          p.careerHistory && p.careerHistory.length > 16 ? p.careerHistory.slice(-16) : p.careerHistory,
+        recentMatchLogs:
+          p.recentMatchLogs && p.recentMatchLogs.length > 5
+            ? p.recentMatchLogs.slice(0, 5)
+            : p.recentMatchLogs,
+      };
+    }
     return {
       ...p,
       ovrHistory: p.ovrHistory && p.ovrHistory.length > 3 ? p.ovrHistory.slice(-3) : p.ovrHistory,
       careerHistory: undefined,
+      recentMatchLogs: undefined,
     };
   });
 
@@ -483,6 +501,7 @@ export function migrateGameState(raw: unknown): GameState | null {
       : [],
     activePresidentTalk: null,
     activeChildChat: null,
+    activeBrandNegotiation: null,
     lastSavedAt: obj.lastSavedAt ?? Date.now(),
     saveSlotId: obj.saveSlotId ?? 'slot_1',
     insolventWeeks: obj.insolventWeeks ?? 0,

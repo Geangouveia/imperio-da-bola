@@ -57,6 +57,7 @@ import {
 import {
   applyNegotiationTactic,
   closeNegotiation,
+  rejectOfferAction,
   startNegotiation,
   submitNegotiationTerms,
 } from './engine/negotiation';
@@ -185,6 +186,12 @@ import {
   inviteActivePlayerAsPartnerAction,
   signPlayerBrandSponsorAction,
 } from './engine/v14Systems';
+import {
+  acceptBrandNegotiationAction,
+  closeBrandNegotiationAction,
+  sendBrandNegotiationMessageAction,
+  startBrandNegotiationAction,
+} from './engine/v15Systems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -204,6 +211,7 @@ import { PlayerHistoryModal } from './components/PlayerHistoryModal';
 import { PresidentPlayerTalkModal } from './components/PresidentPlayerTalkModal';
 import { ChildChatModal } from './components/ChildChatModal';
 import { PlayerSponsorModal } from './components/PlayerSponsorModal';
+import { BrandNegotiationModal } from './components/BrandNegotiationModal';
 import { SaveSlotsModal } from './components/SaveSlotsModal';
 import { F1RaceModal } from './components/F1RaceModal';
 import { OfflinePwaModal } from './components/OfflinePwaModal';
@@ -338,6 +346,7 @@ export function App() {
       state.activePlayerChat ||
       state.activePresidentTalk ||
       state.activeChildChat ||
+      state.activeBrandNegotiation ||
       state.activeCampaign ||
       state.activeF1Race ||
       state.seasonSummary ||
@@ -364,6 +373,7 @@ export function App() {
           prev.activePlayerChat ||
           prev.activePresidentTalk ||
           prev.activeChildChat ||
+          prev.activeBrandNegotiation ||
           prev.activeCampaign ||
           prev.activeF1Race ||
           prev.seasonSummary ||
@@ -577,10 +587,7 @@ export function App() {
   };
 
   const handleRejectOffer = (offerId: string) => {
-    setState((prev) =>
-      prev ? { ...prev, offers: prev.offers.filter((o) => o.id !== offerId) } : prev
-    );
-    showToast('Proposta recusada.');
+    runFeedbackAction((prev) => rejectOfferAction(prev, offerId));
   };
 
   const handleScoutPlayer = (playerId: string) => {
@@ -960,6 +967,7 @@ export function App() {
               onHireExecCoach={(cid) => runFeedbackAction((p) => hireExecCoachAction(p, cid))}
               onSetExecTicketPrice={(pr) => runFeedbackAction((p) => setExecTicketPriceAction(p, pr))}
               onOpenPresidentTalk={(pid) => runFeedbackAction((p) => openPresidentPlayerTalkAction(p, pid))}
+              onInspectPlayerHistory={(pid) => setInspectHistoryPlayerId(pid)}
             />
           )}
 
@@ -1285,14 +1293,30 @@ export function App() {
           />
         )}
 
-        {sponsorModalPlayerId && !state.bankrupt && (
+        {sponsorModalPlayerId && !state.activeBrandNegotiation && !state.bankrupt && (
           <PlayerSponsorModal
             state={state}
             playerId={sponsorModalPlayerId}
-            onSignBrand={(pid, brandId, duration) =>
-              runFeedbackAction((p) => signPlayerBrandSponsorAction(p, pid, brandId, duration))
+            onNegotiateBrand={(pid, brandId) =>
+              runFeedbackAction((p) => startBrandNegotiationAction(p, pid, brandId))
+            }
+            onQuickSignBrand={(pid, brandId, offeredWeeks) =>
+              runFeedbackAction((p) => signPlayerBrandSponsorAction(p, pid, brandId, offeredWeeks))
             }
             onClose={() => setSponsorModalPlayerId(null)}
+          />
+        )}
+
+        {state.activeBrandNegotiation && !state.bankrupt && (
+          <BrandNegotiationModal
+            state={state}
+            onSendMessage={(txt) =>
+              setState((prev) => (prev ? sendBrandNegotiationMessageAction(prev, txt) : prev))
+            }
+            onAcceptDeal={() => runFeedbackAction((p) => acceptBrandNegotiationAction(p))}
+            onClose={() =>
+              setState((prev) => (prev ? closeBrandNegotiationAction(prev) : prev))
+            }
           />
         )}
 

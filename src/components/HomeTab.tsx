@@ -78,7 +78,18 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     )
   );
   const sponsorComm = Math.round(
-    clients.reduce((sum, c) => sum + (c.monthlySponsor * (c.commissionPct / 100)) / 4, 0)
+    clients.reduce((sum, c) => {
+      if (c.brandSponsors && c.brandSponsors.length > 0) {
+        return (
+          sum +
+          c.brandSponsors.reduce(
+            (bSum, d) => bSum + (d.monthlyValue * ((d.agentCommissionPct ?? c.commissionPct) / 100)) / 4,
+            0
+          )
+        );
+      }
+      return sum + (c.monthlySponsor * (c.commissionPct / 100)) / 4;
+    }, 0)
   );
   const shareDividends = Math.round(
     state.clubs.reduce((sum, c) => {

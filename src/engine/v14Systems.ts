@@ -41,7 +41,8 @@ export const REAL_PLAYER_BRANDS: RealBrandTemplate[] = [
   { id: 'br_lacoste', brand: 'Lacoste', category: 'esportivo', categoryLabel: 'Moda & Lifestyle', emoji: '🐊', minOvr: 72, baseMonthlyValue: 86_000, tagline: 'Coleção casual e eventos VIP' },
   { id: 'br_nb', brand: 'New Balance', category: 'esportivo', categoryLabel: 'Material Esportivo', emoji: '👟', minOvr: 66, baseMonthlyValue: 64_000, tagline: 'Linha esportiva de alta performance' },
   { id: 'br_ua', brand: 'Under Armour', category: 'esportivo', categoryLabel: 'Roupas Esportivas', emoji: '🛡️', minOvr: 62, baseMonthlyValue: 46_000, tagline: 'Roupas de treino e academia' },
-  { id: 'br_umbro', brand: 'Umbro', category: 'esportivo', categoryLabel: 'Material Esportivo', emoji: '⚽', minOvr: 50, baseMonthlyValue: 24_000, tagline: 'Clássica no futebol brasileiro (acessível)' },
+  { id: 'br_umbro', brand: 'Umbro', category: 'esportivo', categoryLabel: 'Material Esportivo', emoji: '⚽', minOvr: 55, baseMonthlyValue: 26_000, tagline: 'Clássica no futebol brasileiro' },
+  { id: 'br_penalty', brand: 'Penalty', category: 'esportivo', categoryLabel: 'Material Nacional', emoji: '🥅', minOvr: 48, baseMonthlyValue: 16_000, tagline: 'Entrada acessível para promessas da base' },
 
   // Alimentos & Bebidas
   { id: 'br_redbull', brand: 'Red Bull', category: 'alimentos', categoryLabel: 'Bebidas Energéticas', emoji: '🐂', minOvr: 76, baseMonthlyValue: 118_000, tagline: 'Conteúdo viral e eventos esportivos' },
@@ -50,7 +51,8 @@ export const REAL_PLAYER_BRANDS: RealBrandTemplate[] = [
   { id: 'br_nestle', brand: 'Nestlé', category: 'alimentos', categoryLabel: 'Alimentação & Nutrição', emoji: '🍫', minOvr: 67, baseMonthlyValue: 70_000, tagline: 'Linha esportiva e família' },
   { id: 'br_bk', brand: 'Burger King', category: 'alimentos', categoryLabel: 'Fast-Food', emoji: '👑', minOvr: 63, baseMonthlyValue: 54_000, tagline: 'Campanhas bem-humoradas nas redes' },
   { id: 'br_gatorade', brand: 'Gatorade', category: 'alimentos', categoryLabel: 'Isotônicos', emoji: '⚡', minOvr: 59, baseMonthlyValue: 40_000, tagline: 'Hidratação oficial dentro de campo' },
-  { id: 'br_guarana', brand: 'Guaraná Antarctica', category: 'alimentos', categoryLabel: 'Bebidas Brasil', emoji: '🇧🇷', minOvr: 50, baseMonthlyValue: 26_000, tagline: 'Sabor do futebol brasileiro' },
+  { id: 'br_guarana', brand: 'Guaraná Antarctica', category: 'alimentos', categoryLabel: 'Bebidas Brasil', emoji: '🇧🇷', minOvr: 54, baseMonthlyValue: 26_000, tagline: 'Sabor do futebol brasileiro' },
+  { id: 'br_acai', brand: 'Açaí Power Regional', category: 'alimentos', categoryLabel: 'Alimentação Local', emoji: '🥣', minOvr: 48, baseMonthlyValue: 14_000, tagline: 'Patrocínio modesto para início de carreira' },
 
   // Tecnologia, TV & Streaming
   { id: 'br_apple', brand: 'Apple', category: 'tecnologia_tv', categoryLabel: 'Tecnologia Global', emoji: '🍎', minOvr: 79, baseMonthlyValue: 155_000, tagline: 'iPhone & Beats na chegada ao estádio' },
@@ -59,13 +61,92 @@ export const REAL_PLAYER_BRANDS: RealBrandTemplate[] = [
   { id: 'br_sony', brand: 'Sony PlayStation', category: 'tecnologia_tv', categoryLabel: 'Games & Tecnologia', emoji: '🎮', minOvr: 70, baseMonthlyValue: 92_000, tagline: 'Lives de futebol digital e comerciais' },
   { id: 'br_globo', brand: 'Globo / SporTV', category: 'tecnologia_tv', categoryLabel: 'Televisão', emoji: '📺', minOvr: 66, baseMonthlyValue: 78_000, tagline: 'Vinhetas, quadros e chamadas na TV aberta' },
   { id: 'br_meli', brand: 'Mercado Livre', category: 'tecnologia_tv', categoryLabel: 'E-commerce Tech', emoji: '📦', minOvr: 60, baseMonthlyValue: 48_000, tagline: 'Entregas rápidas & campanhas de Copa' },
-  { id: 'br_nubank', brand: 'Nubank', category: 'tecnologia_tv', categoryLabel: 'Banco Digital Tech', emoji: '💜', minOvr: 50, baseMonthlyValue: 28_000, tagline: 'Parceria digital p/ jovens atletas' },
+  { id: 'br_nubank', brand: 'Nubank', category: 'tecnologia_tv', categoryLabel: 'Banco Digital Tech', emoji: '💜', minOvr: 55, baseMonthlyValue: 28_000, tagline: 'Parceria digital p/ jovens atletas' },
+  { id: 'br_radio', brand: 'Canal Esporte Local', category: 'tecnologia_tv', categoryLabel: 'TV & Rádio Regional', emoji: '📻', minOvr: 48, baseMonthlyValue: 15_000, tagline: 'Chamadas regionais para revelar novos nomes' },
 ];
+
+function stableBrandHash(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+/**
+ * Curva realista de patrocínio baseada no OVR do jogador:
+ * - OVR 50 -> R$ 2.000 a R$ 6.000/mês (paga mal!)
+ * - OVR 65 -> R$ 15.000 a R$ 40.000/mês
+ * - OVR 75 -> R$ 65.000 a R$ 130.000/mês
+ * - OVR 81 -> R$ 145.000 a R$ 310.000/mês (paga MUITO bem!)
+ * - OVR 88+ -> R$ 380.000 a R$ 850.000/mês
+ */
+export function calculateOvrScaledBrandMonthly(
+  baseBrandTier: number,
+  player: Player,
+  agencyRep: number,
+  influenceSkill: number
+): number {
+  const ovr = clamp(player.ovr, 45, 96);
+  let ovrScale: number;
+  if (ovr <= 55) {
+    ovrScale = 0.08 + Math.max(0, ovr - 48) * 0.022;
+  } else if (ovr <= 65) {
+    ovrScale = 0.24 + (ovr - 55) * 0.044;
+  } else if (ovr <= 75) {
+    ovrScale = 0.68 + (ovr - 65) * 0.087;
+  } else if (ovr <= 82) {
+    ovrScale = 1.55 + (ovr - 75) * 0.19;
+  } else {
+    ovrScale = 2.88 + (ovr - 82) * 0.36;
+  }
+
+  const brandFactor = clamp(baseBrandTier / 70_000, 0.35, 2.25);
+  const performanceBonus =
+    1 +
+    Math.min(0.28, player.seasonStats.goals * 0.014 + player.seasonStats.assists * 0.01) +
+    (player.isInEurope ? 0.22 : 0) +
+    ((player.nationalTeamCaps ?? 0) > 0 ? 0.16 : 0) +
+    (player.isRealPlayer && ovr >= 80 ? 0.12 : 0);
+  const agentInfluenceBonus = 1 + (agencyRep / 100) * 0.12 + influenceSkill * 0.015;
+
+  const raw = 60_000 * ovrScale * brandFactor * performanceBonus * agentInfluenceBonus;
+  if (raw < 12_000) return Math.max(2_000, Math.round(raw / 500) * 500);
+  if (raw < 60_000) return Math.round(raw / 2_000) * 2_000;
+  return Math.round(raw / 5_000) * 5_000;
+}
+
+export function getBrandOfferedDurationWeeks(
+  brandId: string,
+  minOvr: number,
+  player: Player,
+  season: number
+): number {
+  const h = stableBrandHash(`${brandId}_${player.id}_${season}`) % 100;
+  if (player.age >= 35) return h < 45 ? 16 : 32;
+  if (minOvr >= 74 && player.ovr >= 78) {
+    if (h < 20) return 32;
+    if (h < 72) return 64;
+    return 96;
+  }
+  if (minOvr >= 64) return h < 55 ? 32 : 64;
+  return h < 45 ? 16 : 32;
+}
+
+export function formatSponsorDuration(weeks: number): string {
+  if (weeks <= 16) return '6 meses (16 sem.)';
+  if (weeks <= 32) return '1 temporada (32 sem.)';
+  if (weeks <= 64) return '2 temporadas (64 sem.)';
+  return '3 temporadas (96 sem.)';
+}
 
 export interface ComputedBrandOffer extends RealBrandTemplate {
   monthlyValue: number;
   agentMonthlyCut: number;
   agentWeeklyCut: number;
+  offeredWeeks: number;
+  offeredDurationLabel: string;
   eligible: boolean;
   alreadyHasCategory: boolean;
   alreadySignedBrand: boolean;
@@ -79,31 +160,16 @@ export function getPlayerBrandOffers(
   const usedCategories = new Set(activeDeals.map((d) => d.category));
   const usedBrands = new Set(activeDeals.map((d) => d.brand));
 
-  // Scale monthly value realistically by OVR, fame (real/Europe/National team) & agent influence
-  const ovrFactor =
-    player.ovr >= 88
-      ? 2.25
-      : player.ovr >= 83
-        ? 1.55
-        : player.ovr >= 78
-          ? 1.15
-          : player.ovr >= 72
-            ? 0.92
-            : player.ovr >= 66
-              ? 0.72
-              : 0.55;
-  const fameMult =
-    (player.isInEurope ? 1.25 : 1) *
-    ((player.nationalTeamCaps ?? 0) >= 3 ? 1.15 : 1) *
-    (1 + state.agent.skills.influence * 0.025);
-
   return REAL_PLAYER_BRANDS.map((tpl) => {
-    const monthlyValue = Math.max(
-      12_000,
-      Math.round((tpl.baseMonthlyValue * ovrFactor * fameMult) / 2_000) * 2_000
+    const monthlyValue = calculateOvrScaledBrandMonthly(
+      tpl.baseMonthlyValue,
+      player,
+      state.agent.reputation,
+      state.agent.skills.influence
     );
     const agentMonthlyCut = Math.round(monthlyValue * (player.commissionPct / 100));
     const agentWeeklyCut = Math.round(agentMonthlyCut / 4);
+    const offeredWeeks = getBrandOfferedDurationWeeks(tpl.id, tpl.minOvr, player, state.season);
     const effectiveMinOvr = Math.max(48, tpl.minOvr - Math.floor(state.agent.skills.influence / 3));
 
     return {
@@ -111,6 +177,8 @@ export function getPlayerBrandOffers(
       monthlyValue,
       agentMonthlyCut,
       agentWeeklyCut,
+      offeredWeeks,
+      offeredDurationLabel: formatSponsorDuration(offeredWeeks),
       eligible: player.ovr >= effectiveMinOvr,
       alreadyHasCategory: usedCategories.has(tpl.category),
       alreadySignedBrand: usedBrands.has(tpl.brand),
@@ -122,7 +190,7 @@ export function signPlayerBrandSponsorAction(
   state: GameState,
   playerId: string,
   brandId: string,
-  durationSeasons: 1 | 2 = 1
+  explicitDurationWeeks?: number
 ): { state: GameState; feedback: string } {
   const player = state.players.find((p) => p.id === playerId && p.isClient && !p.retired);
   if (!player) return { state, feedback: 'Atleta não encontrado na sua carteira.' };
@@ -146,12 +214,14 @@ export function signPlayerBrandSponsorAction(
     };
   }
 
-  const weeks = durationSeasons * WEEKS_PER_SEASON;
+  const weeks = explicitDurationWeeks ?? chosen.offeredWeeks;
+  const durationLabel = formatSponsorDuration(weeks);
   const newDeal: PlayerBrandSponsor = {
     id: uid('pbs'),
     brand: chosen.brand,
     category: chosen.category,
     monthlyValue: chosen.monthlyValue,
+    agentCommissionPct: player.commissionPct,
     weeksRemaining: weeks,
     totalWeeks: weeks,
     signedSeason: state.season,
@@ -188,14 +258,14 @@ export function signPlayerBrandSponsorAction(
             category: 'mercado' as const,
             highlight: chosen.monthlyValue >= 100_000,
             headline: `📣 ${player.name} fecha patrocínio oficial com a ${chosen.brand}!`,
-            body: `Intermediado por ${state.agent.name}, o contrato de ${durationSeasons} temporada(s) paga ${formatMoney(chosen.monthlyValue)}/mês ao atleta — rendendo ${player.commissionPct}% (${formatMoney(chosen.agentMonthlyCut)}/mês) à ${state.agent.agencyName}!`,
+            body: `Intermediado por ${state.agent.name}, o contrato de ${durationLabel} paga ${formatMoney(chosen.monthlyValue)}/mês ao atleta — rendendo ${player.commissionPct}% (${formatMoney(chosen.agentMonthlyCut)}/mês) à ${state.agent.agencyName}!`,
           },
           ...state.news,
         ].slice(0, 65),
       },
       25
     ),
-    feedback: `✅ ${chosen.brand} fechada para ${player.name}! Jogador recebe ${formatMoney(chosen.monthlyValue)}/mês e sua agência fatura ${player.commissionPct}% (${formatMoney(chosen.agentMonthlyCut)}/mês) por ${durationSeasons} temp.!`,
+    feedback: `✅ ${chosen.brand} fechada para ${player.name}! Jogador recebe ${formatMoney(chosen.monthlyValue)}/mês por ${durationLabel} e sua agência fatura ${player.commissionPct}% (${formatMoney(chosen.agentMonthlyCut)}/mês)!`,
   };
 }
 

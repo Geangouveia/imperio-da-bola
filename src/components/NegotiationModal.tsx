@@ -193,6 +193,41 @@ export const NegotiationModal: React.FC<NegotiationModalProps> = ({
               />
             </div>
           </div>
+
+          {/* V15: Player Opinion & Dream Club Banner right inside the Negotiation Table! */}
+          {neg.playerOpinion && (
+            <div
+              className={`mt-2.5 p-2.5 rounded-xl border text-[11px] space-y-1 ${
+                neg.playerOpinion.stance === 'dream'
+                  ? 'bg-amber-500/15 border-amber-400/50 text-amber-100'
+                  : neg.playerOpinion.stance === 'eager'
+                    ? 'bg-emerald-500/12 border-emerald-400/40 text-emerald-100'
+                    : neg.playerOpinion.stance === 'reluctant'
+                      ? 'bg-rose-500/12 border-rose-400/40 text-rose-100'
+                      : 'bg-slate-900/90 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[10px] font-black uppercase tracking-wider">
+                  {neg.playerOpinion.stance === 'dream'
+                    ? '🌟 CLUBE DOS SONHOS DO ATLETA! (Aceita salário menor!)'
+                    : neg.playerOpinion.stance === 'eager'
+                      ? '👍 Atleta Quer Ir!'
+                      : neg.playerOpinion.stance === 'reluctant'
+                        ? '😒 Atleta NÃO Quer Ir (Exige salário alto!)'
+                        : '🗣️ Opinião do Atleta'}
+                </span>
+                {neg.playerOpinion.preferredClubNames.length > 0 && (
+                  <span className="text-[9px] font-bold opacity-85">
+                    💛 Preferidos: {neg.playerOpinion.preferredClubNames.join(', ')}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] leading-snug italic opacity-95">
+                {neg.playerOpinion.quote}
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Dialogue Chat History */}

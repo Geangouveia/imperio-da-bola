@@ -1,4 +1,4 @@
-# Império da Bola — Empresário & Presidente FC (V14 • 100% Offline PWA)
+# Império da Bola — Empresário & Presidente FC (V15 • 100% Offline PWA)
 
 Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dinastia no futebol brasileiro e mundial.
 
@@ -6,6 +6,11 @@ Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dina
 **[Abrir Império da Bola](https://geangouveia.github.io/imperio-da-bola/)**
 
 *(**100% Offline no iPhone, Android e PC!** No iPhone, abra no **Safari**, toque em **Compartilhar → "Adicionar à Tela de Início"** e abra o ícone 1 vez com internet — depois jogue até no Modo Avião! Use **Exportar/Importar Save** para transferir sua carreira entre aparelhos.)*
+
+## Novidades da V15
+- **Patrocínios Escalados pelo OVR do Jogador + Prazo Definido pela Empresa + Chat IA Comercial**: jogadores de OVR 50 recebem ofertas modestas de marcas de entrada (*R\$ 2k–7k/mês*), enquanto estrelas de OVR 81+ recebem ofertas milionárias de gigantes (*R\$ 145k–310k+/mês*)! Cada marca propõe a **própria duração de contrato** (*6 meses, 1, 2 ou 3 temporadas*), e você pode abrir um **Chat IA direto com o Diretor de Marketing da empresa** para negociar valores mensais, aumentar a **% de comissão da agência** e ajustar o prazo no diálogo livre!
+- **Opinião do Jogador nas Negociações + Clube dos Sonhos + Crise se Você Barrar**: cada atleta agora revela seus **Clubes de Preferência/Sonho** e fala diretamente na mesa de negociação! Se surgir oferta de um clube dos sonhos dele, ele faz força para ir **mesmo aceitando salário menor** — e se você recusar ou melar o negócio, ele fica furioso, **se recusa a jogar (greve)**, perde Moral/Lealdade e cria crise na imprensa!
+- **Acompanhamento Completo de Jogos, Gols, Assistências, Notas & Partida a Partida**: agora **Jogos, Gols, Assistências e Nota Média** aparecem em destaque na frente do card de cada atleta (em **Atletas**, em **Clubes → Elenco** e ao tocar em qualquer time na tabela!), além do **Relatório Jogo a Jogo** mostrando adversário, placar, gols, assistências e nota de cada rodada disputada!
 
 ## Novidades da V14
 - **Gerenciador de 5 Saves Independentes + Retomada Automática + Fim da Barreira dos 30 Anos**: crie até **5 carreiras diferentes** (Slots 1 a 5) sem nunca apagar as antigas! Ao reabrir o jogo, ele volta direto para o seu save ativo automaticamente (nunca cria save novo por engano), e a correção da falência prematura permite jogar livremente dos **26 até os 50, 60+ anos** e passar o legado aos filhos!

@@ -26,6 +26,7 @@ import {
 import { getNegotiationBlockKey } from '../engine/negotiation';
 import { getPlayerFriendship, PlayerGiftId } from '../engine/v11Systems';
 import { getPlayerTrendInfo } from '../engine/v12Systems';
+import { getPlayerPreferredClubIds } from '../engine/v15Systems';
 import { ClubBadge } from './ClubBadge';
 
 interface ClientsTabProps {
@@ -188,6 +189,9 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
               player.lastChatAbsWeek !== undefined
                 ? Math.max(0, 3 - (nowAbsWeek - player.lastChatAbsWeek))
                 : 0;
+            const preferredNames = getPlayerPreferredClubIds(state, player)
+              .map((cid) => findAnyClub(state, cid)?.shortName)
+              .filter((n): n is string => Boolean(n));
 
             return (
               <div
@@ -308,6 +312,16 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                             🌟 Sócio-Atleta Ativo
                           </span>
                         )}
+                        {player.refusesToPlay && (
+                          <span className="text-[10px] font-black text-rose-100 bg-rose-600/80 border border-rose-400/60 px-2 py-0.5 rounded-lg">
+                            🚨 Em Greve ({player.transferFrustrationWeeks ?? 1}s)
+                          </span>
+                        )}
+                        {preferredNames.length > 0 && (
+                          <span className="text-[10px] font-bold text-amber-200 bg-amber-500/12 border border-amber-400/30 px-2 py-0.5 rounded-lg">
+                            💛 Sonho: {preferredNames.join('/')}
+                          </span>
+                        )}
                         {(player.brandSponsors ?? []).map((bs) => (
                           <span
                             key={bs.id}
@@ -319,6 +333,42 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {/* V15: Prominent Season Stats Strip directly visible on every athlete card! */}
+                  <div className="grid grid-cols-4 gap-1.5 mt-2.5 bg-slate-900/80 border border-slate-800/90 rounded-xl p-2 text-center">
+                    <div>
+                      <div className="text-[9px] font-bold uppercase text-slate-400">Jogos</div>
+                      <div className="text-xs font-black text-white tabular-nums">
+                        {player.seasonStats.matches}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[9px] font-bold uppercase text-slate-400">Gols</div>
+                      <div className="text-xs font-black text-emerald-400 tabular-nums">
+                        {player.seasonStats.goals}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[9px] font-bold uppercase text-slate-400">Assist.</div>
+                      <div className="text-xs font-black text-sky-300 tabular-nums">
+                        {player.seasonStats.assists}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[9px] font-bold uppercase text-slate-400">Nota</div>
+                      <div className="text-xs font-black text-amber-300 tabular-nums">
+                        {avg > 0 ? `★${avg.toFixed(1)}` : '—'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Blocked Dream-Club Strike Warning */}
+                  {player.refusesToPlay && (
+                    <div className="mt-2 flex items-center gap-1.5 text-[11px] font-bold text-rose-200 bg-rose-600/20 border border-rose-500/45 rounded-xl px-2.5 py-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-400" />
+                      Revoltado por você ter barrado o {player.frustratedClubName ?? 'clube dos sonhos'}! Recusa jogar — elogie ou converse para acalmá-lo.
+                    </div>
+                  )}
 
                   {/* Mini Loyalty warning */}
                   {player.loyalty < 40 && (
@@ -358,17 +408,60 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                       </div>
                       <div className="bg-slate-900 rounded-xl p-2.5 border border-slate-800">
                         <div className="text-[10px] text-slate-400 uppercase font-semibold">
-                          Temporada & Patrocínio
+                          Relatório & Patrocínio
                         </div>
-                        <div className="font-bold text-white mt-0.5 tabular-nums">
-                          {player.seasonStats.matches}J • {player.seasonStats.goals}G •{' '}
-                          {player.seasonStats.assists}A {avg > 0 ? `(★${avg})` : ''}
+                        <div className="font-bold text-white mt-0.5 tabular-nums text-[11px]">
+                          {player.seasonStats.matches} Jogos • {player.seasonStats.goals} Gols •{' '}
+                          {player.seasonStats.assists} Assist.
                         </div>
-                        <div className="text-[10px] text-emerald-400">
+                        <div className="text-[10px] text-slate-400 tabular-nums">
+                          Carreira: {player.careerMatches}J • {player.careerGoals}G • {player.careerAssists ?? 0}A
+                        </div>
+                        <div className="text-[10px] text-emerald-400 mt-0.5">
                           Patrocínio: {formatMoney(player.monthlySponsor)}/mês
                         </div>
                       </div>
                     </div>
+
+                    {/* V15: Match-by-Match Recent Form Log inside client report */}
+                    {(player.recentMatchLogs?.length ?? 0) > 0 && (
+                      <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+                        <div className="text-[10px] font-black uppercase text-sky-300">
+                          📋 Últimas Partidas Disputadas ({state.season})
+                        </div>
+                        <div className="space-y-1">
+                          {player.recentMatchLogs!.slice(0, 4).map((ml, mIdx) => (
+                            <div
+                              key={`${ml.round}-${mIdx}`}
+                              className="flex items-center justify-between text-[10px] bg-slate-900/90 border border-slate-800/80 rounded-lg px-2 py-1 tabular-nums"
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded font-black text-[9px] ${
+                                    ml.result === 'V'
+                                      ? 'bg-emerald-500/20 text-emerald-300'
+                                      : ml.result === 'D'
+                                        ? 'bg-rose-500/20 text-rose-300'
+                                        : 'bg-slate-700 text-slate-200'
+                                  }`}
+                                >
+                                  {ml.result}
+                                </span>
+                                <span className="text-slate-400">R{ml.round}</span>
+                                <span className="font-bold text-white truncate">
+                                  {ml.isHome ? 'vs' : '@'} {ml.opponent} ({ml.score})
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0 font-bold">
+                                {ml.goals > 0 && <span className="text-emerald-400">⚽{ml.goals}</span>}
+                                {ml.assists > 0 && <span className="text-sky-300">🎯{ml.assists}</span>}
+                                <span className="text-amber-300">★{ml.rating.toFixed(1)}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {/* RPG Conversations */}
                     <div>

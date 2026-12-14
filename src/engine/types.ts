@@ -184,10 +184,57 @@ export interface PlayerBrandSponsor {
   id: string;
   brand: string;
   category: BrandSponsorCategory;
-  monthlyValue: number; // Pago mensalmente ao jogador (você ganha sua % real de comissão!)
+  monthlyValue: number; // Pago mensalmente ao jogador (escalado pelo OVR!)
+  agentCommissionPct?: number; // V15 % exata negociada com a marca (default: player.commissionPct)
   weeksRemaining: number;
   totalWeeks: number;
   signedSeason: number;
+}
+
+export interface PlayerMatchLog {
+  round: number;
+  opponent: string;
+  score: string; // ex: "2x1"
+  result: 'V' | 'E' | 'D';
+  goals: number;
+  assists: number;
+  rating: number;
+  isHome: boolean;
+}
+
+export interface BrandNegotiationMessage {
+  sender: 'agent' | 'brand' | 'system';
+  text: string;
+}
+
+export interface BrandNegotiationSession {
+  id: string;
+  playerId: string;
+  brandId: string;
+  brandName: string;
+  brandEmoji: string;
+  category: BrandSponsorCategory;
+  categoryLabel: string;
+  directorName: string;
+  directorRole: string;
+  status: 'active' | 'accepted' | 'rejected';
+  patience: number; // 0..100
+  round: number;
+  currentMonthlyValue: number;
+  currentDurationWeeks: number; // 16 (6 meses), 32 (1 temp), 64 (2 temp), 96 (3 temp)
+  currentAgentPct: number;
+  maxMonthlyValue: number;
+  maxAgentPct: number;
+  preferredDurationWeeks: number;
+  messages: BrandNegotiationMessage[];
+  resultSummary?: string;
+}
+
+export interface PlayerClubOpinion {
+  stance: 'dream' | 'eager' | 'neutral' | 'reluctant';
+  quote: string;
+  preferredClubNames: string[];
+  salaryFlexibility: number;
 }
 
 export interface SaveSlotMeta {
@@ -322,6 +369,13 @@ export interface Player {
   brandSponsors?: PlayerBrandSponsor[];
   isActiveCompanyPartner?: boolean;
   lastActivePartnerSeason?: number;
+  // V15 Match-by-Match Tracking, Career Assists & Dream Club Ambitions
+  careerAssists?: number;
+  recentMatchLogs?: PlayerMatchLog[];
+  preferredClubIds?: string[];
+  transferFrustrationWeeks?: number;
+  refusesToPlay?: boolean;
+  frustratedClubName?: string;
 }
 
 export type OfferKind = 'transfer' | 'renewal' | 'free_agent' | 'europe_transfer';
@@ -386,6 +440,7 @@ export interface NegotiationSession {
   messages: NegotiationMessage[];
   status: 'active' | 'accepted' | 'rejected';
   resultSummary?: string;
+  playerOpinion?: PlayerClubOpinion; // V15 Opinião ao vivo do jogador sobre o clube na mesa!
 }
 
 export type EventCategory =
@@ -1122,9 +1177,10 @@ export interface GameState {
   superClubWorldCup?: IntlTournamentState | null;
   nationalTeamCup?: IntlTournamentState | null;
   superWorldCupQualifiedClubs?: IntlCupTeam[];
-  // V13/V14 Systems: FM/FIFA President Talks, Child Chat & Multi-Slot Save Health
+  // V13/V14/V15 Systems: FM/FIFA President Talks, Child Chat, Multi-Slot Saves & Brand Chat AI
   activePresidentTalk?: PresidentPlayerTalkSession | null;
   activeChildChat?: ChildChatSession | null;
+  activeBrandNegotiation?: BrandNegotiationSession | null;
   lastSavedAt?: number;
   saveSlotId?: string;
   insolventWeeks?: number;

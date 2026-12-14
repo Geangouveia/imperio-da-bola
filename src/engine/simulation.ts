@@ -90,6 +90,7 @@ import {
   maybeBuildActivePlayerPartnerEvent,
   tickWeeklyPlayerBrandSponsors,
 } from './v14Systems';
+import { getPlayerPreferredClubIds } from './v15Systems';
 
 function simulateMatch(
   home: Club,
@@ -104,14 +105,18 @@ function simulateMatch(
   updatedAway: Club;
   playerUpdates: Map<string, Partial<Player>>;
 } {
-  const homeSquad = players
-    .filter((p) => p.clubId === home.id && p.injuredWeeks === 0)
-    .sort((a, b) => b.ovr - a.ovr)
-    .slice(0, 11);
-  const awaySquad = players
-    .filter((p) => p.clubId === away.id && p.injuredWeeks === 0)
-    .sort((a, b) => b.ovr - a.ovr)
-    .slice(0, 11);
+  // Include 11 starters + up to 3 substitutes (prioritizing eligible clients so they record matches/goals/assists!)
+  const pickMatchdaySquad = (clubId: string): Player[] => {
+    const eligible = players
+      .filter((p) => p.clubId === clubId && !p.retired && p.injuredWeeks === 0 && !p.refusesToPlay)
+      .sort((a, b) => {
+        if (a.isClient !== b.isClient) return a.isClient ? -1 : 1;
+        return b.ovr - a.ovr;
+      });
+    return eligible.slice(0, 14);
+  };
+  const homeSquad = pickMatchdaySquad(home.id);
+  const awaySquad = pickMatchdaySquad(away.id);
 
   const homeAvg =
     homeSquad.length > 0
@@ -193,7 +198,14 @@ function simulateMatch(
 
   const playerUpdates = new Map<string, Partial<Player>>();
 
-  const assignSquadStats = (squad: Player[], goalsScored: number, res: 'V' | 'E' | 'D') => {
+  const assignSquadStats = (
+    squad: Player[],
+    goalsScored: number,
+    goalsConceded: number,
+    res: 'V' | 'E' | 'D',
+    opponentShort: string,
+    isHome: boolean
+  ) => {
     const goalCount = new Map<string, number>();
     const assistCount = new Map<string, number>();
 
@@ -219,6 +231,10 @@ function simulateMatch(
       }
     }
 
+    const scoreStr = isHome
+      ? `${goalsScored}x${goalsConceded}`
+      : `${goalsConceded}x${goalsScored}`;
+
     for (const p of squad) {
       const g = goalCount.get(p.id) ?? 0;
       const a = assistCount.get(p.id) ?? 0;
@@ -240,6 +256,18 @@ function simulateMatch(
         : clamp(Number(baseRating.toFixed(1)), 5.0, 9.8);
       const injured = Math.random() < 0.012 ? randInt(2, 4) : 0;
 
+      const matchLog = {
+        round,
+        opponent: opponentShort,
+        score: scoreStr,
+        result: res,
+        goals: g,
+        assists: a,
+        rating,
+        isHome,
+      };
+      const prevLogs = p.recentMatchLogs ?? [];
+
       playerUpdates.set(p.id, {
         sabotageNextMatch: false,
         seasonStats: {
@@ -250,6 +278,8 @@ function simulateMatch(
         },
         careerMatches: p.careerMatches + 1,
         careerGoals: p.careerGoals + g,
+        careerAssists: (p.careerAssists ?? 0) + a,
+        recentMatchLogs: [matchLog, ...prevLogs].slice(0, 10),
         form: clamp(p.form + (rating >= 7.2 ? 4 : rating <= 5.9 ? -4 : 0), 30, 100),
         morale: clamp(p.morale + (res === 'V' ? 2 : res === 'D' ? -2 : 0) + g * 2, 20, 100),
         injuredWeeks: injured > 0 ? injured : p.injuredWeeks,
@@ -257,8 +287,8 @@ function simulateMatch(
     }
   };
 
-  assignSquadStats(homeSquad, homeGoals, homeRes);
-  assignSquadStats(awaySquad, awayGoals, awayRes);
+  assignSquadStats(homeSquad, homeGoals, awayGoals, homeRes, away.shortName, true);
+  assignSquadStats(awaySquad, awayGoals, homeGoals, awayRes, home.shortName, false);
 
   return {
     record: { homeId: home.id, awayId: away.id, homeGoals, awayGoals, division, round },
@@ -336,7 +366,13 @@ function generateClientOffers(state: GameState): Offer[] {
       });
 
       if (suitableClubs.length > 0) {
-        const buyer = pick(suitableClubs);
+        // V15: Give real chance for a player's DREAM CLUB to make an offer so the agent faces authentic career choices!
+        const prefIds = getPlayerPreferredClubIds(state, client);
+        const dreamCandidates = suitableClubs.filter((c) => prefIds.includes(c.id));
+        const buyer =
+          dreamCandidates.length > 0 && Math.random() < 0.42
+            ? pick(dreamCandidates)
+            : pick(suitableClubs);
         const fee = client.clubId
           ? Math.round((client.marketValue * (0.95 + Math.random() * 0.28)) / 50_000) * 50_000
           : 0;
@@ -600,15 +636,25 @@ export function advanceWeek(state: GameState): GameState {
     }
   }
 
-  // 2. Expiring contracts turn into Free Agents
+  // 2. Expiring contracts turn into Free Agents + decrement blocked-dream frustration weeks
   players = players.map((p) => {
-    if (p.clubId && p.contractWeeksLeft === 0) {
-      return { ...p, clubId: null };
+    let nextP = p;
+    if (nextP.clubId && nextP.contractWeeksLeft === 0) {
+      nextP = { ...nextP, clubId: null };
     }
-    return p;
+    if ((nextP.transferFrustrationWeeks ?? 0) > 0) {
+      const rem = (nextP.transferFrustrationWeeks ?? 0) - 1;
+      nextP = {
+        ...nextP,
+        transferFrustrationWeeks: rem,
+        refusesToPlay: rem > 0,
+        frustratedClubName: rem > 0 ? nextP.frustratedClubName : undefined,
+      };
+    }
+    return nextP;
   });
 
-  // 3. Weekly Agency Finances (Harder & More Realistic Economy!)
+  // 3. Weekly Agency Finances (uses exact negotiated % on each brand sponsor contract!)
   const clients = players.filter((p) => p.isClient);
   const salaryCommWeekly = Math.round(
     clients.reduce(
@@ -617,7 +663,16 @@ export function advanceWeek(state: GameState): GameState {
     )
   );
   const sponsorCommWeekly = Math.round(
-    clients.reduce((sum, c) => sum + (c.monthlySponsor * (c.commissionPct / 100)) / 4, 0)
+    clients.reduce((sum, c) => {
+      if (c.brandSponsors && c.brandSponsors.length > 0) {
+        const fromBrands = c.brandSponsors.reduce(
+          (bSum, d) => bSum + (d.monthlyValue * ((d.agentCommissionPct ?? c.commissionPct) / 100)) / 4,
+          0
+        );
+        return sum + fromBrands;
+      }
+      return sum + (c.monthlySponsor * (c.commissionPct / 100)) / 4;
+    }, 0)
   );
 
   // Minority share dividends
@@ -1523,6 +1578,7 @@ export function startNextSeason(state: GameState): GameState {
         marketValue: nextVal,
         releaseClause: Math.round((nextVal * 1.45) / 100_000) * 100_000,
         seasonStats: { matches: 0, goals: 0, assists: 0, ratingSum: 0 },
+        recentMatchLogs: [],
         form: clamp(Math.round((p.form + 70) / 2), 55, 85),
         retirementDelayed: false,
         talkedThisWeek: false,
@@ -1748,18 +1804,25 @@ export function talkToClientAction(
   let cashDelta = 0;
 
   if (topic === 'praise') {
+    const calmedWeeks = Math.max(0, (player.transferFrustrationWeeks ?? 0) - 2);
     players = players.map((p) =>
       p.id === playerId
         ? {
             ...p,
             loyalty: clamp(p.loyalty + 9, 0, 100),
             morale: clamp(p.morale + 5, 0, 100),
+            transferFrustrationWeeks: calmedWeeks,
+            refusesToPlay: calmedWeeks > 0 ? p.refusesToPlay : false,
+            frustratedClubName: calmedWeeks > 0 ? p.frustratedClubName : undefined,
             talkedThisWeek: true,
           }
         : p
     );
-    feedback = `${player.name} sorriu com o apoio: +9 Lealdade e +5 Moral!`;
+    feedback = player.refusesToPlay && calmedWeeks === 0
+      ? `${player.name} aceitou suas desculpas, encerrou a greve e voltou a treinar com o grupo! (+9 Lealdade)`
+      : `${player.name} sorriu com o apoio: +9 Lealdade e +5 Moral!`;
   } else if (topic === 'motivate') {
+    const calmedWeeks = Math.max(0, (player.transferFrustrationWeeks ?? 0) - 2);
     players = players.map((p) =>
       p.id === playerId
         ? {
@@ -1767,11 +1830,16 @@ export function talkToClientAction(
             form: clamp(p.form + 7, 0, 100),
             morale: clamp(p.morale + 7, 0, 100),
             loyalty: clamp(p.loyalty + 3, 0, 100),
+            transferFrustrationWeeks: calmedWeeks,
+            refusesToPlay: calmedWeeks > 0 ? p.refusesToPlay : false,
+            frustratedClubName: calmedWeeks > 0 ? p.frustratedClubName : undefined,
             talkedThisWeek: true,
           }
         : p
     );
-    feedback = `Conversa motivacional deu gás a ${player.name}: +7 Forma e +7 Moral!`;
+    feedback = player.refusesToPlay && calmedWeeks === 0
+      ? `Conversa firme motivou ${player.name} a encerrar o boicote e voltar a jogar!`
+      : `Conversa motivacional deu gás a ${player.name}: +7 Forma e +7 Moral!`;
   } else {
     // sponsor_hunt
     const chance = 0.35 + state.agent.skills.influence * 0.06 + state.agent.reputation * 0.004;

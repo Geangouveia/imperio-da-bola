@@ -25,6 +25,7 @@ import {
   findAnyClub,
   formatMoney,
   getAbsoluteWeek,
+  getAvgRating,
   getClubSquadOvr,
   getDivisionLetter,
   getOvrBadgeStyle,
@@ -101,6 +102,7 @@ interface ClubTabProps {
   onHireExecCoach: (coachId: string) => void;
   onSetExecTicketPrice: (price: number) => void;
   onOpenPresidentTalk: (playerId: string) => void;
+  onInspectPlayerHistory: (playerId: string) => void;
 }
 
 const STADIUM_CAPACITIES: Record<number, string> = {
@@ -153,6 +155,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   onHireExecCoach,
   onSetExecTicketPrice,
   onOpenPresidentTalk,
+  onInspectPlayerHistory,
 }) => {
   const ownedClub = state.ownedClubId
     ? state.clubs.find((c) => c.id === state.ownedClubId) ?? null
@@ -706,14 +709,31 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                       <span className="text-rose-400 font-bold">🚨 Pediu p/ Sair</span>
                     )}
                   </div>
+                  <div className="text-[10px] font-bold mt-1 tabular-nums flex items-center gap-2">
+                    <span className="text-slate-300">⚽ {p.seasonStats.matches}J</span>
+                    <span className="text-emerald-400">🥅 {p.seasonStats.goals}G</span>
+                    <span className="text-sky-300">🎯 {p.seasonStats.assists}A</span>
+                    <span className="text-amber-300">
+                      ★ {getAvgRating(p) > 0 ? getAvgRating(p).toFixed(1) : '—'}
+                    </span>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onOpenPresidentTalk(p.id)}
-                  className="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[10px] font-black shrink-0 cursor-pointer"
-                >
-                  💬 Reunião IA
-                </button>
+                <div className="flex flex-col gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onOpenPresidentTalk(p.id)}
+                    className="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[10px] font-black cursor-pointer"
+                  >
+                    💬 Reunião IA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onInspectPlayerHistory(p.id)}
+                    className="px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/35 text-indigo-200 text-[10px] font-bold cursor-pointer"
+                  >
+                    📊 Relatório
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -2327,8 +2347,23 @@ export const ClubTab: React.FC<ClubTabProps> = ({
                     <span className="ml-1.5 text-rose-400 font-bold">🚨 Quer Sair</span>
                   )}
                 </div>
+                <div className="text-[10px] font-bold mt-1 tabular-nums flex items-center gap-2 flex-wrap">
+                  <span className="text-slate-300">⚽ {p.seasonStats.matches}J</span>
+                  <span className="text-emerald-400">🥅 {p.seasonStats.goals}G</span>
+                  <span className="text-sky-300">🎯 {p.seasonStats.assists}A</span>
+                  <span className="text-amber-300">
+                    ★ {getAvgRating(p) > 0 ? getAvgRating(p).toFixed(1) : '—'}
+                  </span>
+                </div>
               </div>
               <div className="flex flex-col gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onInspectPlayerHistory(p.id)}
+                  className="px-2 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/35 text-indigo-200 text-[10px] font-black cursor-pointer"
+                >
+                  📊 Relatório
+                </button>
                 <button
                   type="button"
                   onClick={() => onOpenPresidentTalk(p.id)}

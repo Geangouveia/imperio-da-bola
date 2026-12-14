@@ -20,6 +20,10 @@ import { getRequiredReputationForPlayer } from './v7Systems';
 import { buildWageDebateChat } from './v9Systems';
 import { getPlayerMediaProfile, grantDynamicSkillReward } from './v10Systems';
 import { appendTransferToPlayerHistory } from './v12Systems';
+import {
+  applyBlockedDreamClubConsequence,
+  evaluatePlayerOpinionOnClub,
+} from './v15Systems';
 
 export function getNegotiationBlockKey(
   mode: NegotiationMode,
@@ -329,6 +333,29 @@ export function startNegotiation(
     openingMsg = `Presidente ${state.agent.name}, queremos comprar o ${player.name} para o ${buyerName}. Começamos na casa de ${formatMoney(initialOffer)}. Qual é o seu preço?`;
   }
 
+  // V15: Player's personal opinion & dream-club preference on this transfer/renewal!
+  const playerOpinion =
+    mode === 'transfer' || mode === 'renewal'
+      ? evaluatePlayerOpinionOnClub(state, player, targetClub?.id ?? clubId, mode)
+      : undefined;
+
+  if (playerOpinion?.stance === 'dream') {
+    startPatience += 14; // Jogador faz força nos bastidores para fechar com o clube dos sonhos!
+  }
+
+  const openingMessages: NegotiationSession['messages'] = [
+    { sender: 'counterpart', text: openingMsg },
+  ];
+  if (playerOpinion && (mode === 'transfer' || mode === 'renewal')) {
+    openingMessages.push({
+      sender: 'system',
+      text:
+        playerOpinion.stance === 'dream'
+          ? `🌟 OPINIÃO DE ${player.name.toUpperCase()} (CLUBE DOS SONHOS!): ${playerOpinion.quote}`
+          : `🗣️ Opinião de ${player.name}: ${playerOpinion.quote}`,
+    });
+  }
+
   const session: NegotiationSession = {
     id: uid('neg'),
     mode,
@@ -338,13 +365,14 @@ export function startNegotiation(
     isEurope: isTargetEurope,
     counterpartName,
     counterpartRole,
-    patience: clamp(startPatience, 60, 96),
+    patience: clamp(startPatience, 60, 98),
     round: 1,
     tacticUsed: false,
     terms,
     aiTarget,
-    messages: [{ sender: 'counterpart', text: openingMsg }],
+    messages: openingMessages,
     status: 'active',
+    playerOpinion,
   };
 
   return {
@@ -507,7 +535,7 @@ function cancelRejectedNegotiation(
       ? state.scoutPoolIds.filter((id) => id !== rejectedSession.playerId)
       : state.scoutPoolIds;
 
-  return {
+  let nextState: GameState = {
     ...state,
     offers: remainingOffers,
     scoutPoolIds: remainingScoutPool,
@@ -517,6 +545,51 @@ function cancelRejectedNegotiation(
     },
     activeNegotiation: rejectedSession,
   };
+
+  // V15: If this was a DREAM CLUB for the client and negotiation collapsed, player gets furious & strikes!
+  if (rejectedSession.mode === 'transfer') {
+    const crisis = applyBlockedDreamClubConsequence(
+      nextState,
+      rejectedSession.playerId,
+      rejectedSession.clubId,
+      'failed_negotiation'
+    );
+    if (crisis.triggered) {
+      nextState = {
+        ...crisis.state,
+        activeNegotiation: {
+          ...rejectedSession,
+          messages: [
+            ...rejectedSession.messages,
+            { sender: 'system', text: crisis.feedback },
+          ],
+        },
+      };
+    }
+  }
+
+  return nextState;
+}
+
+export function rejectOfferAction(
+  state: GameState,
+  offerId: string
+): { state: GameState; feedback: string } {
+  const offer = state.offers.find((o) => o.id === offerId);
+  const remaining = state.offers.filter((o) => o.id !== offerId);
+  let nextState: GameState = { ...state, offers: remaining };
+  if (offer && (offer.kind === 'transfer' || offer.kind === 'europe_transfer' || offer.kind === 'free_agent')) {
+    const crisis = applyBlockedDreamClubConsequence(
+      nextState,
+      offer.playerId,
+      offer.toClubId,
+      'rejected_offer'
+    );
+    if (crisis.triggered) {
+      return { state: crisis.state, feedback: crisis.feedback };
+    }
+  }
+  return { state: nextState, feedback: 'Proposta recusada.' };
 }
 
 function computeDealScore(neg: NegotiationSession, terms: NegotiationTerms): number {
@@ -857,8 +930,11 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
             contractWeeksLeft: terms.contractSeasons * WEEKS_PER_SEASON,
             releaseClause: Math.max(terms.releaseClause, Math.round(terms.transferFee * 1.45)),
             commissionPct: terms.commissionPct,
-            morale: clamp(p.morale + (isTargetEurope ? 20 : 14), 0, 100),
-            loyalty: clamp(p.loyalty + (isTargetEurope ? 16 : 10), 0, 100),
+            morale: clamp(p.morale + (neg.playerOpinion?.stance === 'dream' ? 25 : isTargetEurope ? 20 : 14), 0, 100),
+            loyalty: clamp(p.loyalty + (neg.playerOpinion?.stance === 'dream' ? 20 : isTargetEurope ? 16 : 10), 0, 100),
+            refusesToPlay: false,
+            transferFrustrationWeeks: 0,
+            frustratedClubName: undefined,
             marketValue: Math.max(p.marketValue, Math.round(terms.transferFee * 0.95)),
             careerHistory: appendTransferToPlayerHistory(
               state,
@@ -1056,12 +1132,17 @@ function acceptNegotiation(state: GameState, terms: NegotiationTerms): GameState
         : player.personality === 'Ambicioso'
           ? 1.02
           : 0.92;
+    const flexMult = neg.playerOpinion?.salaryFlexibility ?? 1.0;
     const expectedWage = Math.max(
-      Math.round(player.monthlyWage * 0.96),
-      Math.round(calculateMonthlyWage(player.ovr, targetDiv) * personalityMult)
+      Math.round(player.monthlyWage * 0.96 * flexMult),
+      Math.round(calculateMonthlyWage(player.ovr, targetDiv) * personalityMult * flexMult)
     );
 
-    if (terms.monthlyWage < expectedWage * 0.78) {
+    // If going to a DREAM CLUB, player willingly accepts even a low salary without fighting you!
+    // If RELUCTANT to go to this club, player is much stricter about salary!
+    const threshold =
+      neg.playerOpinion?.stance === 'reluctant' ? 0.94 : 0.78;
+    if (neg.playerOpinion?.stance !== 'dream' && terms.monthlyWage < expectedWage * threshold) {
       const compBonus = Math.max(
         18_000,
         Math.round((Math.max(cashDelta, 50_000) * 0.28) / 5_000) * 5_000

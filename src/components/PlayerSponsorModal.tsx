@@ -1,24 +1,26 @@
 import React, { useState } from 'react';
-import { Award, CheckCircle2, Lock, Megaphone, X } from 'lucide-react';
+import { CheckCircle2, Lock, Megaphone, MessageCircle, X } from 'lucide-react';
 import { BrandSponsorCategory, GameState } from '../engine/types';
 import { formatMoney, getOvrBadgeStyle } from '../engine/format';
 import { BRAND_CATEGORY_LABELS, getPlayerBrandOffers } from '../engine/v14Systems';
+import { getPlayerCommercialTier } from '../engine/v15Systems';
 
 interface PlayerSponsorModalProps {
   state: GameState;
   playerId: string;
-  onSignBrand: (playerId: string, brandId: string, durationSeasons: 1 | 2) => void;
+  onNegotiateBrand: (playerId: string, brandId: string) => void;
+  onQuickSignBrand: (playerId: string, brandId: string, offeredWeeks: number) => void;
   onClose: () => void;
 }
 
 export const PlayerSponsorModal: React.FC<PlayerSponsorModalProps> = ({
   state,
   playerId,
-  onSignBrand,
+  onNegotiateBrand,
+  onQuickSignBrand,
   onClose,
 }) => {
   const [cat, setCat] = useState<BrandSponsorCategory>('esportivo');
-  const [duration, setDuration] = useState<1 | 2>(1);
 
   const player = state.players.find((p) => p.id === playerId && p.isClient);
   if (!player) return null;
@@ -26,8 +28,11 @@ export const PlayerSponsorModal: React.FC<PlayerSponsorModalProps> = ({
   const offers = getPlayerBrandOffers(state, player);
   const filtered = offers.filter((o) => o.category === cat);
   const activeDeals = player.brandSponsors ?? [];
-  const totalMonthly = activeDeals.reduce((s, d) => s + d.monthlyValue, 0);
-  const totalAgentMonthly = Math.round(totalMonthly * (player.commissionPct / 100));
+  const totalAgentMonthly = activeDeals.reduce(
+    (s, d) => s + Math.round(d.monthlyValue * ((d.agentCommissionPct ?? player.commissionPct) / 100)),
+    0
+  );
+  const commTier = getPlayerCommercialTier(player.ovr);
 
   return (
     <div className="fixed inset-0 z-[60] bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
@@ -46,11 +51,16 @@ export const PlayerSponsorModal: React.FC<PlayerSponsorModalProps> = ({
               <div className="min-w-0">
                 <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1">
                   <Megaphone className="w-3 h-3" />
-                  Patrocínios Reais do Atleta
+                  Patrocínios Reais • Nível OVR {player.ovr}
                 </div>
                 <h2 className="text-base font-black text-white truncate">{player.name}</h2>
-                <div className="text-[11px] text-slate-300">
-                  Sua fatia contratual: <strong className="text-emerald-400">{player.commissionPct}%</strong> sobre cada marca
+                <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                  <span className={`text-[9px] font-black px-1.5 py-0.5 rounded border ${commTier.colorClass}`}>
+                    {commTier.label}
+                  </span>
+                  <span className="text-[10px] text-slate-300">
+                    Comissão base: <strong className="text-emerald-400">{player.commissionPct}%</strong>
+                  </span>
                 </div>
               </div>
             </div>
@@ -62,8 +72,13 @@ export const PlayerSponsorModal: React.FC<PlayerSponsorModalProps> = ({
             </button>
           </div>
 
+          <div className="mt-2 text-[10px] text-slate-300 bg-slate-900/70 border border-slate-800 rounded-xl px-2.5 py-1.5">
+            💡 <strong>{commTier.hint}.</strong> Cada marca propõe seu próprio prazo — toque em{' '}
+            <strong className="text-emerald-300">Negociar (Chat IA)</strong> para conversar direto com o diretor e brigar por valor, prazo e sua %!
+          </div>
+
           {/* Active deals strip */}
-          <div className="mt-3 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
+          <div className="mt-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
             <div className="flex items-center justify-between text-[11px]">
               <span className="text-slate-400 font-bold">
                 Contratos Ativos ({activeDeals.length}/3 categorias)
@@ -74,7 +89,7 @@ export const PlayerSponsorModal: React.FC<PlayerSponsorModalProps> = ({
             </div>
             {activeDeals.length === 0 ? (
               <div className="text-[10px] text-slate-500">
-                Nenhuma marca fechada ainda. Escolha até 1 marca por categoria abaixo (Esportivo, Alimentos e Tech/TV)!
+                Nenhuma marca fechada ainda. Negocie até 1 marca por categoria abaixo!
               </div>
             ) : (
               <div className="flex flex-wrap gap-1.5">
@@ -83,7 +98,7 @@ export const PlayerSponsorModal: React.FC<PlayerSponsorModalProps> = ({
                     key={d.id}
                     className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/35 text-emerald-200"
                   >
-                    ✓ {d.brand} • {formatMoney(d.monthlyValue)}/m ({d.weeksRemaining}s)
+                    ✓ {d.brand} • {formatMoney(d.monthlyValue)}/m ({d.agentCommissionPct ?? player.commissionPct}% • {d.weeksRemaining}s)
                   </span>
                 ))}
               </div>
@@ -91,8 +106,8 @@ export const PlayerSponsorModal: React.FC<PlayerSponsorModalProps> = ({
           </div>
         </div>
 
-        {/* Category & Duration Bar */}
-        <div className="p-3 border-b border-slate-800 bg-[#0b121c] space-y-2 shrink-0">
+        {/* Category Bar */}
+        <div className="p-3 border-b border-slate-800 bg-[#0b121c] shrink-0">
           <div className="grid grid-cols-3 gap-1">
             {(['esportivo', 'alimentos', 'tecnologia_tv'] as BrandSponsorCategory[]).map((c) => (
               <button
@@ -109,30 +124,10 @@ export const PlayerSponsorModal: React.FC<PlayerSponsorModalProps> = ({
               </button>
             ))}
           </div>
-
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="text-slate-400 font-bold">Duração do contrato:</span>
-            <div className="flex gap-1">
-              {([1, 2] as const).map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => setDuration(d)}
-                  className={`px-2.5 py-1 rounded-lg font-black cursor-pointer ${
-                    duration === d
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'bg-slate-800 text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {d === 1 ? '1 Temporada' : '2 Temporadas'}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
 
         {/* Brand List */}
-        <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
           <div className="text-[10px] font-extrabold uppercase text-slate-400">
             {BRAND_CATEGORY_LABELS[cat]}
           </div>
@@ -142,7 +137,7 @@ export const PlayerSponsorModal: React.FC<PlayerSponsorModalProps> = ({
             return (
               <div
                 key={b.id}
-                className={`p-3 rounded-2xl border flex items-center justify-between gap-2.5 ${
+                className={`p-3 rounded-2xl border space-y-2 ${
                   b.alreadySignedBrand
                     ? 'bg-emerald-500/10 border-emerald-500/40'
                     : !b.eligible
@@ -150,58 +145,62 @@ export const PlayerSponsorModal: React.FC<PlayerSponsorModalProps> = ({
                       : 'bg-[#101927] border-slate-800'
                 }`}
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-base">{b.emoji}</span>
-                    <span className="text-xs font-black text-white truncate">{b.brand}</span>
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                      {b.categoryLabel}
-                    </span>
-                  </div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">{b.tagline}</div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] tabular-nums">
-                    <span className="font-bold text-amber-300">
-                      Atleta: {formatMoney(b.monthlyValue)}/mês
-                    </span>
-                    <span className="font-black text-emerald-400">
-                      Você ({player.commissionPct}%): +{formatMoney(b.agentMonthlyCut)}/mês
-                    </span>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-base">{b.emoji}</span>
+                      <span className="text-xs font-black text-white truncate">{b.brand}</span>
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-sky-300">
+                        ⏱️ {b.offeredDurationLabel.split(' (')[0]}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">{b.tagline}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] tabular-nums">
+                      <span className="font-bold text-amber-300">
+                        Oferta inicial: {formatMoney(b.monthlyValue)}/mês
+                      </span>
+                      <span className="font-black text-emerald-400">
+                        Sua fatia ({player.commissionPct}%): +{formatMoney(b.agentMonthlyCut)}/mês
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onSignBrand(player.id, b.id, duration)}
-                  className={`px-3 py-2 rounded-xl text-[10px] font-black shrink-0 flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed ${
-                    b.alreadySignedBrand
-                      ? 'bg-emerald-600/30 text-emerald-300'
-                      : !b.eligible
-                        ? 'bg-slate-800 text-slate-500'
-                        : b.alreadyHasCategory
-                          ? 'bg-slate-800 text-slate-400'
-                          : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-                  }`}
-                >
-                  {b.alreadySignedBrand ? (
-                    <>
-                      <CheckCircle2 className="w-3 h-3" />
-                      Ativo
-                    </>
-                  ) : !b.eligible ? (
-                    <>
-                      <Lock className="w-3 h-3" />
-                      OVR {b.minOvr}+
-                    </>
-                  ) : b.alreadyHasCategory ? (
-                    'Cat. Ocupada'
-                  ) : (
-                    <>
-                      <Award className="w-3 h-3" />
-                      Fechar
-                    </>
-                  )}
-                </button>
+                {b.alreadySignedBrand ? (
+                  <div className="py-1.5 px-3 rounded-xl bg-emerald-600/25 text-emerald-300 text-[10px] font-black flex items-center justify-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Contrato Ativo
+                  </div>
+                ) : !b.eligible ? (
+                  <div className="py-1.5 px-3 rounded-xl bg-slate-800 text-slate-400 text-[10px] font-bold flex items-center justify-center gap-1">
+                    <Lock className="w-3 h-3" />
+                    Exige OVR {b.minOvr}+ para negociar
+                  </div>
+                ) : b.alreadyHasCategory ? (
+                  <div className="py-1.5 px-3 rounded-xl bg-slate-800 text-slate-400 text-[10px] font-bold text-center">
+                    Categoria já ocupada por outra marca
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onNegotiateBrand(player.id, b.id)}
+                      className="py-2 px-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      💬 Negociar (Chat IA)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onQuickSignBrand(player.id, b.id, b.offeredWeeks)}
+                      className="py-2 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer"
+                    >
+                      Aceitar Rápido
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}

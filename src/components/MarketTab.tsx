@@ -24,6 +24,7 @@ import {
 import { getNegotiationBlockKey } from '../engine/negotiation';
 import { EUROPE_LEAGUE_NAMES } from '../engine/competitions';
 import { getRequiredReputationForPlayer } from '../engine/v7Systems';
+import { evaluatePlayerOpinionOnClub } from '../engine/v15Systems';
 import { ClubBadge } from './ClubBadge';
 
 interface MarketTabProps {
@@ -247,6 +248,12 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                 offer.transferFee * (offer.commissionPct / 100) +
                   offer.signOnBonus * 0.25
               );
+              const opinion = evaluatePlayerOpinionOnClub(
+                state,
+                player,
+                offer.toClubId,
+                offer.kind === 'renewal' ? 'renewal' : 'transfer'
+              );
 
               return (
                 <div
@@ -292,11 +299,34 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                         <div className="text-[11px] text-slate-400">
                           {'country' in toClub
                             ? `${toClub.country} • Elite Europeia`
-                            : `Série ${toClub.division === 1 ? 'A' : 'B'}`}{' '}
+                            : `Série ${toClub.division === 1 ? 'A' : toClub.division === 2 ? 'B' : toClub.division === 3 ? 'C' : 'D'}`}{' '}
                           • {player.position} ({player.ovr} OVR)
                         </div>
                       </div>
                     </div>
+                  </div>
+
+                  {/* V15: Player Opinion / Dream Club Pill on the Offer Card! */}
+                  <div
+                    className={`rounded-xl px-2.5 py-1.5 border text-[10px] font-bold flex items-center justify-between gap-2 ${
+                      opinion.stance === 'dream'
+                        ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
+                        : opinion.stance === 'eager'
+                          ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
+                          : opinion.stance === 'reluctant'
+                            ? 'bg-rose-500/12 border-rose-400/35 text-rose-200'
+                            : 'bg-slate-900/70 border-slate-800 text-slate-300'
+                    }`}
+                  >
+                    <span>
+                      {opinion.stance === 'dream'
+                        ? `🌟 CLUBE DOS SONHOS de ${player.name}! (Recusar gera revolta!)`
+                        : opinion.stance === 'eager'
+                          ? `👍 ${player.name} quer jogar no ${toClub.shortName}!`
+                          : opinion.stance === 'reluctant'
+                            ? `😒 ${player.name} não quer ir (só topa por salário alto)`
+                            : `🗣️ ${player.name} aceita ouvir proposta`}
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 text-center bg-slate-900/70 rounded-xl p-2.5 border border-slate-800/80">

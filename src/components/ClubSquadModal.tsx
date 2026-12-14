@@ -4,6 +4,7 @@ import { GameState, OFFICE_CONFIG } from '../engine/types';
 import {
   findAnyClub,
   formatMoney,
+  getAvgRating,
   getDivisionLetter,
   getOvrBadgeStyle,
   getPositionStyle,
@@ -257,6 +258,15 @@ export const ClubSquadModal: React.FC<ClubSquadModalProps> = ({
                       {(p.nationalTeamCaps ?? 0) > 0 && (
                         <span className="text-emerald-300"> • Seleção {p.nationalTeamCaps}J</span>
                       )}
+                    </div>
+
+                    <div className="text-[10px] font-bold text-slate-200 mt-1 tabular-nums flex items-center gap-2 flex-wrap">
+                      <span className="text-slate-300">⚽ {p.seasonStats.matches}J</span>
+                      <span className="text-emerald-400">🥅 {p.seasonStats.goals}G</span>
+                      <span className="text-sky-300">🎯 {p.seasonStats.assists}A</span>
+                      <span className="text-amber-300">
+                        ★ {getAvgRating(p) > 0 ? getAvgRating(p).toFixed(1) : '—'}
+                      </span>
                     </div>
 
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
