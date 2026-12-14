@@ -1,4 +1,4 @@
-# Império da Bola — Empresário & Presidente FC (V15 • 100% Offline PWA)
+# Império da Bola — Empresário & Presidente FC (V16 • 100% Offline PWA)
 
 Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dinastia no futebol brasileiro e mundial.
 
@@ -6,6 +6,11 @@ Jogo web **mobile-first** de gestão, bastidores, vida pessoal, negócios e dina
 **[Abrir Império da Bola](https://geangouveia.github.io/imperio-da-bola/)**
 
 *(**100% Offline no iPhone, Android e PC!** No iPhone, abra no **Safari**, toque em **Compartilhar → "Adicionar à Tela de Início"** e abra o ícone 1 vez com internet — depois jogue até no Modo Avião! Use **Exportar/Importar Save** para transferir sua carreira entre aparelhos.)*
+
+## Novidades da V16
+- **Patrocínios 100% Realistas por Idade, Divisão, Jogos Profissionais & OVR**: um garoto de **17 anos** não fecha mais contrato de R\$ 200 mil/mês com a Nike! Marcas globais (*Nike, Adidas, Red Bull, Apple*) exigem **19+ anos (ou fenômeno OVR 82+ com 20+ jogos)** e experiência profissional, e os cachês escalam pela idade, divisão (Série D → A → Europa) e OVR real!
+- **Autonomia Total do Presidente (`🎙️ Gabinete & Liga`)**: dê **conselhos/ordens táticas** ao treinador (*Ofensivo, Equilibrado, Retranca, Usar Base*), **dê esporro no vestiário** (pode acordar o elenco OU fazer o técnico pedir demissão!), mande **recados livres ao técnico** com resposta ao vivo, e **detone a arbitragem, a liga ou clubes rivais** em coletivas explosivas (ganhando a torcida, mas sofrendo multas, punições e tensão com a CBF/UEFA!).
+- **Entrevistas do Empresário na Imprensa + Sistema de Inimizades com Clubes**: toque em **`🎙️ Chamar Imprensa`** no card de qualquer atleta seu, escolha o veículo (*Globo Esporte/ESPN, Podcast Polêmico/Tabloide, Portal Setorista*) e decida entre **Cobrar Titularidade**, **Detonar o Treinador**, **Pressionar por Aumento** ou **Elogiar o Clube**! Se tiver razão, o atleta ganha vaga de **Titular Garantido** e evolui; se der errado, você cria **INIMIZADE real com o clube** (ex.: Chelsea, Flamengo — reduzindo paciência na mesa de negociação!), e o atleta pode ser **colocado à venda**, **rescindido** ou até **romper contrato com sua agência**!
 
 ## Novidades da V15
 - **Patrocínios Escalados pelo OVR do Jogador + Prazo Definido pela Empresa + Chat IA Comercial**: jogadores de OVR 50 recebem ofertas modestas de marcas de entrada (*R\$ 2k–7k/mês*), enquanto estrelas de OVR 81+ recebem ofertas milionárias de gigantes (*R\$ 145k–310k+/mês*)! Cada marca propõe a **própria duração de contrato** (*6 meses, 1, 2 ou 3 temporadas*), e você pode abrir um **Chat IA direto com o Diretor de Marketing da empresa** para negociar valores mensais, aumentar a **% de comissão da agência** e ajustar o prazo no diálogo livre!

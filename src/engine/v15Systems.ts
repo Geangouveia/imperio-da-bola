@@ -11,6 +11,7 @@ import {
   calculateOvrScaledBrandMonthly,
   formatSponsorDuration,
   getBrandOfferedDurationWeeks,
+  getPlayerBrandOffers,
 } from './v14Systems';
 
 export {
@@ -135,43 +136,40 @@ export function startBrandNegotiationAction(
   const player = state.players.find((p) => p.id === playerId && p.isClient && !p.retired);
   if (!player) return { state, feedback: 'Atleta não encontrado na sua carteira.' };
 
-  const tpl = REAL_PLAYER_BRANDS.find((b) => b.id === brandId);
-  if (!tpl) return { state, feedback: 'Marca não encontrada.' };
+  const computedOffers = getPlayerBrandOffers(state, player);
+  const chosenOffer = computedOffers.find((o) => o.id === brandId);
+  if (!chosenOffer) return { state, feedback: 'Marca não encontrada.' };
 
-  if (player.ovr < tpl.minOvr) {
+  if (!chosenOffer.eligible) {
     return {
       state,
-      feedback: `A ${tpl.brand} só abre negociação para atletas com OVR ${tpl.minOvr}+ (${player.name} tem OVR ${player.ovr}).`,
+      feedback: `A ${chosenOffer.brand} recusou abrir reunião: ${chosenOffer.lockReason ?? `exige OVR ${chosenOffer.minOvr}+`}.`,
     };
   }
 
   const existing = player.brandSponsors ?? [];
-  if (existing.some((d) => d.category === tpl.category)) {
+  if (existing.some((d) => d.category === chosenOffer.category)) {
     return {
       state,
-      feedback: `${player.name} já possui patrocinador ativo na categoria ${tpl.categoryLabel}. Aguarde o contrato vencer!`,
+      feedback: `${player.name} já possui patrocinador ativo na categoria ${chosenOffer.categoryLabel}. Aguarde o contrato vencer!`,
     };
   }
 
-  const baseMonthly = calculateOvrScaledBrandMonthly(
-    tpl.baseMonthlyValue,
-    player,
-    state.agent.reputation,
-    state.agent.skills.influence
-  );
-  // Company opens slightly below their ceiling (~84%) so skillful negotiation pays off!
+  const baseMonthly = chosenOffer.monthlyValue;
+  // Company opens slightly below their ceiling (~85%) so skillful negotiation pays off!
   const openingMonthly =
-    baseMonthly < 12_000
-      ? Math.max(2_000, Math.round((baseMonthly * 0.85) / 500) * 500)
+    baseMonthly < 10_000
+      ? Math.max(1_500, Math.round((baseMonthly * 0.85) / 500) * 500)
       : Math.round((baseMonthly * 0.85) / 2_000) * 2_000;
 
   const negBonus = state.agent.skills.negotiation * 0.015 + state.agent.skills.influence * 0.012;
   const maxMonthly =
-    baseMonthly < 12_000
+    baseMonthly < 10_000
       ? Math.round((baseMonthly * (1.22 + negBonus)) / 500) * 500
       : Math.round((baseMonthly * (1.22 + negBonus)) / 2_000) * 2_000;
 
-  const offeredWeeks = getBrandOfferedDurationWeeks(tpl.id, tpl.minOvr, player, state.season);
+  const offeredWeeks = chosenOffer.offeredWeeks;
+  const tpl = chosenOffer;
   const startAgentPct = player.commissionPct;
   // Brand can accept up to +5..+8% extra agency activation fee depending on agent skills!
   const maxAgentPct = clamp(

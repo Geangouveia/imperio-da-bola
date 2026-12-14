@@ -20,7 +20,7 @@ import {
   UserCog,
   Users,
 } from 'lucide-react';
-import { Club, ClubDepartmentStaff, ClubPitchOps, ClubPitchStyle, Division, GameState, Player } from '../engine/types';
+import { Club, ClubDepartmentStaff, ClubPitchOps, ClubPitchStyle, CoachStyle, Division, GameState, Player } from '../engine/types';
 import {
   findAnyClub,
   formatMoney,
@@ -103,6 +103,13 @@ interface ClubTabProps {
   onSetExecTicketPrice: (price: number) => void;
   onOpenPresidentTalk: (playerId: string) => void;
   onInspectPlayerHistory: (playerId: string) => void;
+  // V16 President Full Autonomy (Coach Orders, Scolding & League Press Wars!)
+  onPresidentAdviseCoach: (style: CoachStyle) => void;
+  onPresidentScoldCoach: (severity: 'firme' | 'esporro') => void;
+  onPresidentBackCoach: () => void;
+  onPresidentDirectCoachMsg: (text: string) => void;
+  onPresidentAttackLeague: (target: 'arbitragem' | 'calendario' | 'rival') => void;
+  onPresidentDiplomacyLeague: () => void;
 }
 
 const STADIUM_CAPACITIES: Record<number, string> = {
@@ -156,6 +163,12 @@ export const ClubTab: React.FC<ClubTabProps> = ({
   onSetExecTicketPrice,
   onOpenPresidentTalk,
   onInspectPlayerHistory,
+  onPresidentAdviseCoach,
+  onPresidentScoldCoach,
+  onPresidentBackCoach,
+  onPresidentDirectCoachMsg,
+  onPresidentAttackLeague,
+  onPresidentDiplomacyLeague,
 }) => {
   const ownedClub = state.ownedClubId
     ? state.clubs.find((c) => c.id === state.ownedClubId) ?? null
@@ -165,6 +178,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
 
   const [presidentSubTab, setPresidentSubTab] = useState<
     | 'overview'
+    | 'cabinet'
     | 'pitch_ops'
     | 'dept_staff'
     | 'campaign'
@@ -176,7 +190,8 @@ export const ClubTab: React.FC<ClubTabProps> = ({
     | 'coach'
     | 'market_clubs'
   >('overview');
-  const [execSubTab, setExecSubTab] = useState<'pitch' | 'fans' | 'staff' | 'squad' | 'table'>('pitch');
+  const [execSubTab, setExecSubTab] = useState<'cabinet' | 'pitch' | 'fans' | 'staff' | 'squad' | 'table'>('cabinet');
+  const [coachMsgInput, setCoachMsgInput] = useState('');
   const [arenaNameInput, setArenaNameInput] = useState('');
   const [clubDivFilter, setClubDivFilter] = useState<Division | 'giants' | 'nations'>(4);
   const [posFilter, setPosFilter] = useState<string>('ALL');
@@ -577,6 +592,227 @@ export const ClubTab: React.FC<ClubTabProps> = ({
     </div>
   );
 
+  // ===== V16 SHARED PANEL: GABINETE DO PRESIDENTE (TREINADOR, ESPORRO, CONSELHOS & GUERRA CONTRA A LIGA!) =====
+  const renderPresidentCabinetPanel = (
+    clubName: string,
+    leagueLabel: string,
+    coachName: string,
+    coachStyle: CoachStyle,
+    coachRating: number
+  ) => {
+    const used = Boolean(state.presidentActionUsedThisWeek);
+    const tension = state.leagueTension ?? 0;
+    return (
+      <div className="space-y-3">
+        {/* Live Coach Reply Banner */}
+        {state.coachLastReply && (
+          <div
+            className={`rounded-2xl p-3 border text-xs space-y-1 animate-fade-in ${
+              state.coachLastReply.tone === 'positive'
+                ? 'bg-emerald-500/12 border-emerald-400/45 text-emerald-100'
+                : state.coachLastReply.tone === 'angry'
+                  ? 'bg-rose-500/15 border-rose-500/50 text-rose-100'
+                  : 'bg-amber-500/12 border-amber-400/45 text-amber-100'
+            }`}
+          >
+            <div className="text-[10px] font-black uppercase tracking-wider">
+              🗣️ Resposta de {state.coachLastReply.coachName} ({state.coachLastReply.clubName})
+            </div>
+            <p className="italic leading-snug">{state.coachLastReply.text}</p>
+          </div>
+        )}
+
+        {/* 1. Comando Direto Sobre o Treinador */}
+        <div className="bg-[#101927] border border-amber-500/35 rounded-2xl p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-black uppercase text-amber-300">
+                🧠 Conselhos, Cobranças & Esporro no Treinador
+              </div>
+              <div className="text-[10px] text-slate-400 mt-0.5">
+                Técnico atual: <strong className="text-white">{coachName}</strong> (Nv.{coachRating} • Estilo{' '}
+                <strong className="text-emerald-300">{coachStyle}</strong>)
+              </div>
+            </div>
+            {used && (
+              <span className="text-[9px] font-black px-2 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">
+                Feito nesta sem. ✓
+              </span>
+            )}
+          </div>
+
+          <div>
+            <div className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">
+              Aconselhar / Ordenar Estilo Tático ({clubName}):
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(['Ofensivo', 'Equilibrado', 'Retranca', 'Formador'] as CoachStyle[]).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  disabled={used}
+                  onClick={() => onPresidentAdviseCoach(st)}
+                  className={`py-2 px-2 rounded-xl border text-[11px] font-black transition cursor-pointer disabled:opacity-40 ${
+                    coachStyle === st
+                      ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                      : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
+                  }`}
+                >
+                  {st === 'Ofensivo'
+                    ? '⚡ Ofensivo'
+                    : st === 'Retranca'
+                      ? '🛡️ Retranca'
+                      : st === 'Formador'
+                        ? '🎓 Usar Base'
+                        : '⚖️ Equilibrado'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-800">
+            <button
+              type="button"
+              disabled={used}
+              onClick={() => onPresidentScoldCoach('esporro')}
+              className="py-2 px-1.5 rounded-xl bg-rose-600/85 hover:bg-rose-500 disabled:opacity-40 text-white text-[10px] font-black cursor-pointer"
+            >
+              📢 Dar Esporro!
+            </button>
+            <button
+              type="button"
+              disabled={used}
+              onClick={() => onPresidentScoldCoach('firme')}
+              className="py-2 px-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 border border-amber-400/45 text-amber-200 text-[10px] font-black cursor-pointer"
+            >
+              🗣️ Cobrar Firme
+            </button>
+            <button
+              type="button"
+              disabled={used}
+              onClick={onPresidentBackCoach}
+              className="py-2 px-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-400/45 text-emerald-200 text-[10px] font-black cursor-pointer"
+            >
+              🛡️ Bancar Técnico
+            </button>
+          </div>
+
+          {/* Direct Free-Text Message to Coach */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!coachMsgInput.trim() || used) return;
+              onPresidentDirectCoachMsg(coachMsgInput.trim());
+              setCoachMsgInput('');
+            }}
+            className="flex gap-1.5 pt-1"
+          >
+            <input
+              type="text"
+              disabled={used}
+              value={coachMsgInput}
+              onChange={(e) => setCoachMsgInput(e.target.value)}
+              placeholder="Falar direto c/ técnico (ex: acorda o time, bota a base, ataca!)..."
+              className="flex-1 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-[11px] text-white focus:outline-none focus:border-amber-400 disabled:opacity-45"
+            />
+            <button
+              type="submit"
+              disabled={used || !coachMsgInput.trim()}
+              className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[10px] font-black cursor-pointer"
+            >
+              Enviar
+            </button>
+          </form>
+        </div>
+
+        {/* 2. Coletiva Explosiva: Falar Mal da Liga, Arbitragem & Rivais! */}
+        <div className="bg-[#101927] border border-rose-500/35 rounded-2xl p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-black uppercase text-rose-300">
+              🎙️ Coletivas Políticas & Guerra c/ a Liga ({leagueLabel})
+            </div>
+            <span
+              className={`text-[10px] font-black tabular-nums ${
+                tension >= 60 ? 'text-rose-400' : tension >= 30 ? 'text-amber-300' : 'text-emerald-400'
+              }`}
+            >
+              Tensão {tension}%
+            </span>
+          </div>
+
+          <div className="h-1.5 bg-slate-900 rounded-full overflow-hidden">
+            <div
+              className={`h-full transition-all ${
+                tension >= 60 ? 'bg-rose-500' : tension >= 30 ? 'bg-amber-400' : 'bg-emerald-500'
+              }`}
+              style={{ width: `${tension}%` }}
+            />
+          </div>
+
+          <p className="text-[10px] text-slate-400 leading-relaxed">
+            Falar mal da arbitragem ou da liga inflama a torcida, mas gera <strong>multas pesadas</strong> e, acima de 60% de tensão, <strong>punição disciplinar</strong> na rodada!
+          </p>
+
+          <div className="grid grid-cols-1 gap-1.5">
+            <button
+              type="button"
+              disabled={used}
+              onClick={() => onPresidentAttackLeague('arbitragem')}
+              className="text-left p-2.5 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 disabled:opacity-40 border border-rose-500/35 flex items-center justify-between gap-2 cursor-pointer"
+            >
+              <div>
+                <div className="text-[11px] font-black text-white">🤬 Detonar Arbitragem & VAR ao Vivo</div>
+                <div className="text-[10px] text-slate-400">+12 Torcida, +6 Moral • Risco: Multa + Punição STJD/Liga</div>
+              </div>
+              <span className="text-[10px] font-black text-rose-300 shrink-0">ATACAR</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={used}
+              onClick={() => onPresidentAttackLeague('calendario')}
+              className="text-left p-2.5 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 disabled:opacity-40 border border-amber-500/35 flex items-center justify-between gap-2 cursor-pointer"
+            >
+              <div>
+                <div className="text-[11px] font-black text-white">🔥 Falar Mal da Liga, Calendário & Cotas</div>
+                <div className="text-[10px] text-slate-400">+3 Rep, +8 Torcida • Pode ganhar cota extra OU levar multa!</div>
+              </div>
+              <span className="text-[10px] font-black text-amber-300 shrink-0">CRITICAR</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={used}
+              onClick={() => onPresidentAttackLeague('rival')}
+              className="text-left p-2.5 rounded-xl bg-purple-500/12 hover:bg-purple-500/20 disabled:opacity-40 border border-purple-500/35 flex items-center justify-between gap-2 cursor-pointer"
+            >
+              <div>
+                <div className="text-[11px] font-black text-white">🥊 Provocar Clube Rival na Imprensa</div>
+                <div className="text-[10px] text-slate-400">+10 Torcida, +6 Forma • Abre inimizade direta com o rival!</div>
+              </div>
+              <span className="text-[10px] font-black text-purple-300 shrink-0">PROVOCAR</span>
+            </button>
+
+            {tension > 0 && (
+              <button
+                type="button"
+                disabled={used}
+                onClick={onPresidentDiplomacyLeague}
+                className="text-left p-2.5 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 disabled:opacity-40 border border-emerald-500/35 flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <div>
+                  <div className="text-[11px] font-black text-white">🏛️ Diplomacia Institucional c/ Federação</div>
+                  <div className="text-[10px] text-slate-400">Reduz -35% a Tensão com a {leagueLabel} para evitar punições</div>
+                </div>
+                <span className="text-[10px] font-black text-emerald-300 shrink-0">ACALMAR</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   // ===== EXECUTIVE PRESIDENCY OF A EUROPEAN GIANT (e.g., MANCHESTER CITY / REAL MADRID — FULL FM/FIFA COMMAND!) =====
   if (exec && execClub && exec.isEurope && 'league' in execClub) {
     const leagueTable = [...state.europeClubs.filter((c) => c.league === execClub.league)].sort(
@@ -647,6 +883,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {(
             [
+              { id: 'cabinet', label: '🎙️ Gabinete & Técnico' },
               { id: 'pitch', label: '🌱 Gramado & Arena' },
               { id: 'squad', label: `💬 Elenco IA (${squad.length})` },
               { id: 'staff', label: '👔 Staff & Técnico' },
@@ -668,6 +905,15 @@ export const ClubTab: React.FC<ClubTabProps> = ({
             </button>
           ))}
         </div>
+
+        {execSubTab === 'cabinet' &&
+          renderPresidentCabinetPanel(
+            execClub.name,
+            execClub.country,
+            exec.coachName ?? 'Carlo Ancelotti',
+            exec.coachStyle ?? 'Ofensivo',
+            exec.coachRating ?? 91
+          )}
 
         {execSubTab === 'pitch' &&
           renderPitchAndFansPanel(execClub.name, pitchOps, exec.fanSatisfaction ?? 74, true, {
@@ -1401,6 +1647,7 @@ export const ClubTab: React.FC<ClubTabProps> = ({
         {(
           [
             { id: 'overview', label: 'Obras & Arena' },
+            { id: 'cabinet', label: '🎙️ Gabinete & Liga' },
             { id: 'pitch_ops', label: '🌱 Gramado & Torcida' },
             { id: 'dept_staff', label: '👔 Diretoria & Staff' },
             { id: 'campaign', label: '📅 Campanha' },
@@ -1426,6 +1673,16 @@ export const ClubTab: React.FC<ClubTabProps> = ({
           </button>
         ))}
       </div>
+
+      {/* ===== V16: GABINETE DO PRESIDENTE — CONSELHOS, ESPORRO NO TÉCNICO & GUERRA C/ A LIGA! ===== */}
+      {presidentSubTab === 'cabinet' &&
+        renderPresidentCabinetPanel(
+          managedDomesticClub.name,
+          'CBF / Brasileirão',
+          managedDomesticClub.coach.name,
+          managedDomesticClub.coach.style,
+          managedDomesticClub.coach.rating
+        )}
 
       {/* ===== V13: GRAMADO, IRRIGAÇÃO & TORCIDA (SAF & EXEC DOMÉSTICO) ===== */}
       {presidentSubTab === 'pitch_ops' &&

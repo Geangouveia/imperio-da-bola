@@ -75,44 +75,103 @@ function stableBrandHash(str: string): number {
 }
 
 /**
- * Curva realista de patrocínio baseada no OVR do jogador:
- * - OVR 50 -> R$ 2.000 a R$ 6.000/mês (paga mal!)
- * - OVR 65 -> R$ 15.000 a R$ 40.000/mês
- * - OVR 75 -> R$ 65.000 a R$ 130.000/mês
- * - OVR 81 -> R$ 145.000 a R$ 310.000/mês (paga MUITO bem!)
- * - OVR 88+ -> R$ 380.000 a R$ 850.000/mês
+ * Curva SUPER REALISTA de patrocínio baseada em OVR + IDADE + DIVISÃO/LIGA + EXPERIÊNCIA:
+ * - 17 anos OVR 55 (base/Série D): R$ 1.500 – R$ 3.500/mês
+ * - 17 anos OVR 72 (promessa Série A): R$ 8.000 – R$ 22.000/mês (SEM Nike/Apple de R$ 200k!)
+ * - 17 anos OVR 81 (fenômeno geracional): R$ 40.000 – R$ 85.000/mês (teto real p/ sub-18!)
+ * - 25 anos OVR 81 (titular Série A/Seleção): R$ 135.000 – R$ 280.000/mês
+ * - 26 anos OVR 89 (astro Europa): R$ 340.000 – R$ 720.000/mês
  */
 export function calculateOvrScaledBrandMonthly(
   baseBrandTier: number,
   player: Player,
   agencyRep: number,
-  influenceSkill: number
+  influenceSkill: number,
+  state?: GameState
 ): number {
   const ovr = clamp(player.ovr, 45, 96);
   let ovrScale: number;
   if (ovr <= 55) {
-    ovrScale = 0.08 + Math.max(0, ovr - 48) * 0.022;
+    ovrScale = 0.08 + Math.max(0, ovr - 48) * 0.02;
   } else if (ovr <= 65) {
-    ovrScale = 0.24 + (ovr - 55) * 0.044;
+    ovrScale = 0.22 + (ovr - 55) * 0.04;
   } else if (ovr <= 75) {
-    ovrScale = 0.68 + (ovr - 65) * 0.087;
+    ovrScale = 0.62 + (ovr - 65) * 0.085;
   } else if (ovr <= 82) {
-    ovrScale = 1.55 + (ovr - 75) * 0.19;
+    ovrScale = 1.47 + (ovr - 75) * 0.18;
   } else {
-    ovrScale = 2.88 + (ovr - 82) * 0.36;
+    ovrScale = 2.73 + (ovr - 82) * 0.34;
   }
 
-  const brandFactor = clamp(baseBrandTier / 70_000, 0.35, 2.25);
+  // V16 REALISM: Age & Maturity Factor (a 17-year-old does NOT make R$ 200k+/month from Nike!)
+  let ageFactor = 1.0;
+  if (player.age <= 17) {
+    ageFactor = 0.22;
+  } else if (player.age === 18) {
+    ageFactor = 0.34;
+  } else if (player.age === 19) {
+    ageFactor = 0.52;
+  } else if (player.age === 20) {
+    ageFactor = 0.68;
+  } else if (player.age === 21) {
+    ageFactor = 0.84;
+  } else if (player.age >= 35) {
+    ageFactor = player.ovr >= 83 && player.isRealPlayer ? 0.92 : 0.72;
+  }
+
+  // V16 REALISM: Professional Experience Factor (proven pro matches vs rookie)
+  const totalMatches = player.careerMatches + player.seasonStats.matches;
+  const expFactor =
+    totalMatches < 10 ? 0.68 : totalMatches < 25 ? 0.84 : totalMatches < 50 ? 0.94 : 1.0;
+
+  // V16 REALISM: Club Division / League Visibility Factor
+  let leagueFactor = 1.0;
+  if (!player.clubId) {
+    leagueFactor = 0.35; // Sem clube não gera exposição de TV
+  } else if (player.isInEurope) {
+    leagueFactor = 1.24;
+  } else if (state) {
+    const domClub = state.clubs.find((c) => c.id === player.clubId);
+    if (domClub) {
+      leagueFactor =
+        domClub.division === 1
+          ? 1.0
+          : domClub.division === 2
+            ? 0.72
+            : domClub.division === 3
+              ? 0.52
+              : 0.38;
+    }
+  }
+
+  const brandFactor = clamp(baseBrandTier / 70_000, 0.35, 2.1);
   const performanceBonus =
     1 +
-    Math.min(0.28, player.seasonStats.goals * 0.014 + player.seasonStats.assists * 0.01) +
-    (player.isInEurope ? 0.22 : 0) +
+    Math.min(0.24, player.seasonStats.goals * 0.012 + player.seasonStats.assists * 0.009) +
     ((player.nationalTeamCaps ?? 0) > 0 ? 0.16 : 0) +
-    (player.isRealPlayer && ovr >= 80 ? 0.12 : 0);
-  const agentInfluenceBonus = 1 + (agencyRep / 100) * 0.12 + influenceSkill * 0.015;
+    (player.isRealPlayer && ovr >= 82 && player.age >= 20 ? 0.1 : 0);
+  const agentInfluenceBonus = 1 + (agencyRep / 100) * 0.1 + influenceSkill * 0.012;
 
-  const raw = 60_000 * ovrScale * brandFactor * performanceBonus * agentInfluenceBonus;
-  if (raw < 12_000) return Math.max(2_000, Math.round(raw / 500) * 500);
+  let raw =
+    58_000 *
+    ovrScale *
+    ageFactor *
+    expFactor *
+    leagueFactor *
+    brandFactor *
+    performanceBonus *
+    agentInfluenceBonus;
+
+  // Realistic hard caps for U-18 / U-19 players so a 17yo NEVER gets absurd veteran superstar money!
+  if (player.age <= 17) {
+    const u17Cap = ovr >= 80 ? 75_000 : ovr >= 72 ? 24_000 : ovr >= 64 ? 10_000 : 4_500;
+    raw = Math.min(raw, u17Cap);
+  } else if (player.age === 18) {
+    const u18Cap = ovr >= 80 ? 115_000 : ovr >= 72 ? 42_000 : ovr >= 64 ? 16_000 : 7_000;
+    raw = Math.min(raw, u18Cap);
+  }
+
+  if (raw < 10_000) return Math.max(1_500, Math.round(raw / 500) * 500);
   if (raw < 60_000) return Math.round(raw / 2_000) * 2_000;
   return Math.round(raw / 5_000) * 5_000;
 }
@@ -148,6 +207,7 @@ export interface ComputedBrandOffer extends RealBrandTemplate {
   offeredWeeks: number;
   offeredDurationLabel: string;
   eligible: boolean;
+  lockReason?: string;
   alreadyHasCategory: boolean;
   alreadySignedBrand: boolean;
 }
@@ -159,18 +219,42 @@ export function getPlayerBrandOffers(
   const activeDeals = player.brandSponsors ?? [];
   const usedCategories = new Set(activeDeals.map((d) => d.category));
   const usedBrands = new Set(activeDeals.map((d) => d.brand));
+  const totalProMatches = player.careerMatches + player.seasonStats.matches;
 
   return REAL_PLAYER_BRANDS.map((tpl) => {
     const monthlyValue = calculateOvrScaledBrandMonthly(
       tpl.baseMonthlyValue,
       player,
       state.agent.reputation,
-      state.agent.skills.influence
+      state.agent.skills.influence,
+      state
     );
     const agentMonthlyCut = Math.round(monthlyValue * (player.commissionPct / 100));
     const agentWeeklyCut = Math.round(agentMonthlyCut / 4);
     const offeredWeeks = getBrandOfferedDurationWeeks(tpl.id, tpl.minOvr, player, state.season);
-    const effectiveMinOvr = Math.max(48, tpl.minOvr - Math.floor(state.agent.skills.influence / 3));
+    const effectiveMinOvr = Math.max(48, tpl.minOvr - Math.floor(state.agent.skills.influence / 4));
+
+    // V16 Realism gates: Global mega-brands (Nike, Adidas, Apple, Red Bull, Coca-Cola, Netflix)
+    // require adult professional stature (19+ years OR generational phenomenon OVR 82+ with 20+ pro matches)!
+    const isMegaBrand = tpl.minOvr >= 74;
+    const isMidBrand = tpl.minOvr >= 66 && tpl.minOvr < 74;
+
+    let eligible = true;
+    let lockReason: string | undefined;
+
+    if (player.ovr < effectiveMinOvr) {
+      eligible = false;
+      lockReason = `Exige OVR ${effectiveMinOvr}+`;
+    } else if (isMegaBrand && player.age < 19 && !(player.ovr >= 82 && totalProMatches >= 20)) {
+      eligible = false;
+      lockReason = `Marca global exige 19+ anos (ou fenômeno OVR 82+ c/ 20J)`;
+    } else if (isMegaBrand && totalProMatches < 15) {
+      eligible = false;
+      lockReason = `Exige 15+ jogos prof. (atual: ${totalProMatches}J)`;
+    } else if (isMidBrand && player.age <= 17 && player.ovr < 74) {
+      eligible = false;
+      lockReason = `Exige 18+ anos ou OVR 74+ para fechar`;
+    }
 
     return {
       ...tpl,
@@ -179,7 +263,8 @@ export function getPlayerBrandOffers(
       agentWeeklyCut,
       offeredWeeks,
       offeredDurationLabel: formatSponsorDuration(offeredWeeks),
-      eligible: player.ovr >= effectiveMinOvr,
+      eligible,
+      lockReason,
       alreadyHasCategory: usedCategories.has(tpl.category),
       alreadySignedBrand: usedBrands.has(tpl.brand),
     };

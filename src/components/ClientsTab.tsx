@@ -27,12 +27,14 @@ import { getNegotiationBlockKey } from '../engine/negotiation';
 import { getPlayerFriendship, PlayerGiftId } from '../engine/v11Systems';
 import { getPlayerTrendInfo } from '../engine/v12Systems';
 import { getPlayerPreferredClubIds } from '../engine/v15Systems';
+import { getClubRelation, getClubRelationBadge } from '../engine/v16Systems';
 import { ClubBadge } from './ClubBadge';
 
 interface ClientsTabProps {
   state: GameState;
   onTalk: (playerId: string, topic: 'praise' | 'motivate' | 'sponsor_hunt') => void;
   onOpenPlayerSponsors: (playerId: string) => void;
+  onOpenPressInterview: (playerId: string) => void;
   onInviteActivePartner: (playerId: string) => void;
   onDeepTalk: (playerId: string) => void;
   onOpenChat: (playerId: string) => void;
@@ -51,6 +53,7 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
   state,
   onTalk,
   onOpenPlayerSponsors,
+  onOpenPressInterview,
   onInviteActivePartner,
   onDeepTalk,
   onOpenChat,
@@ -317,6 +320,20 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                             🚨 Em Greve ({player.transferFrustrationWeeks ?? 1}s)
                           </span>
                         )}
+                        {(player.guaranteedStarterWeeks ?? 0) > 0 && (
+                          <span className="text-[10px] font-black text-emerald-100 bg-emerald-600/45 border border-emerald-400/50 px-2 py-0.5 rounded-lg">
+                            🔥 Titular Garantido ({player.guaranteedStarterWeeks}s)
+                          </span>
+                        )}
+                        {player.clubId && getClubRelation(state, player.clubId) <= -25 && (
+                          <span
+                            className={`text-[10px] font-black px-2 py-0.5 rounded-lg border ${
+                              getClubRelationBadge(getClubRelation(state, player.clubId)).colorClass
+                            }`}
+                          >
+                            {getClubRelationBadge(getClubRelation(state, player.clubId)).label}
+                          </span>
+                        )}
                         {preferredNames.length > 0 && (
                           <span className="text-[10px] font-bold text-amber-200 bg-amber-500/12 border border-amber-400/30 px-2 py-0.5 rounded-lg">
                             💛 Sonho: {preferredNames.join('/')}
@@ -493,14 +510,25 @@ export const ClientsTab: React.FC<ClientsTabProps> = ({
                         </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onInspectPlayerHistory(player.id)}
-                        className="w-full mb-2 py-2 px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-[11px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
-                      >
-                        <BarChart3 className="w-3.5 h-3.5" />
-                        📊 Histórico Completo & Evolução ({trend.label})
-                      </button>
+                      <div className="grid grid-cols-2 gap-1.5 mb-2">
+                        <button
+                          type="button"
+                          onClick={() => onInspectPlayerHistory(player.id)}
+                          className="py-2 px-2.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-[10px] font-black flex items-center justify-center gap-1 transition cursor-pointer"
+                        >
+                          <BarChart3 className="w-3.5 h-3.5" />
+                          📊 Relatório & Jogos
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!player.clubId}
+                          onClick={() => onOpenPressInterview(player.id)}
+                          className="py-2 px-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-35 border border-amber-400/45 text-amber-200 text-[10px] font-black flex items-center justify-center gap-1 transition cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <Megaphone className="w-3.5 h-3.5" />
+                          🎙️ Chamar Imprensa
+                        </button>
+                      </div>
                       <div className="grid grid-cols-3 gap-1.5">
                         <button
                           disabled={player.talkedThisWeek}

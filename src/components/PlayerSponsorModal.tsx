@@ -59,7 +59,8 @@ export const PlayerSponsorModal: React.FC<PlayerSponsorModalProps> = ({
                     {commTier.label}
                   </span>
                   <span className="text-[10px] text-slate-300">
-                    Comissão base: <strong className="text-emerald-400">{player.commissionPct}%</strong>
+                    {player.age} anos • {player.careerMatches + player.seasonStats.matches}J prof. • Com.{' '}
+                    <strong className="text-emerald-400">{player.commissionPct}%</strong>
                   </span>
                 </div>
               </div>
@@ -172,9 +173,9 @@ export const PlayerSponsorModal: React.FC<PlayerSponsorModalProps> = ({
                     Contrato Ativo
                   </div>
                 ) : !b.eligible ? (
-                  <div className="py-1.5 px-3 rounded-xl bg-slate-800 text-slate-400 text-[10px] font-bold flex items-center justify-center gap-1">
-                    <Lock className="w-3 h-3" />
-                    Exige OVR {b.minOvr}+ para negociar
+                  <div className="py-1.5 px-3 rounded-xl bg-slate-800 text-slate-400 text-[10px] font-bold flex items-center justify-center gap-1 text-center">
+                    <Lock className="w-3 h-3 shrink-0" />
+                    <span>{b.lockReason ?? `Exige OVR ${b.minOvr}+ para negociar`}</span>
                   </div>
                 ) : b.alreadyHasCategory ? (
                   <div className="py-1.5 px-3 rounded-xl bg-slate-800 text-slate-400 text-[10px] font-bold text-center">

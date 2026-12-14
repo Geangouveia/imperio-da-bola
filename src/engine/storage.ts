@@ -502,6 +502,14 @@ export function migrateGameState(raw: unknown): GameState | null {
     activePresidentTalk: null,
     activeChildChat: null,
     activeBrandNegotiation: null,
+    clubRelations: obj.clubRelations && typeof obj.clubRelations === 'object' ? obj.clubRelations : {},
+    clubRelationReasons:
+      obj.clubRelationReasons && typeof obj.clubRelationReasons === 'object'
+        ? obj.clubRelationReasons
+        : {},
+    leagueTension: obj.leagueTension ?? 0,
+    presidentActionUsedThisWeek: obj.presidentActionUsedThisWeek ?? false,
+    coachLastReply: obj.coachLastReply ?? null,
     lastSavedAt: obj.lastSavedAt ?? Date.now(),
     saveSlotId: obj.saveSlotId ?? 'slot_1',
     insolventWeeks: obj.insolventWeeks ?? 0,

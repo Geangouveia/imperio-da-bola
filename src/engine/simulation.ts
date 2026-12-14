@@ -105,11 +105,14 @@ function simulateMatch(
   updatedAway: Club;
   playerUpdates: Map<string, Partial<Player>>;
 } {
-  // Include 11 starters + up to 3 substitutes (prioritizing eligible clients so they record matches/goals/assists!)
+  // Include 11 starters + up to 3 substitutes (prioritizing guaranteed starters & eligible clients!)
   const pickMatchdaySquad = (clubId: string): Player[] => {
     const eligible = players
       .filter((p) => p.clubId === clubId && !p.retired && p.injuredWeeks === 0 && !p.refusesToPlay)
       .sort((a, b) => {
+        const aStar = (a.guaranteedStarterWeeks ?? 0) > 0 ? 1 : 0;
+        const bStar = (b.guaranteedStarterWeeks ?? 0) > 0 ? 1 : 0;
+        if (aStar !== bStar) return bStar - aStar;
         if (a.isClient !== b.isClient) return a.isClient ? -1 : 1;
         return b.ovr - a.ovr;
       });
@@ -238,7 +241,9 @@ function simulateMatch(
     for (const p of squad) {
       const g = goalCount.get(p.id) ?? 0;
       const a = assistCount.get(p.id) ?? 0;
-      const motRatingBoost = (p.motivatedWeeks ?? 0) > 0 ? 0.55 : 0;
+      const motRatingBoost =
+        ((p.motivatedWeeks ?? 0) > 0 ? 0.55 : 0) +
+        ((p.guaranteedStarterWeeks ?? 0) > 0 ? 0.45 : 0);
       const crisisRatingDrop =
         p.substanceStatus === 'drugs' || p.substanceStatus === 'gambling' || p.substanceStatus === 'burnout'
           ? -0.6
@@ -651,6 +656,12 @@ export function advanceWeek(state: GameState): GameState {
         frustratedClubName: rem > 0 ? nextP.frustratedClubName : undefined,
       };
     }
+    if ((nextP.guaranteedStarterWeeks ?? 0) > 0) {
+      nextP = {
+        ...nextP,
+        guaranteedStarterWeeks: Math.max(0, (nextP.guaranteedStarterWeeks ?? 0) - 1),
+      };
+    }
     return nextP;
   });
 
@@ -1047,6 +1058,8 @@ export function advanceWeek(state: GameState): GameState {
     randomTrainingDoneThisWeek: false,
     pfBribedThisWeek: false,
     giftedPlayerIdsThisWeek: [],
+    presidentActionUsedThisWeek: false,
+    leagueTension: Math.max(0, (state.leagueTension ?? 0) - 2),
     racingTeam: state.racingTeam
       ? {
           ...state.racingTeam,
@@ -1674,6 +1687,8 @@ export function startNextSeason(state: GameState): GameState {
     randomTrainingDoneThisWeek: false,
     pfBribedThisWeek: false,
     giftedPlayerIdsThisWeek: [],
+    presidentActionUsedThisWeek: false,
+    leagueTension: Math.max(0, (state.leagueTension ?? 0) - 2),
     libertadores: nextIntlCups.libertadores,
     sulAmericana: nextIntlCups.sulAmericana,
     championsLeague: nextIntlCups.championsLeague,

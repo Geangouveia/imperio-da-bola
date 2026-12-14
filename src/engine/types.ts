@@ -376,6 +376,9 @@ export interface Player {
   transferFrustrationWeeks?: number;
   refusesToPlay?: boolean;
   frustratedClubName?: string;
+  // V16 Press Interviews & Guaranteed Starter Boost
+  guaranteedStarterWeeks?: number;
+  pressInterviewCooldownAbsWeek?: number;
 }
 
 export type OfferKind = 'transfer' | 'renewal' | 'free_agent' | 'europe_transfer';
@@ -1177,10 +1180,20 @@ export interface GameState {
   superClubWorldCup?: IntlTournamentState | null;
   nationalTeamCup?: IntlTournamentState | null;
   superWorldCupQualifiedClubs?: IntlCupTeam[];
-  // V13/V14/V15 Systems: FM/FIFA President Talks, Child Chat, Multi-Slot Saves & Brand Chat AI
+  // V13/V14/V15/V16 Systems: Talks, Multi-Slot Saves, Brand AI Chat, Club Relations & President Autonomy
   activePresidentTalk?: PresidentPlayerTalkSession | null;
   activeChildChat?: ChildChatSession | null;
   activeBrandNegotiation?: BrandNegotiationSession | null;
+  clubRelations?: Record<string, number>; // clubId -> -100 (Inimigo Declarado) .. +100 (Aliado)
+  clubRelationReasons?: Record<string, string>;
+  leagueTension?: number; // 0..100 tensão com CBF / Premier / La Liga / UEFA
+  presidentActionUsedThisWeek?: boolean;
+  coachLastReply?: {
+    coachName: string;
+    clubName: string;
+    text: string;
+    tone: 'positive' | 'tense' | 'angry';
+  } | null;
   lastSavedAt?: number;
   saveSlotId?: string;
   insolventWeeks?: number;

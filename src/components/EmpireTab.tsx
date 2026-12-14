@@ -50,7 +50,8 @@ import {
   OFFICE_CONFIG,
   WEEKS_PER_SEASON,
 } from '../engine/types';
-import { formatMoney, getLifestylePrestige } from '../engine/format';
+import { formatMoney, getLifestylePrestige, findAnyClub } from '../engine/format';
+import { getClubRelationBadge } from '../engine/v16Systems';
 import { ASSET_CATALOG, BANK_OFFERS, HARAS_TIERS } from '../engine/lifestyle';
 import {
   BettingFixture,
@@ -866,6 +867,42 @@ export const EmpireTab: React.FC<EmpireTabProps> = ({
               </div>
             )}
           </div>
+
+          {/* V16: Relações & Inimizades com Clubes */}
+          {(() => {
+            const entries = Object.entries(state.clubRelations ?? {})
+              .filter(([, score]) => score !== 0)
+              .sort((a, b) => a[1] - b[1]);
+            if (entries.length === 0) return null;
+            return (
+              <div className="bg-[#101927] border border-rose-500/30 rounded-2xl p-4 space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-rose-300">
+                  ⚔️ Relações & Inimizades com Clubes ({entries.length})
+                </h3>
+                <p className="text-[10px] text-slate-400">
+                  Inimizades derrubam drasticamente a paciência nas negociações com o clube. Use entrevistas diplomáticas para reparar relações!
+                </p>
+                <div className="space-y-1.5">
+                  {entries.map(([cid, score]) => {
+                    const c = findAnyClub(state, cid);
+                    const badge = getClubRelationBadge(score);
+                    const reason = state.clubRelationReasons?.[cid];
+                    return (
+                      <div key={cid} className="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-extrabold text-white truncate">{c?.name ?? cid}</span>
+                          <span className={`text-[10px] font-black px-2 py-0.5 rounded-md border shrink-0 ${badge.colorClass}`}>
+                            {badge.label}
+                          </span>
+                        </div>
+                        {reason && <div className="text-[10px] text-slate-400 leading-snug">{reason}</div>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Rival Agencies Meter */}
           {state.rivalAgencies.length > 0 && (

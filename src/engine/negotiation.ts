@@ -24,6 +24,7 @@ import {
   applyBlockedDreamClubConsequence,
   evaluatePlayerOpinionOnClub,
 } from './v15Systems';
+import { getClubRelation } from './v16Systems';
 
 export function getNegotiationBlockKey(
   mode: NegotiationMode,
@@ -343,9 +344,28 @@ export function startNegotiation(
     startPatience += 14; // Jogador faz força nos bastidores para fechar com o clube dos sonhos!
   }
 
+  // V16: Club Relations / Enmities directly impact negotiation patience & tone!
+  const targetClubRelation = targetClub ? getClubRelation(state, targetClub.id) : 0;
+  if (mode !== 'sign_client' && targetClubRelation <= -25) {
+    startPatience -= Math.min(28, Math.round(Math.abs(targetClubRelation) * 0.45));
+  } else if (mode !== 'sign_client' && targetClubRelation >= 30) {
+    startPatience += 10;
+  }
+
   const openingMessages: NegotiationSession['messages'] = [
     { sender: 'counterpart', text: openingMsg },
   ];
+  if (mode !== 'sign_client' && targetClub && targetClubRelation <= -25) {
+    openingMessages.push({
+      sender: 'system',
+      text: `⚔️ INIMIZADE COM ${targetClub.name.toUpperCase()} (${targetClubRelation}): A diretoria ainda está furiosa com suas declarações recentes na imprensa — a paciência na mesa começa bem reduzida!`,
+    });
+  } else if (mode !== 'sign_client' && targetClub && targetClubRelation >= 30) {
+    openingMessages.push({
+      sender: 'system',
+      text: `🤝 ALIADO DO ${targetClub.name.toUpperCase()} (+${targetClubRelation}): Boa relação institucional garante +10 de paciência na mesa!`,
+    });
+  }
   if (playerOpinion && (mode === 'transfer' || mode === 'renewal')) {
     openingMessages.push({
       sender: 'system',

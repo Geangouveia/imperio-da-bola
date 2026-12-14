@@ -192,6 +192,17 @@ import {
   sendBrandNegotiationMessageAction,
   startBrandNegotiationAction,
 } from './engine/v15Systems';
+import {
+  giveAgentPressInterviewAction,
+  presidentAdviseCoachAction,
+  presidentAttackLeagueAction,
+  presidentBackCoachAction,
+  presidentDiplomacyLeagueAction,
+  presidentDirectCoachMessageAction,
+  presidentScoldCoachAction,
+  PressOutletId,
+  PressTopicId,
+} from './engine/v16Systems';
 
 import { StartScreen } from './components/StartScreen';
 import { HomeTab } from './components/HomeTab';
@@ -212,6 +223,7 @@ import { PresidentPlayerTalkModal } from './components/PresidentPlayerTalkModal'
 import { ChildChatModal } from './components/ChildChatModal';
 import { PlayerSponsorModal } from './components/PlayerSponsorModal';
 import { BrandNegotiationModal } from './components/BrandNegotiationModal';
+import { AgentPressModal } from './components/AgentPressModal';
 import { SaveSlotsModal } from './components/SaveSlotsModal';
 import { F1RaceModal } from './components/F1RaceModal';
 import { OfflinePwaModal } from './components/OfflinePwaModal';
@@ -230,6 +242,7 @@ export function App() {
   const [inspectSquadClubId, setInspectSquadClubId] = useState<string | null>(null);
   const [inspectHistoryPlayerId, setInspectHistoryPlayerId] = useState<string | null>(null);
   const [sponsorModalPlayerId, setSponsorModalPlayerId] = useState<string | null>(null);
+  const [pressModalPlayerId, setPressModalPlayerId] = useState<string | null>(null);
   const [showSaveSlotsModal, setShowSaveSlotsModal] = useState(false);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [autoPlay, setAutoPlay] = useState(false);
@@ -352,6 +365,7 @@ export function App() {
       state.seasonSummary ||
       state.lastPurchasedClubId ||
       sponsorModalPlayerId ||
+      pressModalPlayerId ||
       showSaveSlotsModal ||
       (state.lastBuyoutVoteResult && !state.lastBuyoutVoteResult.approved)
   );
@@ -873,6 +887,7 @@ export function App() {
               state={state}
               onTalk={(id, topic) => runFeedbackAction((p) => talkToClientAction(p, id, topic))}
               onOpenPlayerSponsors={(pid) => setSponsorModalPlayerId(pid)}
+              onOpenPressInterview={(pid) => setPressModalPlayerId(pid)}
               onInviteActivePartner={(pid) =>
                 runFeedbackAction((p) => inviteActivePlayerAsPartnerAction(p, pid))
               }
@@ -968,6 +983,18 @@ export function App() {
               onSetExecTicketPrice={(pr) => runFeedbackAction((p) => setExecTicketPriceAction(p, pr))}
               onOpenPresidentTalk={(pid) => runFeedbackAction((p) => openPresidentPlayerTalkAction(p, pid))}
               onInspectPlayerHistory={(pid) => setInspectHistoryPlayerId(pid)}
+              onPresidentAdviseCoach={(st) => runFeedbackAction((p) => presidentAdviseCoachAction(p, st))}
+              onPresidentScoldCoach={(sev) => runFeedbackAction((p) => presidentScoldCoachAction(p, sev))}
+              onPresidentBackCoach={() => runFeedbackAction((p) => presidentBackCoachAction(p))}
+              onPresidentDirectCoachMsg={(txt) =>
+                runFeedbackAction((p) => presidentDirectCoachMessageAction(p, txt))
+              }
+              onPresidentAttackLeague={(tgt) =>
+                runFeedbackAction((p) => presidentAttackLeagueAction(p, tgt))
+              }
+              onPresidentDiplomacyLeague={() =>
+                runFeedbackAction((p) => presidentDiplomacyLeagueAction(p))
+              }
             />
           )}
 
@@ -1317,6 +1344,20 @@ export function App() {
             onClose={() =>
               setState((prev) => (prev ? closeBrandNegotiationAction(prev) : prev))
             }
+          />
+        )}
+
+        {pressModalPlayerId && !state.bankrupt && (
+          <AgentPressModal
+            state={state}
+            playerId={pressModalPlayerId}
+            onGiveInterview={(pid: string, outletId: PressOutletId, topicId: PressTopicId) => {
+              const res = giveAgentPressInterviewAction(state, pid, outletId, topicId);
+              setState(res.state);
+              showToast(res.feedback);
+              return { headline: res.headline, feedback: res.feedback, tone: res.tone };
+            }}
+            onClose={() => setPressModalPlayerId(null)}
           />
         )}
 
